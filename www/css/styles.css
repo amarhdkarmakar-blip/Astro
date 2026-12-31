@@ -14,6 +14,7 @@
   --parchment: #F3E3C3;        /* kundli paper */
   --parchment-2: #EAD6B0;
   --ink: #3A1608;              /* text on parchment */
+  --ink-soft: #5A3018;         /* secondary text on parchment */
 
   /* metal & flame */
   --gold: #E4B04A;
@@ -493,7 +494,7 @@ h2 { font-size: 14.5px; color: var(--text); }
 .tabbar {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 2px;
   padding: 7px 6px calc(7px + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, rgba(46,15,22,.9), #1A070C);
@@ -581,3 +582,31 @@ h2 { font-size: 14.5px; color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* ---------------- Divisional charts (vargas) ---------------- */
+.varga-row { gap: 5px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+.varga-row .btn { white-space: nowrap; }
+.varga-row .btn .deva,
+.pill .deva { font-family: "Noto Serif Devanagari", "Nirmala UI", "Mangal", serif; font-weight: 600; }
+.varga-note { margin: 8px 0 6px; line-height: 1.55; }
+.kv .k em.deva { font-style: normal; font-family: "Noto Serif Devanagari", "Nirmala UI", "Mangal", serif; opacity: .8; }
+
+/* ---------------- Yogas & doshas ---------------- */
+.yoga-item {
+  padding: 10px 0;
+  border-top: 1px dashed rgba(140, 45, 34, .28);
+}
+.yoga-item:first-of-type { border-top: 0; padding-top: 2px; }
+.yoga-name { font-weight: 700; font-size: 13px; color: var(--ink); }
+.yoga-facts { font-size: 12px; margin-top: 5px; line-height: 1.5; color: var(--ink-soft); }
+
+/* ---------------- Ashtakoota matching ---------------- */
+.koota {
+  padding: 9px 0;
+  border-top: 1px dashed rgba(140, 45, 34, .28);
+}
+.koota:first-of-type { border-top: 0; }
+.koota.weak { background: linear-gradient(90deg, rgba(192, 57, 43, .07), transparent 70%); }
+.koota-name { font-weight: 700; font-size: 12.5px; }
+.koota-score { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--gold-deep); }
+.koota.weak .koota-score { color: var(--vermilion); }

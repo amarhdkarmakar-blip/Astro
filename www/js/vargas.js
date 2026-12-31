@@ -1,0 +1,141 @@
+/* Satya · वर्ग · divisional charts (UMD, pure)
+ *
+ * Parashari varga rules, implemented from the standard definitions:
+ *   D1  Rashi        — 30°  per part, start = the sign itself
+ *   D2  Hora         — 15°  per part (used for wealth, shown for completeness)
+ *   D3  Drekkana     — 10°  per part, start = sign, +4 signs per part
+ *   D7  Saptamsa     — 30/7 per part, odd signs start at the sign, even at the 7th
+ *   D9  Navamsa      — 30/9 per part, movable signs start at the sign,
+ *                      fixed at the 9th from it, dual at the 5th
+ *   D10 Dashamsa     — 3°   per part, odd signs start at the sign, even at the 9th
+ *   D12 Dwadasamsa   — 2.5° per part, start = the sign
+ *
+ * Every function is pure and deterministic: same sidereal longitude → same varga sign.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SatyaVargas = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const SIGN_NAMES = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
+    'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+  const SIGN_SHORT = ['Ar', 'Ta', 'Ge', 'Cn', 'Le', 'Vi', 'Li', 'Sc', 'Sg', 'Cp', 'Aq', 'Pi'];
+  const SIGN_LORD = ['Mars', 'Venus', 'Mercury', 'Moon', 'Sun', 'Mercury',
+    'Venus', 'Mars', 'Jupiter', 'Saturn', 'Saturn', 'Jupiter'];
+  const MOVABLE = [0, 3, 6, 9], FIXED = [1, 4, 7, 10], DUAL = [2, 5, 8, 11];
+
+  const VARGAS = {
+    D1: { key: 'D1', label: 'Rashi', deva: 'राशि', division: 1, note: 'The birth chart itself.' },
+    D2: { key: 'D2', label: 'Hora', deva: 'होरा', division: 2, note: 'Wealth and sustenance.' },
+    D3: { key: 'D3', label: 'Drekkana', deva: 'द्रेक्काण', division: 3, note: 'Siblings and courage.' },
+    D7: { key: 'D7', label: 'Saptamsa', deva: 'सप्तांश', division: 7, note: 'Children and creativity.' },
+    D9: { key: 'D9', label: 'Navamsa', deva: 'नवांश', division: 9, note: 'Marriage, dharma and the inner chart.' },
+    D10: { key: 'D10', label: 'Dashamsa', deva: 'दशांश', division: 10, note: 'Career and public action.' },
+    D12: { key: 'D12', label: 'Dwadasamsa', deva: 'द्वादशांश', division: 12, note: 'Parents and lineage.' }
+  };
+
+  const mod = (x, m) => ((x % m) + m) % m;
+
+  /**
+   * Which sign a longitude falls in, for a given varga.
+   * @param {number} longitude sidereal longitude 0..360
+   * @param {string} vargaKey one of VARGAS keys
+   * @returns {{sign:number, signName:string, part:number, partSpan:number}}
+   */
+  function vargaPosition(longitude, vargaKey) {
+    const v = VARGAS[vargaKey] || VARGAS.D1;
+    const lon = mod(Number(longitude) || 0, 360);
+    const sign = Math.floor(lon / 30);
+    const deg = lon - sign * 30;
+    const n = v.division;
+    const partSpan = 30 / n;
+    const part = Math.min(n - 1, Math.floor(deg / partSpan));
+    let start;
+    switch (v.key) {
+      case 'D1': start = sign; break;
+      case 'D2': {
+        // Hora: odd signs — first half Leo, second half Cancer; even signs the reverse
+        const odd = sign % 2 === 0;
+        start = odd ? (part === 0 ? 4 : 3) : (part === 0 ? 3 : 4);
+        return { sign: start, signName: SIGN_NAMES[start], part, partSpan };
+      }
+      case 'D3': start = sign; break;
+      case 'D7': start = sign % 2 === 0 ? sign : (sign + 6) % 12; break;
+      case 'D9':
+        if (MOVABLE.includes(sign)) start = sign;
+        else if (FIXED.includes(sign)) start = (sign + 8) % 12;
+        else start = (sign + 4) % 12;
+        break;
+      case 'D10': start = sign % 2 === 0 ? sign : (sign + 8) % 12; break;
+      case 'D12': start = sign; break;
+      default: start = sign;
+    }
+    const vargaSign = v.key === 'D3'
+      ? (start + part * 4) % 12
+      : (start + part) % 12;
+    return { sign: vargaSign, signName: SIGN_NAMES[vargaSign], part, partSpan };
+  }
+
+  /**
+   * Build a full varga chart (sign + house per graha, varga lagna).
+   * @param {object} chart output of Ephemeris.buildChart
+   * @param {string} vargaKey
+   */
+  function vargaChart(chart, vargaKey) {
+    const key = VARGAS[vargaKey] ? vargaKey : 'D1';
+    const asc = vargaPosition(chart.ascendant, key);
+    const planets = chart.planets.map(p => {
+      const vp = vargaPosition(p.longitude, key);
+      return {
+        name: p.name,
+        sign: vp.sign,
+        signName: vp.signName,
+        house: mod(vp.sign - asc.sign, 12) + 1,
+        retrograde: p.retrograde,
+        part: vp.part,
+        degreeInSign: Math.round(vp.part * vp.partSpan * 100) / 100
+      };
+    });
+    const houses = Array.from({ length: 12 }, (_, i) => {
+      const sign = (asc.sign + i) % 12;
+      return {
+        house: i + 1,
+        sign,
+        signName: SIGN_NAMES[sign],
+        lord: SIGN_LORD[sign],
+        planets: planets.filter(p => p.sign === sign).map(p => p.name)
+      };
+    });
+    return {
+      varga: key,
+      label: VARGAS[key].label,
+      deva: VARGAS[key].deva,
+      note: VARGAS[key].note,
+      ascendantSign: asc.sign,
+      ascendantSignName: asc.signName,
+      planets,
+      byName: Object.fromEntries(planets.map(p => [p.name, p])),
+      houses,
+      determinismHash: hash(JSON.stringify({ key, asc: asc.sign, planets: planets.map(p => [p.name, p.sign]) }))
+    };
+  }
+
+  /** Compare D1 and D9 dignities for a "vargottama" check (same sign in both). */
+  function vargottama(chart) {
+    return chart.planets
+      .filter(p => vargaPosition(p.longitude, 'D9').sign === p.sign)
+      .map(p => ({ name: p.name, sign: p.signName }));
+  }
+
+  function hash(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+
+  return { VARGAS, SIGN_NAMES, SIGN_SHORT, SIGN_LORD, vargaPosition, vargaChart, vargottama };
+});

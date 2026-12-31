@@ -25,7 +25,11 @@
     return true;
   }
 
+  const PARTNER_KEY = 'satya.partner.v1';
+
   function getProfile() { return read(PROFILE_KEY, null); }
+  function getPartner() { return read(PARTNER_KEY, null); }
+  function savePartner(p) { return write(PARTNER_KEY, p); }
   function saveProfile(p) { return write(PROFILE_KEY, p); }
   function getEntries() { return read(KEY, []); }
   function saveEntries(list) { return write(KEY, list); }
@@ -103,5 +107,5 @@
     };
   }
 
-  return { getProfile, saveProfile, getEntries, addClaims, resolve, remove, clear, importEntries, exportEntries, scorecard };
+  return { getProfile, saveProfile, getPartner, savePartner, getEntries, addClaims, resolve, remove, clear, importEntries, exportEntries, scorecard };
 });

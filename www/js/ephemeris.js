@@ -17,10 +17,18 @@
 (function (root, factory) {
   const isNode = typeof module === 'object' && module.exports;
   const precise = isNode ? require('./vendor/precise.js') : root.SatyaPrecise;
-  const api = factory(precise);
+  // Resolved lazily in the browser: script order must never break the engine.
+  const Vargas = isNode ? require('./vargas.js') : null;
+  const api = factory(precise, Vargas ? () => Vargas : () => root.SatyaVargas);
   if (isNode) module.exports = api;
   else root.SatyaEphemeris = api;
-})(typeof self !== 'undefined' ? self : this, function (P) {
+})(typeof self !== 'undefined' ? self : this, function (P, vargasModule) {
+  /** Lazy accessor so vargas.js may load before or after this file. */
+  const Vargas = () => {
+    const v = typeof vargasModule === 'function' ? vargasModule() : vargasModule;
+    if (!v || typeof v.vargaPosition !== 'function') throw new Error('SatyaVargas is not loaded');
+    return v;
+  };
   'use strict';
 
   const DEG = Math.PI / 180;
@@ -215,12 +223,15 @@
   }
 
 
-  function d9Sign(tropicalOrSiderealLongitude) {
-    const sign = Math.floor(mod(tropicalOrSiderealLongitude, 360) / 30);
-    const part = Math.floor(mod(tropicalOrSiderealLongitude, 30) / (30 / 9));
-    // Classical rule: odd signs (index even) start from themselves, even signs from the 7th sign.
-    const start = sign % 2 === 0 ? sign : (sign + 6) % 12;
-    return (start + part) % 12;
+  /**
+   * Navamsa (D9) sign. Classical Parashari rule:
+   *   movable signs (Aries, Cancer, Libra, Capricorn) count from the sign itself,
+   *   fixed signs (Taurus, Leo, Scorpio, Aquarius) from the 9th from it,
+   *   dual signs (Gemini, Virgo, Sagittarius, Pisces) from the 5th from it.
+   * Delegates to the varga module so D1→D9 never drifts from the D9 chart view.
+   */
+  function d9Sign(siderealLongitude) {
+    return Vargas().vargaPosition(siderealLongitude, 'D9').sign;
   }
 
   function nakshatraFor(longitude) {

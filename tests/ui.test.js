@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/ephemeris.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -45,7 +45,7 @@ if (JSDOM) {
     const { doc, click, errors, screen } = boot();
     assert.match(screen(), /Birth profile/);
     assert.match(screen(), /Graha positions/);
-    for (const tab of ['ask', 'ledger', 'audit', 'more', 'chart']) click(`[data-tab="${tab}"]`);
+    for (const tab of ['match', 'ask', 'ledger', 'audit', 'more', 'chart']) click(`[data-tab="${tab}"]`);
     assert.match(screen(), /Birth profile/);
     assert.deepEqual(errors, []);
   });
@@ -102,6 +102,70 @@ if (JSDOM) {
     form.requestSubmit();
     assert.equal(window.SatyaLedger.getProfile(), before, 'profile must not change');
     assert.match(doc.getElementById('toast').textContent, /Latitude/);
+  });
+
+
+  test('ui: divisional chart selector redraws the kundli for every varga', () => {
+    const { doc, click, screen, errors } = boot();
+    assert.match(screen(), /D1 Rashi chart/);
+    for (const key of ['D9', 'D10', 'D7', 'D3', 'D12', 'D2', 'D1']) {
+      click(`[data-action="varga"][data-value="${key}"]`);
+      assert.ok(doc.querySelector('.chart-wrap svg'), key + ' chart rendered');
+    }
+    click('[data-action="varga"][data-value="D9"]');
+    assert.match(screen(), /D9 Navamsa chart/);
+    assert.match(screen(), /Lagna Cancer/);
+    assert.equal(doc.querySelectorAll('.chart-house').length, 12);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: yogas, varga table and birth-time sensitivity are on the chart screen', () => {
+    const { click, screen, errors } = boot();
+    assert.match(screen(), /Yogas & doshas/);
+    assert.match(screen(), /Gaja Kesari Yoga/);
+    assert.match(screen(), /classical source|BPHS|Phaladeepika/);
+    assert.match(screen(), /Divisional charts/);
+    assert.match(screen(), /Birth-time sensitivity/);
+    assert.match(screen(), /Lagna changes in/);
+    assert.doesNotMatch(screen(), /undefined|NaN|null/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: ashtakoota matching form computes a full 36-guna table', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="match"]');
+    assert.match(screen(), /Compatibility \(Ashtakoota\)/);
+    assert.match(screen(), /Enter two birth details/);
+    const form = doc.getElementById('matchForm');
+    form.querySelector('[name="name"]').value = 'Test Partner';
+    form.querySelector('[name="date"]').value = '1994-11-02';
+    form.querySelector('[name="time"]').value = '14:20';
+    form.requestSubmit();
+    assert.match(screen(), /\/36 gunas/);
+    assert.match(screen(), /22\/36/);
+    assert.match(screen(), /The eight kootas/);
+    assert.equal(doc.querySelectorAll('.koota').length, 8);
+    assert.match(screen(), /not a verdict/);
+    assert.ok(window.localStorage.getItem('satya.partner.v1'), 'partner saved locally');
+    // invalid date is refused without touching state
+    const form2 = doc.getElementById('matchForm');
+    form2.querySelector('[name="date"]').value = '';
+    form2.requestSubmit();
+    assert.match(screen(), /The eight kootas/, 'previous result survives a bad submission');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: copy-my-details prefills the partner form with the saved profile', () => {
+    const { doc, click, window, errors } = boot();
+    click('[data-tab="match"]');
+    click('[data-action="copy-my-details"]');
+    const form = doc.getElementById('matchForm');
+    // "Copy mine" mirrors the active profile; the default sample birthplace is Bhubaneswar
+    assert.equal(form.querySelector('[name="name"]').value, 'Partner');
+    assert.equal(Number(form.querySelector('[name="latitude"]').value), 20.2961);
+    assert.equal(form.querySelector('[name="utcOffsetMinutes"]').value, '330');
+    assert.equal(window.SatyaLedger.getPartner().name, 'Partner');
+    assert.deepEqual(errors, []);
   });
 
   test('ui: reading, determinism check, ledger resolve and audit flow', () => {

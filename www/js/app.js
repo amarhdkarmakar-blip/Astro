@@ -4,6 +4,10 @@
   const E = window.SatyaEphemeris;
   const V = window.SatyaVedic;
   const L = window.SatyaLedger;
+  const G = window.SatyaVargas;      // divisional charts
+  const MATCH = window.SatyaMatch;   // ashtakoota
+  const YOGA = window.SatyaYogas;    // yogas & doshas
+  const SENS = window.SatyaSensitivity; // birth-time sensitivity
 
   const PLACES = [
     ['Bhubaneswar', 20.2961, 85.8245, 330],
@@ -61,7 +65,12 @@
     reading: null,
     auditText: '',
     auditResult: null,
-    determinismOk: null
+    determinismOk: null,
+    varga: 'D1',
+    partner: L.getPartner() || null,
+    matchResult: null,
+    yogas: null,
+    sensitivity: null
   };
 
   function esc(s) {
@@ -69,8 +78,46 @@
   }
   function chart() { return E.buildChart(state.profile); }
 
+  function profileKey(p) {
+    return JSON.stringify([p.birthDateTime, p.latitude, p.longitude, p.utcOffsetMinutes, p.ayanamsa]);
+  }
+
+  /** Yogas for the current chart, computed once per profile. */
+  function yogaData(c) {
+    const key = profileKey(state.profile);
+    if (!state.yogas || state.yogas.key !== key) {
+      state.yogas = { key, data: YOGA.detect(c, G) };
+    }
+    return state.yogas.data;
+  }
+
+  /** Birth-time sensitivity, computed once per profile (it rebuilds ~40 charts). */
+  function sensitivityData() {
+    const key = profileKey(state.profile);
+    if (!state.sensitivity || state.sensitivity.key !== key) {
+      state.sensitivity = { key, data: SENS.analyse(state.profile) };
+    }
+    return state.sensitivity.data;
+  }
+
   /** Chart for rendering: falls back to the last good chart if the profile is invalid. */
   let lastGood = null;
+  /**
+   * The chart to draw: D1 itself, or a divisional chart rendered through the
+   * same renderer (varga houses already carry sign/lord/planets).
+   */
+  function displayChart(c) {
+    if (!state.varga || state.varga === 'D1') return { view: c, varga: null };
+    const v = G.vargaChart(c, state.varga);
+    const view = Object.assign({}, c, {
+      houses: v.houses,
+      byName: v.byName,
+      ascendantSignName: v.ascendantSignName,
+      ascendantDegreeInSign: c.ascendantDegreeInSign
+    });
+    return { view, varga: v };
+  }
+
   function safeChart() {
     try {
       lastGood = E.buildChart(state.profile);
@@ -94,6 +141,33 @@
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove('show'), 2400);
   }
+  /** Copy text to the clipboard with a graceful fallback for older WebViews. */
+  function copyText(text, okMessage) {
+    const done = () => toast(okMessage || 'Copied');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, () => legacyCopy(text, done));
+      return;
+    }
+    legacyCopy(text, done);
+  }
+
+  function legacyCopy(text, done) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      done();
+    } catch (err) {
+      toast('Copy is not available in this browser');
+    }
+  }
+
   function openSheet(html) {
     const sh = document.getElementById('sheet');
     sh.innerHTML = `<div class="sheet-inner">${html}</div>`;
@@ -173,6 +247,9 @@
     } catch (err) {
       birthPanch = { weekday: '—', tithi: '—', nakshatra: '—', nakshatraLord: '—', moonSign: '—', sunSign: '—', sunrise: null, sunset: null };
     }
+    const dsp = displayChart(c);
+    const y = yogaData(c);
+    const sens = sensitivityData();
     const sel = c.houses[state.selectedHouse - 1];
     const selPlanets = sel.planets.length
       ? sel.planets.map(n => {
@@ -210,8 +287,11 @@
           : ''}
       </div>
 
-      <div class="section-title">कुंडली · D1 chart</div>
+      <div class="section-title">कुंडली · ${dsp.varga ? dsp.varga.varga + ' ' + dsp.varga.label : 'D1 Rashi'} chart</div>
       <div class="card">
+        <div class="row wrap varga-row" style="margin-bottom:10px">
+          ${Object.values(G.VARGAS).map(v => `<button class="btn sm ${state.varga === v.key ? 'primary' : ''}" data-action="varga" data-value="${v.key}" title="${esc(v.note)}">${v.key} <span class="deva">${v.deva}</span></button>`).join('')}
+        </div>
         <div class="row between wrap" style="margin-bottom:10px">
           <div class="segmented" style="flex:1">
             <button class="${state.chartStyle === 'north' ? 'active' : ''}" data-action="style" data-value="north">North Indian</button>
@@ -219,10 +299,16 @@
           </div>
           <button class="btn sm ${state.showDegrees ? 'primary' : ''}" data-action="toggle-degrees">Degrees</button>
         </div>
-        <div class="chart-wrap">${chartSvg(c)}</div>
+        <div class="chart-wrap">${chartSvg(dsp.view)}</div>
+        <p class="tiny muted varga-note">${dsp.varga
+          ? `${dsp.varga.varga} · ${esc(dsp.varga.label)} (${esc(dsp.varga.deva)}) — ${esc(dsp.varga.note)} Lagna ${esc(dsp.varga.ascendantSignName)}.`
+          : 'D1 · Rashi — the birth chart itself.'} Whole sign houses throughout.</p>
         <div class="row between small muted">
           <span>Whole Sign houses · ${esc(state.profile.ayanamsa)} ayanamsa</span>
-          <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
+          <div class="row" style="gap:6px">
+            <button class="btn sm ghost" data-action="share-chart">Copy receipt</button>
+            <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
+          </div>
         </div>
         <p class="tiny muted" style="margin-top:6px">Tap any house to rotate it into the Lagna (1st) position and inspect its grahas.</p>
       </div>
@@ -251,7 +337,144 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-head"><h2>षोडशवर्ग · Divisional charts</h2><span class="pill gold">${Object.keys(G.VARGAS).length} vargas</span></div>
+        <div class="grid2">
+          ${Object.values(G.VARGAS).map(v => {
+            const vc = G.vargaChart(c, v.key);
+            return `<div class="kv"><span class="k">${v.key} ${esc(v.deva)} <em class="deva">${esc(v.label)}</em></span><span class="v">${esc(vc.ascendantSignName)}</span></div>`;
+          }).join('')}
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Lagna sign in each division, computed with the classical Parashari rules (movable/fixed/dual starts for D9, odd/even starts for D2, D7, D10 and the D3 treble step). Tap a division above to draw it.</p>
+      </div>
+
+      ${yogaCard(y)}
+
+      ${sensitivityCard(sens)}
+
       <div class="notice"><strong>Why this chart is different:</strong> computed locally from VSOP87 planetary theory, the ELP-2000/82 lunar theory and IAU nutation — apparent positions good to a few arcseconds — with a visible ayanamsa (${c.ayanamsa.toFixed(2)}°), a stated house system, and zero network calls. It is a transparent interpretive tool, not a scientific predictor.</div>
+    `;
+  }
+
+  /* ---------------- Yogas, sensitivity, matching ---------------- */
+  function yogaItem(item) {
+    return `<div class="yoga-item">
+      <div class="row between wrap"><span class="yoga-name">${esc(item.deva || '')} ${esc(item.name)}</span>
+        <span class="pill ${item.kind === 'dosha' ? 'danger' : 'teal'}">${item.kind === 'dosha' ? 'dosha' : 'yoga'}</span></div>
+      <div class="yoga-facts">${esc(item.facts)}</div>
+      ${item.note ? `<div class="tiny muted" style="margin-top:5px">${esc(item.note)}</div>` : ''}
+      <div class="evidence" style="margin-top:6px"><code>${esc(item.source)}</code></div>
+    </div>`;
+  }
+
+  function yogaCard(y) {
+    const found = y.all || [];
+    return `<div class="section-title">योग एवं दोष · Yogas &amp; doshas</div>
+      <div class="card">
+        <div class="card-head"><h2>${found.length ? found.length + ' found in this chart' : 'No classical yoga detected'}</h2>
+          <span class="pill ${y.doshas.length ? 'danger' : 'teal'}">${y.yogas.length} yoga · ${y.doshas.length} dosha</span></div>
+        ${found.length
+          ? found.map(yogaItem).join('')
+          : '<p class="small muted">Satya evaluated every rule it knows (Gaja Kesari, Budha-Aditya, Chandra-Mangala, Raja, Dhana, Vipreet, Kemadruma, Sakata, Kaal Sarp, Kuja dosha, vargottama) and none is formed by this chart. No yoga is invented to make a reading feel richer.</p>'}
+        <p class="tiny muted" style="margin-top:8px">Every line above is a rule with a named source (BPHS, Phaladeepika, Saravali, Uttara Kalamrita). A dosha is a placement, never a purchase: Satya sells no puja, gemstone or "dosha nivaran".</p>
+      </div>`;
+  }
+
+  function sensitivityCard(s) {
+    const show = s.samples.filter(x => [-60, -30, 0, 30, 60].includes(x.offset));
+    return `<div class="section-title">जन्म समय संवेदनशीलता · Birth-time sensitivity</div>
+      <div class="card ${s.stable ? 'teal' : ''}">
+        <div class="card-head"><h2>${s.stable ? 'This chart is time-stable' : 'This chart depends on your clock'}</h2>
+          <span class="pill ${s.stable ? 'teal' : 'gold'}">tested ±60 min</span></div>
+        <p class="small">${esc(s.verdict)}</p>
+        <div class="grid2" style="margin-top:10px">
+          <div class="kv"><span class="k">Lagna changes in</span><span class="v num">${s.lagnaBoundaryMinutes === null ? 'stable ±12 h' : (s.lagnaBoundaryMinutes > 0 ? '+' : '') + s.lagnaBoundaryMinutes + ' min'}</span></div>
+          <div class="kv"><span class="k">Nakshatra changes in</span><span class="v num">${s.nakshatraBoundaryMinutes === null ? 'stable ±12 h' : (s.nakshatraBoundaryMinutes > 0 ? '+' : '') + s.nakshatraBoundaryMinutes + ' min'}</span></div>
+        </div>
+        <div class="row wrap" style="margin-top:10px">
+          ${show.map(x => `<span class="pill ${x.offset === 0 ? 'gold' : ''}">${x.offset === 0 ? 'stated' : x.label} · ${esc(x.lagnaSign)}</span>`).join('')}
+        </div>
+        ${s.houseChanges.length ? `<div style="margin-top:10px"><div class="tiny muted" style="letter-spacing:1.5px">GRAHAS THAT CHANGE HOUSE WITHIN ±60 MIN</div>
+          ${s.houseChanges.map(h => `<div class="kv"><span class="k">${esc(h.graha)}</span><span class="v num">house ${h.houses.join(' ↔ ')}</span></div>`).join('')}</div>` : ''}
+        <p class="tiny muted" style="margin-top:9px">${esc(s.note)} Dasha balance shifts by ${s.dashaSpreadYears.toFixed(2)} years across this window.</p>
+      </div>`;
+  }
+
+  function viewMatch() {
+    const p = state.partner || {
+      name: 'Partner',
+      birthDateTime: '',
+      place: '',
+      latitude: state.profile.latitude,
+      longitude: state.profile.longitude,
+      utcOffsetMinutes: state.profile.utcOffsetMinutes,
+      ayanamsa: state.profile.ayanamsa,
+      birthTimeCertainty: 'Exact'
+    };
+    const r = state.matchResult;
+    const kootaTable = r ? `
+      <div class="card">
+        <div class="card-head"><h2>अष्टकूट · The eight kootas</h2><span class="pill gold num">${r.total}/36</span></div>
+        <div class="bar" style="margin-bottom:10px"><span style="width:${r.percent}%"></span></div>
+        ${r.kootas.map(k => `<div class="koota ${k.points / k.max < 0.5 ? 'weak' : ''}">
+          <div class="row between"><span class="koota-name">${esc(k.deva)} ${esc(k.title)}</span><span class="num koota-score">${k.points}/${k.max}</span></div>
+          <div class="tiny muted">${esc(k.facts)}</div>
+          ${k.note ? `<div class="tiny muted" style="margin-top:3px;opacity:.85">${esc(k.note)}</div>` : ''}
+        </div>`).join('')}
+      </div>` : '';
+
+    const result = r ? `
+      <div class="section-title">मिलान · ${esc(r.boy.name)} × ${esc(r.girl.name)}</div>
+      <div class="card gold">
+        <div class="row between wrap"><h1 style="margin:0">${r.total}<span class="muted" style="font-size:15px">/36 gunas</span></h1>
+          <span class="pill ${r.total >= 25 ? 'teal' : r.total >= 18 ? 'gold' : 'danger'}">${esc(r.verdict)}</span></div>
+        <p class="small" style="margin-top:8px">${esc(r.verdictNote)}</p>
+        <div class="row wrap" style="margin-top:9px">
+          <span class="pill">${esc(r.boy.nakName)} · ${esc(r.boy.signName)}</span>
+          <span class="pill">${esc(r.girl.nakName)} · ${esc(r.girl.signName)}</span>
+          <span class="pill ${r.manglik.boy.manglik ? 'danger' : ''}">${esc(r.manglik.boy.label)}</span>
+          <span class="pill ${r.manglik.girl.manglik ? 'danger' : ''}">${esc(r.manglik.girl.label)}</span>
+        </div>
+        ${r.weak.length ? `<p class="tiny muted" style="margin-top:9px">Weakest kootas to actually discuss: ${r.weak.map(esc).join(', ')}.</p>` : ''}
+        <p class="tiny muted" style="margin-top:6px">Matching hash <code>${r.determinismHash}</code> · same inputs always give ${r.total}/36.</p>
+      </div>
+      ${kootaTable}
+      <div class="notice"><strong>Read this honestly:</strong> ${esc(r.disclaimer)} No service can score respect, safety or consent, and Satya charges nothing for this calculation — there is no "unlock the full report" step.</div>
+    ` : `<div class="empty"><div class="big">⚭</div><div>Enter two birth details to compute the full Ashtakoota table.<br>Every koota shows its own rule and evidence.</div></div>`;
+
+    return `
+      <div class="section-title">मिलान · Compatibility (Ashtakoota)</div>
+      <div class="card gold">
+        <h1>36 gunas, shown in full.</h1>
+        <p class="small muted" style="margin-top:5px">Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot and Nadi — each computed from the classical tables, each with the fact that produced the score. No hidden "premium" kootas.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Partner's birth details</h2><button class="btn sm ghost" data-action="copy-my-details">Copy mine</button></div>
+        <form id="matchForm">
+          <label class="field"><span>Name</span><input name="name" value="${esc(p.name || '')}" maxlength="40" required></label>
+          <div class="grid2">
+            <label class="field"><span>Birth date</span><input name="date" type="date" value="${esc((p.birthDateTime || '').slice(0, 10))}" required></label>
+            <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}"></label>
+          </div>
+          <label class="field"><span>Place label</span><input name="placeName" maxlength="60" value="${esc(p.place || '')}" placeholder="e.g. Cuttack, Odisha"></label>
+          <div class="grid3">
+            <label class="field"><span>Latitude</span><input name="latitude" type="number" step="0.0001" value="${p.latitude}" required></label>
+            <label class="field"><span>Longitude</span><input name="longitude" type="number" step="0.0001" value="${p.longitude}" required></label>
+            <label class="field"><span>UTC offset (min)</span><input name="utcOffsetMinutes" type="number" step="15" value="${p.utcOffsetMinutes}" required></label>
+          </div>
+          <div class="grid2">
+            <label class="field"><span>Ayanamsa</span><select name="ayanamsa">
+              ${['Lahiri', 'KP', 'Raman', 'Sayan'].map(a => `<option ${a === p.ayanamsa ? 'selected' : ''}>${a}</option>`).join('')}
+            </select></label>
+            <label class="field"><span>Birth-time confidence</span><select name="birthTimeCertainty">
+              ${['Exact', '±15 min', '±1 hour', 'Unknown'].map(a => `<option ${a === p.birthTimeCertainty ? 'selected' : ''}>${a}</option>`).join('')}
+            </select></label>
+          </div>
+          <button class="btn primary block" type="submit">Compute Ashtakoota</button>
+        </form>
+        <p class="tiny muted" style="margin-top:8px">Your own chart (${esc(state.profile.name)}, ${esc((state.profile.birthDateTime || '').slice(0, 16).replace('T', ' '))}) supplies the other half. Both charts are computed on this device and neither leaves it.</p>
+      </div>
+      ${result}
     `;
   }
 
@@ -427,7 +650,7 @@
   }
 
   function render() {
-    const views = { chart: viewChart, ask: viewAsk, ledger: viewLedger, audit: viewAudit, more: viewMore };
+    const views = { chart: viewChart, match: viewMatch, ask: viewAsk, ledger: viewLedger, audit: viewAudit, more: viewMore };
     const screen = document.getElementById('screen');
     const scroll = screen.scrollTop;
     const changedTab = state.lastTab !== state.tab;
@@ -500,6 +723,35 @@
       case 'edit-profile': profileSheet(); break;
       case 'close-sheet': closeSheet(); break;
       case 'style': state.chartStyle = el.dataset.value; render(); break;
+      case 'varga':
+        state.varga = el.dataset.value;
+        state.rotate = 1; state.selectedHouse = 1;
+        render();
+        break;
+      case 'copy-my-details': {
+        const me = state.profile;
+        state.partner = Object.assign({}, me, { name: 'Partner' });
+        L.savePartner(state.partner);
+        render();
+        toast('Copied your birth details — edit the ones that differ');
+        break;
+      }
+      case 'share-chart': {
+        const c = safeChart();
+        const y = yogaData(c);
+        const sens = sensitivityData();
+        const lines = [
+          `Satya · ${state.profile.name} · ${state.profile.birthDateTime.replace('T', ' ')} · ${state.profile.place}`,
+          `Lagna ${c.ascendantSignName} ${c.ascendantDegreeInSign.toFixed(2)}° · Moon ${c.byName.Moon.signName} ${c.moonNakshatra.name} pada ${c.moonNakshatra.pada}`,
+          `Ayanamsa ${c.ayanamsaSystem} ${c.ayanamsa.toFixed(4)}° · Whole sign houses`,
+          ...c.planets.map(pl => `${pl.name}: ${pl.signName} ${pl.formattedDegree} · H${pl.house}${pl.retrograde ? ' ℞' : ''} · D9 ${G.SIGN_SHORT[G.vargaPosition(pl.longitude, 'D9').sign]}`),
+          `Yogas: ${y.all.length ? y.all.map(x => x.name).join(', ') : 'none formed'}`,
+          `Birth-time check: ${sens.verdict}`,
+          `Rules cited, zero remedies sold. Computed offline.`
+        ];
+        copyText(lines.join('\n'), 'Chart receipt copied');
+        break;
+      }
       case 'toggle-degrees': state.showDegrees = !state.showDegrees; render(); break;
       case 'reset-rotate': state.rotate = 1; state.selectedHouse = 1; render(); break;
       case 'select-house':
@@ -614,6 +866,39 @@
     }
   });
   document.addEventListener('submit', ev => {
+    if (ev.target.id === 'matchForm') {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const date = String(f.get('date') || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Enter a valid birth date'); return; }
+      let time = String(f.get('time') || '').trim();
+      let certainty = String(f.get('birthTimeCertainty') || 'Exact');
+      if (!time) { time = '12:00'; certainty = 'Unknown'; }
+      const partner = {
+        name: String(f.get('name') || 'Partner').trim().slice(0, 40) || 'Partner',
+        birthDateTime: `${date}T${time}`,
+        place: String(f.get('placeName') || '').trim() || 'Custom location',
+        latitude: Number(f.get('latitude')),
+        longitude: Number(f.get('longitude')),
+        utcOffsetMinutes: Number(f.get('utcOffsetMinutes')),
+        ayanamsa: String(f.get('ayanamsa') || 'Lahiri'),
+        birthTimeCertainty: certainty
+      };
+      if (!isFinite(partner.latitude) || partner.latitude < -90 || partner.latitude > 90) { toast('Latitude must be between -90 and 90'); return; }
+      if (!isFinite(partner.longitude) || partner.longitude < -180 || partner.longitude > 180) { toast('Longitude must be between -180 and 180'); return; }
+      let partnerChart;
+      try { partnerChart = E.buildChart(partner); }
+      catch (err) { toast('Check the partner birth details: ' + err.message); return; }
+      const res = MATCH.ashtakoota(safeChart(), partnerChart);
+      res.boy = Object.assign({}, res.boy, { name: state.profile.name });
+      res.girl = Object.assign({}, res.girl, { name: partner.name });
+      state.partner = partner;
+      state.matchResult = res;
+      L.savePartner(partner);
+      render();
+      toast(`Ashtakoota: ${res.total}/36 — ${res.verdict}`);
+      return;
+    }
     if (ev.target.id !== 'profileForm') return;
     ev.preventDefault();
     const f = new FormData(ev.target);
