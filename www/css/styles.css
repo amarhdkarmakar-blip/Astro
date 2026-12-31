@@ -655,3 +655,117 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 .shad-row:first-of-type { border-top: 0; }
 .fest-row:first-of-type { border-top: 0; }
 .fest-row .deva { font-family: "Noto Serif Odia", "Kalinga", "Nirmala UI", serif; }
+
+/* =========================================================================
+   Finish & accessibility pass
+   Motion, focus, contrast and tap targets. Nothing here changes the layout;
+   everything is additive, and every animation is inside
+   prefers-reduced-motion: no-preference so the app is still for people who
+   cannot use animation.
+   ========================================================================= */
+
+:root {
+  --ease: cubic-bezier(.22, .61, .36, 1);
+  --dur: .22s;
+  --tap: 44px;                 /* the smallest comfortable touch target */
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--gold-bright);
+}
+
+/* --- focus: never the browser default, always visible on keyboard --- */
+*:focus { outline: none; }
+*:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+  border-radius: 8px;
+}
+.tab:focus-visible, .btn:focus-visible, .pill:focus-visible { border-radius: var(--radius-sm); }
+
+/* --- skip link: the first thing a keyboard or screen reader meets --- */
+.skip-link {
+  position: absolute; left: 12px; top: 10px; z-index: 100;
+  transform: translateY(-220%);
+  background: var(--gold); color: #2A0B12;
+  font-weight: 700; font-size: 12.5px; text-decoration: none;
+  padding: 9px 14px; border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  transition: transform var(--dur) var(--ease);
+}
+.skip-link:focus { transform: translateY(0); }
+
+/* --- tap targets --- */
+.tab { min-height: var(--tap); }
+.btn { min-height: 34px; }
+.btn.sm { min-height: 30px; }
+.icon-btn { min-width: var(--tap); min-height: var(--tap); }
+
+/* --- contrast: muted text was borderline on the deep maroon --- */
+:root { --muted: #D3B69E; --muted-2: #BFA089; }
+
+/* --- selection & scrollbars --- */
+::selection { background: rgba(228, 176, 74, .3); color: #FFF6E6; }
+.screen { scrollbar-width: thin; scrollbar-color: rgba(228, 176, 74, .35) transparent; }
+
+/* --- the tab bar reads as a bar, not six floating glyphs --- */
+.tabbar { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.tab { position: relative; }
+.tab::after {
+  content: ""; position: absolute; left: 50%; bottom: 4px;
+  width: 18px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--gold), var(--gold-bright));
+  transform: translateX(-50%) scaleX(0); opacity: 0;
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+.tab.active::after { transform: translateX(-50%) scaleX(1); opacity: 1; }
+
+/* --- press feedback, everywhere, cheaply --- */
+.btn, .pill, .profile-chip, .tab, .segmented button, .koota, .kv {
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+              color var(--dur) var(--ease), transform .12s var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover { border-color: rgba(228, 176, 74, .34); }
+  .btn:hover { border-color: var(--gold-line); }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .tab:hover .tab-ico { transform: translateY(-1px); }
+  .tab-ico { transition: transform var(--dur) var(--ease); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* a new view arrives rather than appearing: one short rise, no bounce */
+  @keyframes view-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  .screen > * { animation: view-in .24s var(--ease) both; }
+  .screen > *:nth-child(2) { animation-delay: .03s; }
+  .screen > *:nth-child(3) { animation-delay: .06s; }
+  .screen > *:nth-child(n+4) { animation-delay: .09s; }
+
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(10px) scale(.98); }
+    to { opacity: 1; transform: none; }
+  }
+  .toast.show, .toast:not(:empty) { animation: toast-in .2s var(--ease) both; }
+
+  @keyframes sheet-up {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  .sheet:not(.hidden) .sheet-inner { animation: sheet-up .26s var(--ease) both; }
+
+  /* the kundli draws itself once, then stops */
+  @keyframes chart-in { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
+  .chart-wrap svg { animation: chart-in .3s var(--ease) both; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+
+/* --- for readers who ask the system for more contrast --- */
+@media (prefers-contrast: more) {
+  :root { --muted: #EBD6BF; --gold-line: rgba(228, 176, 74, .6); }
+  .card { border-width: 1.5px; }
+  .kv { border-bottom-color: rgba(228, 176, 74, .35); }
+}

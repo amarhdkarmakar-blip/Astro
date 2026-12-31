@@ -151,6 +151,7 @@
     'Day length': { hi: 'दिनमान', od: 'ଦିନମାନ' },
     'Claims logged': { hi: 'दर्ज दावे', od: 'ଦର୍ଜ ଦାବି' },
     'Storage': { hi: 'भंडारण', od: 'ଭଣ୍ଡାରଣ' },
+    'Offline cache': { hi: 'ऑफ़लाइन कैश', od: 'ଅଫଲାଇନ କ୍ୟାସ' },
     'Network calls': { hi: 'नेटवर्क कॉल', od: 'ନେଟୱର୍କ କଲ' },
     'Hash': { hi: 'हैश', od: 'ହ୍ୟାସ୍' },
     'Opens with': { hi: 'आरंभ', od: 'ଆରମ୍ଭ' },

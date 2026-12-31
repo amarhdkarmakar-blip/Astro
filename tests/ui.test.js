@@ -446,3 +446,75 @@ if (JSDOM) {
     assert.equal(window.localStorage.getItem('satya.profile.v1'), null);
   });
 }
+
+/* ---------------- finish & accessibility pass ---------------- */
+const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
+
+test('ui: the app is reachable by keyboard, and says so', () => {
+  const { doc, window, click } = boot();
+
+  // a skip link is the first thing in the tab order
+  const skip = doc.querySelector('.skip-link');
+  assert.ok(skip, 'skip link present');
+  assert.equal(skip.getAttribute('href'), '#screen');
+  assert.equal(doc.getElementById('screen').getAttribute('tabindex'), '-1', 'main is focusable as a target');
+
+  // the tab bar is a tablist, and the active view is announced
+  assert.equal(doc.querySelector('.tabbar').getAttribute('role'), 'tablist');
+  const tabs = [...doc.querySelectorAll('.tab')];
+  assert.equal(tabs.length, 6);
+  for (const t of tabs) assert.equal(t.getAttribute('role'), 'tab');
+  assert.equal(doc.querySelector('.tab.active').getAttribute('aria-current'), 'page');
+
+  // arrow keys walk the tab bar
+  const first = doc.querySelector('.tab[data-tab="chart"]');
+  first.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'match');
+  assert.equal(doc.querySelector('.tab[data-tab="match"]').getAttribute('aria-current'), 'page');
+  const back = doc.querySelector('.tab[data-tab="match"]');
+  back.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'chart');
+
+  // segmented controls report their state
+  const styleBtns = [...doc.querySelectorAll('[data-action="style"]')];
+  assert.ok(styleBtns.length >= 2);
+  for (const b of styleBtns) assert.ok(['true', 'false'].includes(b.getAttribute('aria-pressed')));
+  assert.equal(styleBtns.find(b => b.classList.contains('active')).getAttribute('aria-pressed'), 'true');
+
+  // the toast is a live region so a screen reader hears it
+  const toast = doc.getElementById('toast');
+  assert.equal(toast.getAttribute('role'), 'status');
+  assert.equal(toast.getAttribute('aria-live'), 'polite');
+});
+
+test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', () => {
+  const { doc, window, click } = boot();
+  const chip = doc.getElementById('profileChip');
+  chip.focus();
+  click('#profileChip');
+  const sheet = doc.getElementById('sheet');
+  assert.equal(sheet.classList.contains('hidden'), false, 'sheet opened');
+  assert.ok(sheet.contains(doc.activeElement), 'focus moved into the dialog');
+
+  // Tab from the last element wraps to the first
+  const items = [...sheet.querySelectorAll('button, input, select, a[href]')];
+  assert.ok(items.length > 2);
+  items[items.length - 1].focus();
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  assert.equal(doc.activeElement, items[0], 'Tab wraps inside the dialog');
+
+  // Escape closes it and returns the reader to the chip
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(sheet.classList.contains('hidden'), true);
+  assert.equal(doc.activeElement, chip, 'focus returned to the control that opened it');
+});
+
+test('ui: the stylesheet ships focus rings, motion that respects preferences and contrast support', () => {
+  assert.match(CSS, /:focus-visible/, 'keyboard focus ring');
+  assert.match(CSS, /prefers-reduced-motion:\s*no-preference/, 'animation is opt-in by preference');
+  assert.match(CSS, /prefers-reduced-motion:\s*reduce/, 'and switched off when the reader asks');
+  assert.match(CSS, /prefers-contrast:\s*more/, 'high-contrast support');
+  assert.match(CSS, /\.skip-link/, 'skip link styling');
+  assert.match(CSS, /--tap:\s*44px/, 'touch targets sized for a thumb');
+  assert.doesNotMatch(CSS, /url\(http/, 'still no remote assets in the stylesheet');
+});

@@ -295,15 +295,40 @@
     }
   }
 
+  let sheetReturnFocus = null;
+
+  function focusables(root) {
+    // no layout queries here: the sheet only ever contains controls that are shown
+    return Array.from(root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+  }
+
   function openSheet(html) {
     const sh = document.getElementById('sheet');
+    sheetReturnFocus = document.activeElement;
     sh.innerHTML = `<div class="sheet-inner">${html}</div>`;
     sh.classList.remove('hidden');
+    const first = focusables(sh)[0];
+    if (first) first.focus({ preventScroll: true });
   }
   function closeSheet() {
     const sh = document.getElementById('sheet');
+    if (sh.classList.contains('hidden')) return;
     sh.classList.add('hidden');
     sh.innerHTML = '';
+    if (sheetReturnFocus && sheetReturnFocus.focus) sheetReturnFocus.focus({ preventScroll: true });
+    sheetReturnFocus = null;
+  }
+
+  /** Keep Tab inside an open dialog: the rest of the page is inert to the keyboard. */
+  function trapSheetFocus(ev) {
+    if (ev.key !== 'Tab') return;
+    const sh = document.getElementById('sheet');
+    if (sh.classList.contains('hidden')) return;
+    const items = focusables(sh);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
   }
 
   /* ---------------- Chart rendering ---------------- */
@@ -1192,6 +1217,7 @@
       <div class="card">
         <div class="kv"><span class="k">Storage</span><span class="v">This device only (localStorage)</span></div>
         <div class="kv"><span class="k">Network calls</span><span class="v">Zero in core app</span></div>
+        <div class="kv"><span class="k">Offline cache</span><span class="v">${esc(offlineState())}</span></div>
         <div class="kv"><span class="k">Claims logged</span><span class="v num">${s.total}</span></div>
         <div class="row wrap" style="margin-top:11px">
           <button class="btn sm" data-action="edit-profile">Edit birth profile</button>
@@ -1213,7 +1239,19 @@
     screen.innerHTML = (views[state.tab] || viewChart)();
     screen.scrollTop = changedTab ? 0 : scroll;
     state.lastTab = state.tab;
-    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+    document.querySelectorAll('.tab').forEach(b => {
+      const on = b.dataset.tab === state.tab;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    // segmented controls announce which option is on
+    document.querySelectorAll('[data-action="style"]').forEach(b => {
+      b.setAttribute('aria-pressed', b.classList.contains('active') ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-action="varga"]').forEach(b => {
+      b.setAttribute('aria-pressed', b.classList.contains('primary') ? 'true' : 'false');
+    });
     const c = safeChart();
     document.getElementById('profileChip').textContent = `${state.profile.name} · ${E.SIGNS[c.ascendantSign].short}`;
     // The screen is rebuilt in English every time; the language layer swaps the
@@ -1261,6 +1299,16 @@
       </form>
       <p class="tiny muted" style="margin-top:10px">All values stay on this device. Coordinates come from the selected city preset; edit them manually if needed.</p>
     `);
+  }
+
+  /** Honest one-liner about the service worker: ready, installing, or unusable. */
+  function offlineState() {
+    if (!('serviceWorker' in navigator)) return 'Not supported in this WebView';
+    if (!location.protocol.startsWith('http')) return 'Needs http:// or the installed app, not a local file';
+    if (navigator.serviceWorker.controller) return 'Ready — every page works with the network off';
+    return navigator.onLine === false
+      ? 'Offline, but the cache has not finished installing yet'
+      : 'Installing the cache — reopen once to finish';
   }
 
   function download(filename, text, mime) {
@@ -1627,7 +1675,22 @@
     closeSheet(); render();
     toast(certainty === 'Unknown' ? 'Chart computed for 12:00 — birth time unknown' : 'Chart recomputed');
   });
-  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeSheet(); });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') closeSheet();
+    trapSheetFocus(ev);
+    // left/right arrows walk the tab bar when focus is in it, as a tablist should
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      const tab = ev.target.closest && ev.target.closest('.tab');
+      if (!tab) return;
+      const tabs = Array.from(document.querySelectorAll('.tab'));
+      const next = tabs[(tabs.indexOf(tab) + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      ev.preventDefault();
+      state.tab = next.dataset.tab;
+      render();
+      const landed = document.querySelector(`.tab[data-tab="${state.tab}"]`);
+      if (landed) landed.focus({ preventScroll: true });
+    }
+  });
   document.addEventListener('input', ev => {
     if (ev.target.id === 'questionInput') state.question = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;

@@ -33,6 +33,7 @@ Two different products solving the same job. This document compares **your app (
 | **Privacy** | Ads + cloud account + broad permissions | **No `INTERNET` permission in the manifest** — the app physically cannot upload your birth data; one-tap erase and JSON export | **Satya** |
 | **Offline** | Core charts offline, AI/paid features need network | 100% offline, installable PWA + APK | **Satya** |
 | **Languages** | 17 (all of them nominal — one switch, machine-tuned strings) | **6** — English, हिन्दी, ଓଡ଼ିଆ, தமிழ், తెలుగు, বাংলা, with labels and data vocabulary translated, notes deliberately left in English, and the review gap printed on the language card | **Close** — AstroSage still has eleven more; Satya is honest about what is *not* translated or proofread |
+| **Accessibility** | Not addressed in the listing; most jyotish apps ignore it | Skip link, `:focus-visible` rings, `role="tablist"` with `aria-current`, arrow-key tabs, focus trap + focus return in every sheet, `role="status"` toast, 44 px targets, `prefers-reduced-motion` and `prefers-contrast` support, six scripts with correct `<html lang>` | **Satya only** |
 | **Human astrologers** | Yes — the core business | No | **AstroSage** |
 | **Place & time-zone handling** | Large city atlas, DST auto-correction | **123-city atlas, offset computed per birth date from statutory DST rules** (EU, US pre/post-2007, AU, NZ, 1968–71 British BST), shown in the profile; not thousands of cities yet | **Close — AstroSage has the bigger atlas** |
 | **Panchang & muhurta** | Full panchang, Choghadiya, Hora, Rahu Kaal, Gulika, Abhijit, muhurat search, festival calendar | Five limbs + **Choghadiya day/night, 24 horas, Rahu Kaal/Yamaganda/Gulika, Abhijit**, computed from your own city's sunrise; a **muhurta search** over 45 days for six occasions; and a **30-festival calendar computed from tithi and solar ingress** — each date printed with the rule and check-time that produced it | **Satya** (AstroSage's list is longer; Satya shows the derivation) |
@@ -42,7 +43,7 @@ Two different products solving the same job. This document compares **your app (
 | **Navigation & density** | Very dense: dozens of sections, banners, wallets | 5 tabs, one job each | **Satya** |
 | **Track record / scale** | 50M+ installs, 15 years, 1.13M ratings | New, unproven, open source | **AstroSage** |
 
-**Scorecard:** AstroSage wins on **breadth, precision, language reach and human supply**. Satya wins on **trust, verifiability, pricing honesty, privacy and accountability**. That is the entire thesis: they are not competing for the same purchase.
+**Scorecard:** AstroSage wins on **language reach, visual illustration and human supply**. Satya wins on **trust, verifiability, pricing honesty, privacy and accountability**. That is the entire thesis: they are not competing for the same purchase.
 
 ---
 
@@ -75,7 +76,7 @@ Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · 
 ## 4. Where AstroSage is genuinely better (do not pretend otherwise)
 
 1. **Astronomical accuracy.** Swiss Ephemeris' JPL-backed mode is still finer than our VSOP87/ELP implementation (sub-arcsecond vs our ~0.05″), and AstroSage adds automatic DST plus a real city atlas. Our engine is now in the same league but the last mile is theirs.
-2. **Astrological depth.** Nothing on their list is missing any more: 16 vargas, the full KP layer (Placidus cusps, sub-lords, significators, ruling planets), Ashtakavarga, Shadbala, Vimshopaka, Yogini, Udu (Ashtottari and Shodashottari), Varshphal — Satya computes all of it and prints the arithmetic and the recension choices, which a screen of numbers does not. What AstroSage still has is the app-wide presentation polish — animations, illustrations, a designer's eye — and the human astrologers.
+2. **Astrological depth.** Nothing on their list is missing any more: 16 vargas, the full KP layer (Placidus cusps, sub-lords, significators, ruling planets), Ashtakavarga, Shadbala, Vimshopaka, Yogini, Udu (Ashtottari and Shodashottari), Varshphal — Satya computes all of it and prints the arithmetic and the recension choices, which a screen of numbers does not. What AstroSage still has is illustration and a designer's eye, plus the human astrologers. Satya now has the mechanics of good presentation — motion that respects `prefers-reduced-motion`, a skip link, a focus trap in every sheet, arrow-key tabs, `aria-current`, 44 px targets, high-contrast support — and almost no astrology app ships those at all.
 3. **Language reach.** 17 languages vs 6 — the five biggest Indian language markets are now real: tabs, headings, buttons and the data vocabulary (grahas, nakshatras, tithis, choghadiya, grades) all translate, and the untranslated notes are labelled as English rather than left to look finished. The remaining eleven are a quantity advantage, not a quality one — and every extra language is a set of strings nobody on this project can proofread, which is why the app says so out loud instead of shipping silent mistranslations.
 4. **Kundli matching & muhurat.** Marriage matching and muhurat are the highest-intent use cases; Satya has neither.
 5. **Human supply.** When someone wants a person, AstroSage has 20,000+ of them. Satya has none, by design.
@@ -106,7 +107,7 @@ These are architectural, not cosmetic:
 | 4 | Prashna flow for unknown birth times | Large underserved segment |
 | 5 | Muhurat search + festival calendar | High-volume utility features |
 
-Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**, **full panchang + choghadiya/hora**, **transits + Sade Sati**, **Varshphal**, **muhurta search**, **festival calendar**, **Shadbala**, **Vimshopaka Bala**, **Ashtottari & Shodashottari dashas**, **full KP layer with Placidus cusps**, **six-language interface (English, Hindi, Odia, Tamil, Telugu, Bengali)**, **paginated 14-page A4 report**.
+Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**, **full panchang + choghadiya/hora**, **transits + Sade Sati**, **Varshphal**, **muhurta search**, **festival calendar**, **Shadbala**, **Vimshopaka Bala**, **Ashtottari & Shodashottari dashas**, **full KP layer with Placidus cusps**, **six-language interface (English, Hindi, Odia, Tamil, Telugu, Bengali)**, **paginated 14-page A4 report**, **accessibility pass**.
 
 ---
 
