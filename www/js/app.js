@@ -1054,32 +1054,31 @@
   function yearAheadCard() {
     const c = safeChart();
     const y = yearAheadData(c);
-    const row = (date, left, right, tone) => `<div class="kv">
-        <span class="k num"><strong>${esc(date)}</strong> ${left}</span>
-        <span class="v tiny num ${tone || ''}">${right}</span>
-      </div>`;
-    const contactRows = y.contacts.map(x => row(
-      x.date,
-      `${esc(x.grahaDeva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} ${esc(x.aspectLabel)} ${esc(x.pointLabel)}`,
-      `${esc(x.pointSignName)} ${x.pointDegree.toFixed(2)}\u00b0`,
-      x.aspect === 'conjunction' ? 'gold-text' : x.aspect === 'opposition' ? 'muted' : ''
-    ));
-    const ingressRows = y.ingresses.map(i => row(
-      i.date,
-      `${esc(i.grahaDeva)} ${esc(i.graha)} ${i.retrograde ? '\u211e' : ''} sign ingress`,
-      `${esc(i.fromSignName)} \u2192 <strong>${esc(i.toSignName)}</strong>`,
-      'muted'
-    ));
+    const period = x => (x.maha ? `${esc(x.maha)} \u203a ${esc(x.antar)} dasha` : '');
+    const contactRows = y.contacts.map(x => `<div class="kv">
+        <span class="k num"><strong>${esc(x.date)}</strong> ${esc(x.grahaDeva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} ${esc(x.aspectLabel)} ${esc(x.pointLabel)}</span>
+        <span class="v tiny num ${x.aspect === 'conjunction' ? 'gold-text' : x.aspect === 'opposition' ? 'muted' : ''}">${esc(x.pointSignName)} ${x.pointDegree.toFixed(2)}\u00b0
+          <em class="deva" style="display:block;opacity:.75">${period(x)}${x.activated ? ' \u00b7 activated' : ''}</em></span>
+      </div>`);
+    const ingressRows = y.ingresses.map(i => `<div class="kv">
+        <span class="k num"><strong>${esc(i.date)}</strong> ${esc(i.grahaDeva)} ${esc(i.graha)} ${i.retrograde ? '\u211e' : ''} sign ingress</span>
+        <span class="v tiny num muted">${esc(i.fromSignName)} \u2192 <strong>${esc(i.toSignName)}</strong></span>
+      </div>`);
     const timeline = contactRows.concat(ingressRows)
       .map(html => ({ html, date: /<strong>(\d{4}-\d\d-\d\d)<\/strong>/.exec(html)[1] }))
       .sort((a, b) => (a.date < b.date ? -1 : 1))
       .map(x => x.html).join('');
+    const activated = y.contacts.filter(x => x.activated).length;
     return `<div class="section-title">\u0935\u0930\u094d\u0937 \u0906\u0917\u0947 \u00b7 The year ahead</div>
       <div class="card">
         <div class="card-head"><h2>The next 12 months, to the day</h2>
           <span class="pill gold">${y.contacts.length} contacts \u00b7 ${y.ingresses.length} ingresses</span></div>
         ${timeline || '<p class="small muted">No exact contacts in this window.</p>'}
-        <p class="tiny muted" style="margin-top:8px">Each row is a moment the transiting graha reached an exact degree \u2014 bisected to the second, not copied from an almanac. A graha that turns retrograde over a natal degree appears more than once because it really crosses more than once. Nothing here says what the date means. Hash <code>${y.determinismHash}</code>.</p>
+        <div class="row between wrap" style="margin-top:10px">
+          <button class="btn sm ghost" data-action="year-ics">Add to calendar (.ics)</button>
+          <span class="tiny muted">${activated} of ${y.contacts.length} fall inside a dasha that names the same graha</span>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Each row is a moment the transiting graha reached an exact degree \u2014 bisected to the second, not copied from an almanac. A graha that turns retrograde over a natal degree appears more than once because it really crosses more than once. The dasha under each date is the Vimshottari period running at that instant; a row is called <em>activated</em> only when that period names the transiting graha, or owns the sign being contacted. Nothing here says what the date means. Hash <code>${y.determinismHash}</code>.</p>
       </div>
 
       <div class="card">
@@ -1569,6 +1568,14 @@
           L.resolve(id, entry ? entry.status : 'pending', new FormData(e.target).get('note'));
           closeSheet(); render(); toast('Note saved');
         });
+        break;
+      }
+      case 'year-ics': {
+        const c = safeChart(); const y = yearAheadData(c);
+        const slug = String(state.profile.name || 'chart').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        download(`satya-year-ahead-${slug || 'chart'}-${new Date(y.from).toISOString().slice(0, 10)}.ics`,
+          YEAR.toICS(y, { name: state.profile.name, ayanamsa: c.ayanamsaSystem || state.profile.ayanamsa }), 'text/calendar');
+        toast(`Calendar exported \u00b7 ${y.contacts.length + y.ingresses.length} dated events`);
         break;
       }
       case 'export-ledger': download('satya-ledger.json', L.exportEntries()); toast('Ledger exported'); break;

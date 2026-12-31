@@ -23,10 +23,11 @@
 (function (root, factory) {
   const isNode = typeof module === 'object' && module.exports;
   const E = isNode ? require('./ephemeris.js') : root.SatyaEphemeris;
-  const api = factory(E);
+  const D = isNode ? require('./dasha.js') : root.SatyaDasha;
+  const api = factory(E, D);
   if (isNode) module.exports = api;
   else root.SatyaYearAhead = api;
-})(typeof self !== 'undefined' ? self : this, function (E) {
+})(typeof self !== 'undefined' ? self : this, function (E, D) {
   'use strict';
 
   const DAY = 86400000;
@@ -147,6 +148,30 @@
       }
     }
 
+    // Which Vimshottari period is running at each instant, and whether that
+    // period and the sky agree. Two coincidences are worth naming: the period
+    // lord is the graha doing the transiting, or the period lord owns the sign
+    // being contacted. Those are the only "activation" claims this module makes,
+    // and each one is printed with its reason so it can be argued with.
+    if (D && chart.byName && chart.byName.Moon && isFinite(chart.utcMs)) {
+      const timeline = D.birthTimeline(chart.byName.Moon.longitude, chart.utcMs);
+      const pointLord = {};
+      for (const pt of points) pointLord[pt.key] = E.SIGNS[pt.sign].lord;
+      for (const c of out) {
+        const maha = D.mahadashaAt(timeline, c.at);
+        const antar = (D.subPeriods(maha.lord, maha.start, maha.end) || [])
+          .find(p => c.at >= p.start && c.at < p.end);
+        const reasons = [];
+        if (maha.lord === c.graha) reasons.push('the mahadasha lord is the graha doing the transiting');
+        if (antar && antar.lord === c.graha) reasons.push('the antardasha lord is the graha doing the transiting');
+        if (antar && antar.lord === pointLord[c.point]) reasons.push('the antardasha lord owns the sign being contacted');
+        c.maha = maha.lord;
+        c.antar = antar ? antar.lord : null;
+        c.activation = reasons;
+        c.activated = reasons.length > 0;
+      }
+    }
+
     // a graha that hovers over a degree must not print the same contact twice
     out.sort((a, b) => a.at - b.at);
     const deduped = [];
@@ -200,7 +225,8 @@
       notes: [
         'An aspect date is a degree, not a prediction: it says a graha was at that point of the zodiac on that day. What follows from it is interpretation, and Satya keeps those two things apart on purpose.',
         'A slow graha that turns retrograde over a natal degree crosses it three times. You get three dates, because three is what happens — a printed almanac that shows one is simplifying.',
-        'Conjunction, opposition and both squares are listed because those are the aspects with a settled orb convention. Trines and sextiles are not listed: the texts disagree about their orb, and a date with no agreed definition is worse than no date.'
+        'Conjunction, opposition and both squares are listed because those are the aspects with a settled orb convention. Trines and sextiles are not listed: the texts disagree about their orb, and a date with no agreed definition is worse than no date.',
+        'A date is marked as activated only when the Vimshottari period running at that instant names the same graha as the transit, or the antardasha lord owns the sign being contacted. The reason is printed on the row; the technique is disputed, so it is labelled rather than scored.'
       ]
     };
     result.determinismHash = hash(JSON.stringify({
@@ -212,6 +238,121 @@
     return result;
   }
 
+
+  /* ---------------- Calendar export (RFC 5545) ----------------
+   * A date you cannot put in a calendar is a date you will forget. The file is
+   * generated with no library, no server and no network, and it is byte-for-byte
+   * reproducible: the UIDs are derived from the result hash and the window
+   * start, so re-exporting the same chart never leaves duplicate events behind
+   * in the calendar app — the calendar updates them in place instead.
+   */
+  const pad2 = n => (n < 10 ? '0' : '') + n;
+  function icsStamp(ms) {
+    const d = new Date(ms);
+    return d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate())
+      + 'T' + pad2(d.getUTCHours()) + pad2(d.getUTCMinutes()) + pad2(d.getUTCSeconds()) + 'Z';
+  }
+  function icsEscape(s) {
+    return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;')
+      .replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  }
+  function utf8Length(ch) {
+    const c = ch.codePointAt(0);
+    return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  /** Fold to 75 octets per line, continuation lines starting with one space. */
+  function fold(line) {
+    const str = String(line);
+    if (!str) return '';
+    const parts = [];
+    let cur = '', bytes = 0;
+    for (const ch of str) {
+      const w = utf8Length(ch);
+      if (bytes + w > 75) { parts.push(cur); cur = ' '; bytes = 1; }
+      cur += ch; bytes += w;
+    }
+    parts.push(cur);
+    return parts.join('\r\n');
+  }
+
+  /**
+   * The year ahead as an .ics calendar.
+   * @param {object} result  output of contacts()
+   * @param {object} opts    {name, ayanamsa, hash}
+   * @returns {string} CRLF-terminated RFC 5545 text
+   */
+  function toICS(result, opts) {
+    const o = opts || {};
+    const hashValue = o.hash || result.determinismHash;
+    const uidBase = hashValue + '-' + Math.floor((result.from || 0) / DAY);
+    const stamp = icsStamp(result.from || 0);
+    const rows = [];
+    for (const c of result.contacts) {
+      const rx = c.retrograde ? ' (R)' : '';
+      const degree = c.pointDegree.toFixed(2);
+      const why = c.activated
+        ? 'Dasha confluence: ' + c.activation.join('; ') + '.'
+        : 'No dasha confluence: the Vimshottari period at this instant does not name this graha.';
+      rows.push({
+        at: c.at,
+        summary: c.graha + rx + ' ' + c.aspectLabel + ' natal ' + c.pointLabel + ' (' + c.pointSignName + ' ' + degree + '\u00b0)',
+        description: [
+          'Transiting ' + c.graha + ' reached ' + c.transitLongitude.toFixed(4) + '\u00b0 sidereal,',
+          'exactly ' + (c.aspect === 'conjunction' ? 'conjunct' : c.aspect === 'opposition' ? 'opposite' : 'square')
+            + ' natal ' + c.pointLabel + ' at ' + c.pointSignName + ' ' + degree + '\u00b0.',
+          'Vimshottari at this instant: ' + (c.maha || '?') + ' / ' + (c.antar || '?') + '.',
+          why,
+          'Computed from VSOP87 positions in Satya; not an almanac date, and not a prediction.',
+          'Hash ' + hashValue + '.'
+        ].join(' '),
+        category: 'contact'
+      });
+    }
+    for (const i of result.ingresses) {
+      const rx = i.retrograde ? ' (R)' : '';
+      rows.push({
+        at: i.at,
+        summary: i.graha + rx + ' enters ' + i.toSignName,
+        description: [
+          'Transiting ' + i.graha + ' crossed from ' + i.fromSignName + ' into ' + i.toSignName
+            + (i.retrograde ? ' moving retrograde' : ' moving direct') + '.',
+          'Bisected to the second from daily samples of the same VSOP87 ephemeris Satya uses everywhere else.',
+          'Hash ' + hashValue + '.'
+        ].join(' '),
+        category: 'ingress'
+      });
+    }
+    rows.sort((a, b) => a.at - b.at);
+
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Satya//The year ahead//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'X-WR-CALNAME:' + icsEscape('Satya \u00b7 the year ahead' + (o.name ? ' \u00b7 ' + o.name : '')),
+      'X-WR-CALDESC:' + icsEscape('Exact transit contacts computed from the birth chart'
+        + (o.ayanamsa ? ' (' + o.ayanamsa + ' ayanamsa)' : '') + '. Hash ' + hashValue + '.'),
+      'X-SATYA-HASH:' + hashValue
+    ];
+    rows.forEach((r, idx) => {
+      lines.push(
+        'BEGIN:VEVENT',
+        'UID:' + uidBase + '-' + idx + '@satya',
+        'DTSTAMP:' + stamp,
+        'DTSTART:' + icsStamp(r.at),
+        'SUMMARY:' + icsEscape(r.summary),
+        'DESCRIPTION:' + icsEscape(r.description),
+        'CATEGORIES:' + icsEscape('Satya,' + r.category),
+        'TRANSP:TRANSPARENT',
+        'STATUS:CONFIRMED',
+        'END:VEVENT'
+      );
+    });
+    lines.push('END:VCALENDAR');
+    return lines.map(fold).join('\r\n') + '\r\n';
+  }
+
   function hash(str) {
     let h = 0x811c9dc5;
     for (let i = 0; i < str.length; i++) {
@@ -221,5 +362,5 @@
     return ('0000000' + h.toString(16)).slice(-8);
   }
 
-  return { GRAHAS, ASPECTS, DEVA, contacts, longitudeOf, solve, pointsFor, hash };
+  return { GRAHAS, ASPECTS, DEVA, contacts, toICS, longitudeOf, solve, pointsFor, hash };
 });

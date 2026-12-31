@@ -246,6 +246,35 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  test('ui: the year-ahead card exports a real .ics calendar, not a placeholder', async () => {
+    const { window, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const html = window.document.getElementById('screen').innerHTML;
+    // the year-ahead card states its own hash; other cards state theirs, so
+    // read the one inside this card rather than the first on the page
+    const cardHtml = html.slice(html.indexOf('The next 12 months, to the day'));
+    const hashOnCard = /Hash <code>([0-9a-f]{8})<\/code>/.exec(cardHtml);
+    assert.ok(hashOnCard, 'the card prints its hash');
+    const blobs = [];
+    window.URL.createObjectURL = b => { blobs.push(b); return 'blob:test'; };
+    click('[data-action="year-ics"]');
+    assert.equal(blobs.length, 1, 'one file offered');
+    assert.match(blobs[0].type, /text\/calendar/);
+    const text = await blobs[0].text();
+    assert.ok(text.startsWith('BEGIN:VCALENDAR\r\n'), 'valid header');
+    assert.ok(text.trimEnd().endsWith('END:VCALENDAR'), 'valid footer');
+    assert.match(text, new RegExp('X-SATYA-HASH:' + hashOnCard[1]));
+    const events = text.match(/BEGIN:VEVENT/g) || [];
+    assert.ok(events.length >= 8, 'events for the dated rows: ' + events.length);
+    for (const line of text.split('\r\n')) {
+      assert.ok(Buffer.byteLength(line, 'utf8') <= 75, 'line over 75 octets: ' + line);
+    }
+    const toastEl = window.document.getElementById('toast') || window.document.querySelector('[role="status"]');
+    assert.ok(toastEl, 'there is a status region');
+    assert.match(toastEl.textContent, /Calendar exported/);
+    assert.deepEqual(errors, []);
+  });
+
   test('ui: the KP card shows cusps, sub-lords, significators and ruling planets', () => {
     const { click, screen, errors } = boot();
     click('[data-tab="more"]');
