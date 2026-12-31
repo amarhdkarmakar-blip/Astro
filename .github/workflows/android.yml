@@ -52,6 +52,24 @@ jobs:
           done
           exit 1
 
+      - name: Verify APK contents and permissions
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ls -lh "$APK"
+          unzip -l "$APK" | grep -q "assets/index.html" || { echo "::error::APK is missing bundled web assets"; exit 1; }
+          for f in js/app.js js/ephemeris.js js/vedic.js js/ledger.js manifest.webmanifest; do
+            unzip -l "$APK" | grep -q "assets/$f" || { echo "::error::APK is missing assets/$f"; exit 1; }
+          done
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          PERMS=$("$AAPT" dump permissions "$APK" || true)
+          echo "$PERMS"
+          if echo "$PERMS" | grep -qi "android.permission.INTERNET"; then
+            echo "::error::APK requests INTERNET — Satya must never be able to upload birth data"
+            exit 1
+          fi
+          echo "::notice::APK verified: offline assets bundled, no INTERNET permission"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
