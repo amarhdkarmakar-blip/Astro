@@ -27,6 +27,7 @@ Two different products solving the same job. This document compares **your app (
 | **Pricing** | ₹50–₹59,000 in-app items, per-minute consultations, wallet top-ups, minimum balance complaints | **No billing code at all.** No meter, no wallet, no minimum balance, no remedy shop, no ads | **Satya** |
 | **Fear / remedy selling** | Dosha + remedy funnels ("Kaal Sarp", gemstones, pujas) | Structurally impossible: no product to sell, and the Reading Audit *flags* fear framing | **Satya** |
 | **Birth-time honesty** | Exact time demanded; blank time often blocked | Choose Exact / ±15 min / ±1 hour / **Unknown**; Unknown computes 12:00 and says houses are provisional | **Satya** |
+| **Unknown birth time / horary** | GPS Prashna (paid consultation flow) | **Prashna chart with weighted, cited findings and a ±5-minute stability check** — free, no consultant upsell | **Satya** |
 | **Birth-time sensitivity** | Not offered | Recomputes the whole chart at ±5/15/30/60 min and shows exactly which conclusions flip, how many minutes until the Lagna changes, and which grahas change house | **Satya only** |
 | **Second opinion on other apps** | — | **Reading Audit**: paste any competitor's reading, get a 0–100 manipulation score + your real chart placements | **Satya only** |
 | **Privacy** | Ads + cloud account + broad permissions | **No `INTERNET` permission in the manifest** — the app physically cannot upload your birth data; one-tap erase and JSON export | **Satya** |

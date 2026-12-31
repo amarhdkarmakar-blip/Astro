@@ -13,6 +13,7 @@
   const REP = window.SatyaReport;     // printable kundli document
   const PAN = window.SatyaPanchang;   // full panchang + choghadiya/hora/muhurta
   const GOCH = window.SatyaGochar;    // transits, Sade Sati, Varshphal
+  const PRE = window.SatyaPrashna;    // horary chart for "I don't know my birth time"
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -65,6 +66,7 @@
     bala: null,
     dashaDepth: null,
     gochar: null,
+    prashna: null,
     varshphal: null,
     varshphalYear: null
   };
@@ -561,6 +563,46 @@
       </div>`;
   }
 
+  function prashnaCard(p) {
+    if (!p) return '';
+    const tone = w => w > 0 ? 'teal' : w < 0 ? 'danger' : '';
+    return `<div class="section-title">प्रश्न कुंडली · Prashna chart</div>
+      <div class="card ${p.score >= 55 ? 'teal' : p.score < 45 ? 'danger' : ''}">
+        <div class="row between wrap">
+          <h2 style="margin:0">${esc(p.verdict)}</h2>
+          <span class="pill ${p.score >= 55 ? 'teal' : p.score < 45 ? 'danger' : 'gold'} num">${p.score}/100</span>
+        </div>
+        <div class="bar" style="margin-top:10px"><span style="width:${p.score}%"></span></div>
+        <div class="grid2" style="margin-top:10px">
+          <div class="kv"><span class="k">Cast for</span><span class="v num">${esc(p.askedAt.replace('T', ' '))}</span></div>
+          <div class="kv"><span class="k">Question</span><span class="v">${esc(p.topicLabel)}</span></div>
+          <div class="kv"><span class="k">Lagna</span><span class="v">${esc(p.lagna.sign)} ${p.lagna.degree.toFixed(1)}° · ${esc(p.lagna.lord)}</span></div>
+          <div class="kv"><span class="k">Moon</span><span class="v">${esc(p.moon.sign)} · ${esc(p.moon.nakshatra)} ${p.moon.pada} · H${p.moon.house}</span></div>
+        </div>
+        ${p.question ? `<p class="small" style="margin-top:8px"><strong>You asked:</strong> ${esc(p.question)}</p>` : ''}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>What the chart shows</h2><span class="pill">${p.findings.length} rules</span></div>
+        ${p.findings.map(f => `<div class="claim split" style="margin-bottom:8px">
+          <div class="row between"><span class="pill ${tone(f.weight)}">${f.weight > 0 ? '+' : ''}${f.weight}</span><code class="tiny">${esc(f.source)}</code></div>
+          <p style="margin-top:6px;font-size:12.5px">${esc(f.statement)}</p>
+          <div class="evidence">${esc(f.fact)}</div>
+        </div>`).join('')}
+      </div>
+
+      <div class="card ${p.stability.stable ? 'teal' : 'danger'}">
+        <div class="card-head"><h2>Stability check</h2><span class="pill ${p.stability.stable ? 'teal' : 'danger'}">${p.stability.stable ? 'stable' : 'shifting'}</span></div>
+        <p class="small">${esc(p.stability.note)}</p>
+        <div class="row wrap">${p.stability.samples.map(x => `<span class="pill">${x.minutes > 0 ? '+' : ''}${x.minutes} min · ${x.score}</span>`).join('')}</div>
+        <div class="row wrap" style="margin-top:10px">
+          <button class="btn sm" data-action="cast-prashna">Cast again at this moment</button>
+          <button class="btn sm ghost" data-action="clear-prashna">Clear</button>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Hash <code>${p.determinismHash}</code> · ${esc(p.disclaimer)}</p>
+      </div>`;
+  }
+
   function viewAsk() {
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
@@ -601,7 +643,12 @@
         <label class="field" style="margin-top:12px"><span>What is on your mind? (optional — labels the ledger entry)</span>
           <textarea id="questionInput" placeholder="${esc(V.TOPICS[state.topic].question)}">${esc(state.question)}</textarea></label>
         <button class="btn primary block" data-action="generate">Generate evidence-backed reading</button>
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn grow" data-action="cast-prashna">No known birth time? Cast a Prashna</button>
+        </div>
+        <p class="tiny muted" style="margin-top:6px">Prashna reads the chart of the moment you ask, at your place — the classical answer when the birth time is unknown. It is a different tradition from the natal reading, and it says so.</p>
       </div>
+      ${prashnaCard(state.prashna)}
       ${readingHtml}
       <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Nothing here predicts a guaranteed event or recommends paid remedies.</div>
     `;
@@ -1016,6 +1063,31 @@
         state.reading = null; state.determinismOk = null;
         render();
         break;
+      case 'cast-prashna': {
+        const inp = document.getElementById('questionInput');
+        if (inp) state.question = inp.value;
+        const p = state.profile;
+        const localNow = new Date(Date.now() + (p.utcOffsetMinutes || 0) * 60000).toISOString().slice(0, 16);
+        try {
+          state.prashna = PRE.cast({
+            birthDateTime: localNow,
+            place: p.place,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            utcOffsetMinutes: p.utcOffsetMinutes,
+            ayanamsa: p.ayanamsa,
+            topic: state.topic,
+            question: state.question
+          });
+        } catch (err) {
+          toast('Could not cast the prashna chart: ' + err.message);
+          break;
+        }
+        render();
+        toast('Prashna chart cast for ' + localNow.replace('T', ' '));
+        break;
+      }
+      case 'clear-prashna': state.prashna = null; render(); break;
       case 'generate': {
         const inp = document.getElementById('questionInput');
         state.question = inp ? inp.value : '';

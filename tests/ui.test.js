@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -243,6 +243,21 @@ if (JSDOM) {
     form.requestSubmit();
     assert.equal(window.SatyaLedger.getProfile().utcOffsetMinutes, 60);
     assert.equal(window.SatyaLedger.getProfile().zoneId, 'Europe/London');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: prashna casts a horary chart from the Ask tab', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    assert.match(screen(), /Cast a Prashna/);
+    click('[data-action="cast-prashna"]');
+    assert.match(screen(), /Prashna chart/);
+    assert.match(screen(), /Prashna Marga|Shatpanchashika/);
+    assert.match(screen(), /Stability check/);
+    assert.match(screen(), /separate tradition/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    click('[data-action="clear-prashna"]');
+    assert.doesNotMatch(screen(), /Stability check/);
     assert.deepEqual(errors, []);
   });
 
