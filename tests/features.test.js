@@ -331,7 +331,8 @@ test('report: the exported kundli page is self-contained and complete', () => {
     ashtakavarga: B.sarvashtakavarga(chart),
     vargas: G,
     dasha: D.vimshottariAt(BASE, Date.UTC(2026, 11, 31)),
-    sensitivity: S.analyse(BASE)
+    sensitivity: S.analyse(BASE),
+    shadbala: require('../www/js/shadbala.js').compute(chart)
   });
   assert.ok(html.startsWith('<!DOCTYPE html>'));
   assert.ok(html.includes('<svg'), 'inline chart');
@@ -340,9 +341,11 @@ test('report: the exported kundli page is self-contained and complete', () => {
   const refs = (html.match(/https?:\/\/[^\s"']+/g) || []).filter(u => !u.includes('www.w3.org'));
   assert.deepEqual(refs, []);
   assert.doesNotMatch(html, /src=|<link|@import|<script/, 'no scripts or external links in an exported document');
-  for (const section of ['D1 chart', 'Divisional charts', 'Sarvashtakavarga', 'Yogas', 'Vimshottari', 'Birth-time sensitivity']) {
+  for (const section of ['D1 chart', 'Divisional charts', 'Sarvashtakavarga', 'Shadbala', 'Yogas', 'Vimshottari', 'Birth-time sensitivity']) {
     assert.ok(html.includes(section), 'missing section: ' + section);
   }
   assert.ok(html.includes('Saturn'), 'planet table present');
   assert.ok(html.includes('337'), 'SAV total present');
+  assert.match(html, /<td>Sun<\/td><td>\d+\.\d<\/td>/, 'shadbala row for the Sun');
+  assert.ok(html.includes('vs minimum'), 'the classical minimum is printed next to each graha');
 });

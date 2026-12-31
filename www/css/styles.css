@@ -642,5 +642,7 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 .muhurat-row:first-of-type { border-top: 0; }
 
 .fest-row { padding: 8px 0; border-top: 1px dashed rgba(58, 22, 8, .2); }
+.shad-row { padding: 8px 0; border-top: 1px solid rgba(201, 162, 74, .18); }
+.shad-row:first-of-type { border-top: 0; }
 .fest-row:first-of-type { border-top: 0; }
 .fest-row .deva { font-family: "Noto Serif Odia", "Kalinga", "Nirmala UI", serif; }

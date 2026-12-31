@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -188,6 +188,22 @@ if (JSDOM) {
     const details = [...doc.querySelectorAll('details')].map(d => d.textContent).join(' ');
     assert.match(details, /Diwali|Holi|Janmashtami/);
     assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: shadbala shows all seven grahas against their minimums', () => {
+    const { click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const text = screen();
+    assert.match(text, /Six-fold strength/);
+    assert.match(text, /Which graha actually has strength/);
+    assert.match(text, /Time factors that moved the numbers/);
+    assert.match(text, /60 = 1 rupa/);
+    for (const n of ['सूर्य', 'चन्द्र', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि']) assert.ok(text.includes(n), n);
+    assert.match(text, /\d+\.\d\d r · /);
+    assert.match(text, /Dina lord/);
+    assert.match(text, /Hora lord/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
 

@@ -47,7 +47,7 @@
    * @param {object} opts {profile, chart, panchang, yogas, ashtakavarga, vargas, dasha, sensitivity}
    */
   function kundliDocument(opts) {
-    const { profile, chart, panchang, yogas, ashtakavarga, vargas, dasha, sensitivity } = opts;
+    const { profile, chart, panchang, yogas, ashtakavarga, vargas, dasha, sensitivity, shadbala } = opts;
     const generated = new Date().toISOString().slice(0, 10);
     const rows = chart.planets.map(p => `<tr>
       <td>${esc(p.name)}</td><td>${esc(p.signName)}</td><td>${esc(p.formattedDegree)}</td>
@@ -139,6 +139,17 @@
   ${savRows ? `<h2>अष्टकवर्ग · Sarvashtakavarga</h2>
   <table><thead><tr><th>House</th><th>Sign</th><th>Bindus</th><th>Band</th></tr></thead><tbody>${savRows}</tbody></table>
   <p class="note">Total ${ashtakavarga.total} bindus (classical total). Rahu and Ketu have no classical ashtakavarga.</p>` : ''}
+
+  ${shadbala ? `<h2>षड्बल · Shadbala (virupas, 60 = 1 rupa)</h2>
+  <table><thead><tr><th>Graha</th><th>Sthana</th><th>Dig</th><th>Kala</th><th>Cheshta</th><th>Naisargika</th><th>Drik</th><th>Total</th><th>Rupas</th><th>vs minimum</th></tr></thead><tbody>${shadbala.planets.map(p => `<tr>
+    <td>${esc(p.name)}</td><td>${p.components.sthana.total.toFixed(1)}</td><td>${p.components.dig.toFixed(1)}</td>
+    <td>${p.components.kala.total.toFixed(1)}</td><td>${p.components.cheshta.toFixed(1)}</td>
+    <td>${p.components.naisargika.toFixed(1)}</td><td>${p.components.drik.toFixed(1)}</td>
+    <td><strong>${p.total.toFixed(1)}</strong></td><td>${p.rupas.toFixed(2)}</td>
+    <td>${p.ratio.toFixed(2)}× (min ${p.requiredRupas.toFixed(2)})</td></tr>`).join('')}</tbody></table>
+  <p class="note">Strongest by ratio: ${esc(shadbala.strongest.name)}. ${esc(shadbala.belowMinimum.length
+    ? shadbala.belowMinimum.join(', ') + ' sit below the classical minimum.'
+    : 'Every graha clears its classical minimum.')} Cheshta for the Sun and Moon is shown inside Kala Bala (BPHS 27.18) rather than counted twice. Hash ${esc(shadbala.determinismHash)}.</p>` : ''}
 
   ${yogaItems ? `<h2>योग एवं दोष · Yogas &amp; doshas</h2><ul>${yogaItems}</ul>` : ''}
 

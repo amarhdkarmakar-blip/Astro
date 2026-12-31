@@ -16,6 +16,7 @@
   const PRE = window.SatyaPrashna;    // horary chart for "I don't know my birth time"
   const MUM = window.SatyaMuhurat;    // muhurta search
   const FEST = window.SatyaFestival;  // festival calendar (computed from tithi)
+  const SHAD = window.SatyaShadbala;  // six-fold strength (Sthana/Dig/Kala/Cheshta/Naisargika/Drik)
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -72,6 +73,7 @@
     muhuratPurpose: 'marriage',
     muhuratResult: null,
     festivals: null,
+    shadbala: null,
     varshphal: null,
     varshphalYear: null
   };
@@ -107,6 +109,15 @@
       };
     }
     return state.festivals;
+  }
+
+  /** Shadbala for the current chart, computed once per profile. */
+  function shadbalaData(c) {
+    const key = profileKey(state.profile);
+    if (!state.shadbala || state.shadbala.key !== key) {
+      state.shadbala = { key, data: SHAD.compute(c) };
+    }
+    return state.shadbala.data;
   }
 
   /** Today's full panchang for the profile's place, recomputed when the date changes. */
@@ -853,6 +864,58 @@
       </div>`;
   }
 
+  function shadbalaCard() {
+    const c = safeChart();
+    const sb = shadbalaData(c);
+    const cx = sb.context;
+    const f1 = x => x.toFixed(1);
+    const rows = sb.ranked.map(p => `<div class="kv">
+        <span class="k">${esc(p.deva)} ${esc(p.name)} <span class="tiny muted">H${p.house} · min ${p.requiredRupas.toFixed(2)} r</span></span>
+        <span class="v num">${p.rupas.toFixed(2)} r · <strong class="${p.total >= p.required ? 'teal' : 'danger'}">${p.ratio.toFixed(2)}×</strong></span>
+      </div>`).join('');
+    const detail = sb.planets.map(p => {
+      const s = p.components;
+      return `<div class="shad-row">
+        <div class="row between"><strong>${esc(p.deva)} ${esc(p.name)}</strong><span class="num tiny muted">${p.total.toFixed(1)} virupas · rank ${p.rank}</span></div>
+        <div class="tiny num">Sthana ${f1(s.sthana.total)} · Dig ${f1(s.dig)} · Kala ${f1(s.kala.total)} · Cheshta ${f1(s.cheshta)} · Naisargika ${f1(s.naisargika)} · Drik ${f1(s.drik)}</div>
+        <div class="tiny muted num">Kala inside: nathonnata ${f1(s.kala.nathonnata)} · paksha ${f1(s.kala.paksha)} · tribhaga ${s.kala.tribhaga} · lords ${s.kala.lordTotal} · ayana ${f1(s.kala.ayana)}${(p.name === 'Sun' || p.name === 'Moon') ? ` · cheshta ${f1(s.cheshtaReported)} (already in Kala)` : ''}</div>
+        <div class="tiny muted num">Sthana inside: uchcha ${f1(s.sthana.uchcha)} · saptavargaja ${f1(s.sthana.saptavargaja)} · ojayugma ${s.sthana.ojayugma} · kendradi ${s.sthana.kendradi} · drekkana ${s.sthana.drekkana}</div>
+      </div>`;
+    }).join('');
+    const pct = (cx.elongation / 180) * 100;
+    return `<div class="section-title">षड्बल · Six-fold strength</div>
+      <div class="card">
+        <div class="card-head"><h2>Which graha actually has strength</h2><span class="pill gold">${esc(sb.strongest.deva)} ${esc(sb.strongest.name)} leads</span></div>
+        ${rows}
+        <p class="tiny muted" style="margin-top:8px">Both columns matter. A graha can carry the largest total and still rank below one with a smaller minimum: the ratio is the strength <em>for that graha's job</em>. ${sb.belowMinimum.length ? `${sb.belowMinimum.join(', ')} ${sb.belowMinimum.length === 1 ? 'sits' : 'sit'} under the classical minimum for this chart.` : 'Every graha clears its classical minimum in this chart.'}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>षड्बल विवरण · The six heads</h2><span class="pill">virupas · 60 = 1 rupa</span></div>
+        <details open><summary class="small">Sthana, Dig, Kala, Cheshta, Naisargika, Drik — per graha</summary>${detail}</details>
+        <p class="tiny muted" style="margin-top:8px">${esc(sb.notes[0])}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Time factors that moved the numbers</h2><span class="pill">${esc(cx.weekday)}</span></div>
+        <div class="kv"><span class="k">Birth</span><span class="v num">${esc(cx.isDay ? 'daytime' : 'night')} · ${esc(cx.polar ? 'no sunrise at this latitude' : cx.sunrise + ' sunrise · ' + cx.sunset + ' sunset')}</span></div>
+        <div class="kv"><span class="k">Tribhaga (${cx.isDay ? 'day' : 'night'} third ${cx.third + 1})</span><span class="v">${esc(cx.thirdLord || '—')}</span></div>
+        <div class="kv"><span class="k">Dina lord (weekday)</span><span class="v">${esc(cx.dinaLord)}</span></div>
+        <div class="kv"><span class="k">Hora lord (planetary hour)</span><span class="v">${esc(cx.horaLord)}</span></div>
+        <div class="kv"><span class="k">Masa lord <span class="tiny muted">solar month from ${esc(cx.masaStart || '—')}</span></span><span class="v">${esc(cx.masaLord || '—')}</span></div>
+        <div class="kv"><span class="k">Varsha lord <span class="tiny muted">solar year from ${esc(cx.varshaStart || '—')}</span></span><span class="v">${esc(cx.varshaLord || '—')}</span></div>
+        <div class="kv"><span class="k">Paksha (${esc(cx.paksha)})</span><span class="v num">${cx.elongation.toFixed(1)}° from the Sun · ${pct.toFixed(0)}%</span></div>
+        ${sb.wars.length ? `<p class="small" style="margin-top:8px">Graha yuddha: ${sb.wars.map(w => `${esc(w.a)}–${esc(w.b)} (${w.gap}° apart)`).join(', ')}. Named, not scored — see the notes.</p>` : ''}
+        <p class="tiny muted" style="margin-top:8px">Sunrise, sunset, the thirds, the hora and the year/month lords are all computed for <strong>this</strong> birth place and date, not taken from a table printed for some other city.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>How this was computed</h2><span class="pill">BPHS ch. 27</span></div>
+        <ul class="list-clean">${sb.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}</ul>
+        <p class="tiny muted" style="margin-top:8px">Hash <code>${sb.determinismHash}</code> — same birth data, same rupas, every run.</p>
+      </div>`;
+  }
+
   function gocharCard(g, c) {
     const tone = t => t === 'good' ? 'teal' : t === 'watch' ? 'danger' : '';
     const sade = g.sadeSati;
@@ -915,6 +978,7 @@
       ${festivalCard()}
       ${gocharCard(go, c)}
       ${varshphalCard(vp)}
+      ${shadbalaCard()}
 
       <div class="section-title">विंशोत्तरी दशा · Vimshottari, five levels</div>
       <div class="card">
@@ -1088,7 +1152,8 @@
           ashtakavarga: balaData(c),
           vargas: G,
           dasha: dashaData().vimsottari,
-          sensitivity: sensitivityData()
+          sensitivity: sensitivityData(),
+          shadbala: shadbalaData(c)
         });
         const slug = String(state.profile.name || 'kundli').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kundli';
         download(`satya-kundli-${slug}-${(state.profile.birthDateTime || '').slice(0, 10)}.html`, html, 'text/html');
