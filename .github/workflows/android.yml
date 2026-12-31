@@ -35,8 +35,22 @@ jobs:
           fi
 
       - name: Build debug APK
+        id: apk
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        continue-on-error: true
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+
+      - name: Report Gradle failure inline
+        if: steps.apk.outcome == 'failure'
+        working-directory: android
+        run: |
+          grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|Could not (resolve|find|create)|> Task .* FAILED" build.log | head -14 | while IFS= read -r line; do
+            echo "::error title=Gradle::$line"
+          done
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
