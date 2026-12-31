@@ -1,0 +1,1 @@
+-keepclassmembers class com.satya.astro.MainActivity$ExportBridge { @android.webkit.JavascriptInterface <methods>; }

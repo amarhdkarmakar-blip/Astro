@@ -1,0 +1,14 @@
+{
+  "name": "Satya · Astrology that keeps its receipts",
+  "short_name": "Satya",
+  "description": "Explainable, deterministic Vedic astrology with a Prediction Ledger. No meter, no wallet, no fear, no ads.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B1020",
+  "theme_color": "#0B1020",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

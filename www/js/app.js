@@ -1,0 +1,580 @@
+/* Satya · UI controller (zero dependencies, offline-first) */
+(function () {
+  'use strict';
+  const E = window.SatyaEphemeris;
+  const V = window.SatyaVedic;
+  const L = window.SatyaLedger;
+
+  const PLACES = [
+    ['Bhubaneswar', 20.2961, 85.8245, 330],
+    ['Delhi', 28.6139, 77.2090, 330],
+    ['Mumbai', 19.0760, 72.8777, 330],
+    ['Bengaluru', 12.9716, 77.5946, 330],
+    ['Chennai', 13.0827, 80.2707, 330],
+    ['Kolkata', 22.5726, 88.3639, 330],
+    ['Hyderabad', 17.3850, 78.4867, 330],
+    ['Pune', 18.5204, 73.8567, 330],
+    ['Jaipur', 26.9124, 75.7873, 330],
+    ['Ahmedabad', 23.0225, 72.5714, 330],
+    ['Lucknow', 26.8467, 80.9462, 330],
+    ['London', 51.5074, -0.1278, 0],
+    ['Singapore', 1.3521, 103.8198, 480],
+    ['San Francisco', 37.7749, -122.4194, -480],
+    ['Toronto', 43.6532, -79.3832, -300],
+    ['Sydney', -33.8688, 151.2093, 600]
+  ];
+
+  const DEFAULT_PROFILE = {
+    name: 'Aarav',
+    birthDateTime: '1996-05-14T06:35',
+    place: 'Bhubaneswar',
+    latitude: 20.2961,
+    longitude: 85.8245,
+    utcOffsetMinutes: 330,
+    ayanamsa: 'Lahiri',
+    birthTimeCertainty: 'Exact'
+  };
+
+  const NORTH_POS = [
+    [150, 24], [75, 56], [20, 96], [20, 168], [75, 224], [150, 254],
+    [225, 224], [280, 168], [280, 96], [225, 56], [225, 124], [75, 124]
+  ];
+  const SOUTH_POS = [
+    [3, 0], [2, 0], [1, 0], [0, 0],
+    [0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3], [3, 2], [3, 1]
+  ]; // slot 1 .. 12 as [col,row]
+
+  const ABBR = { Sun: 'Su', Moon: 'Mo', Mars: 'Ma', Mercury: 'Me', Jupiter: 'Ju', Venus: 'Ve', Saturn: 'Sa', Rahu: 'Ra', Ketu: 'Ke' };
+
+  const state = {
+    profile: L.getProfile() || DEFAULT_PROFILE,
+    tab: 'chart',
+    chartStyle: 'north',
+    rotate: 1,
+    selectedHouse: 1,
+    showDegrees: false,
+    topic: 'career',
+    question: '',
+    reading: null,
+    auditText: '',
+    auditResult: null,
+    determinismOk: null
+  };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  function chart() { return E.buildChart(state.profile); }
+  function todayLocal() {
+    const d = new Date();
+    const off = (state.profile.utcOffsetMinutes || 0) * 60000;
+    return new Date(d.getTime() + off).toISOString().slice(0, 10);
+  }
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+  function openSheet(html) {
+    const sh = document.getElementById('sheet');
+    sh.innerHTML = `<div class="sheet-inner">${html}</div>`;
+    sh.classList.remove('hidden');
+  }
+  function closeSheet() {
+    const sh = document.getElementById('sheet');
+    sh.classList.add('hidden');
+    sh.innerHTML = '';
+  }
+
+  /* ---------------- Chart rendering ---------------- */
+  function chartSvg(c) {
+    const rot = state.rotate - 1;
+    const houseAt = slot => ((rot + slot - 1) % 12) + 1; // actual house in displayed slot
+    const byHouse = Object.fromEntries(c.houses.map(h => [h.house, h]));
+    let body = '';
+
+    if (state.chartStyle === 'south') {
+      const cell = 76, pad = 6, size = cell * 4 + pad * 2;
+      body += `<rect x="${pad}" y="${pad}" width="${cell * 4}" height="${cell * 4}" rx="6" fill="#0E1529" stroke="rgba(232,184,92,.35)"/>`;
+      for (let slot = 1; slot <= 12; slot++) {
+        const actual = houseAt(slot);
+        const h = byHouse[actual];
+        const [col, row] = SOUTH_POS[slot - 1];
+        const x = pad + col * cell, y = pad + row * cell;
+        const ps = h.planets.map(n => c.byName[n]);
+        const text = ps.map(p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '')).join(' ');
+        body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
+          <rect class="house-bg" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="5"/>
+          <text class="house-num" x="${x + 7}" y="${y + 15}">H${actual} · ${E.SIGNS[h.sign].short}</text>
+          <text class="house-sign" x="${x + cell - 7}" y="${y + 15}" text-anchor="end">${h.lord.slice(0, 3)}</text>
+          <foreignObject x="${x + 5}" y="${y + 22}" width="${cell - 10}" height="${cell - 26}">
+            <div xmlns="http://www.w3.org/1999/xhtml" style="font-size:9px;line-height:1.35;color:#EEF2FF;font-weight:700;word-break:break-word">${esc(text || '—')}</div>
+          </foreignObject>
+        </g>`;
+      }
+      body += `<text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 - 6}" text-anchor="middle">LAGNA</text>
+        <text class="house-num" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 11}" text-anchor="middle">${esc(c.ascendantSignName.toUpperCase())}</text>
+        <text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 26}" text-anchor="middle">${c.ascendant.toFixed(1)}°</text>`;
+      return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="South Indian style birth chart">${body}</svg>`;
+    }
+
+    // North Indian diamond layout (canonical 12-house positions)
+    const W = 300, H = 278;
+    body += `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="6" fill="#0E1529" stroke="rgba(232,184,92,.35)"/>`;
+    body += `<path d="M150 4 L296 139 L150 274 L4 139 Z" fill="none" stroke="rgba(232,184,92,.28)" stroke-width="1"/>`;
+    body += `<path d="M4 4 L296 274 M296 4 L4 274" stroke="rgba(232,184,92,.18)" stroke-width="1"/>`;
+    body += `<path d="M4 139 H296 M150 4 V274" stroke="rgba(232,184,92,.18)" stroke-width="1"/>`;
+    for (let slot = 1; slot <= 12; slot++) {
+      const actual = houseAt(slot);
+      const h = byHouse[actual];
+      const [cx, cy] = NORTH_POS[slot - 1];
+      const ps = h.planets.map(n => c.byName[n]);
+      const lines = ps.map(p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '') + (p.retrograde ? '℞' : ''));
+      const txt = lines.length ? lines.join(' · ') : '—';
+      body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
+        <circle class="house-bg" cx="${cx}" cy="${cy}" r="24"/>
+        <text class="house-num" x="${cx}" y="${cy - 11}" text-anchor="middle">H${actual}</text>
+        <text class="house-sign" x="${cx}" y="${cy - 2}" text-anchor="middle">${E.SIGNS[h.sign].short}</text>
+        <text class="house-planet" x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="7.2">${esc(txt.slice(0, 22))}</text>
+      </g>`;
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="North Indian style birth chart">${body}</svg>`;
+  }
+
+  /* ---------------- Views ---------------- */
+  function viewChart() {
+    const c = chart(), p = state.profile;
+    const sel = c.houses[state.selectedHouse - 1];
+    const selPlanets = sel.planets.length
+      ? sel.planets.map(n => {
+          const pl = c.byName[n];
+          return `<div class="kv"><span class="v">${n}${pl.retrograde ? ' ℞' : ''} · ${pl.dignity}</span><span class="k num">${pl.signName} ${pl.formattedDegree}</span></div>`;
+        }).join('')
+      : '<p class="small muted">No graha in this house. Its lord is ' + sel.lord + '.</p>';
+
+    return `
+      <div class="section-title">Birth profile</div>
+      <div class="card gold">
+        <div class="row between">
+          <div><h1>${esc(p.name)}</h1><div class="small muted num">${esc(p.birthDateTime)} · ${esc(p.place)}</div></div>
+          <button class="btn sm" data-action="edit-profile">Edit</button>
+        </div>
+        <div class="row wrap" style="margin-top:10px">
+          <span class="pill gold">Lagna ${esc(c.ascendantSignName)} ${c.ascendant.toFixed(1)}°</span>
+          <span class="pill">Moon ${esc(c.byName.Moon.signName)} · ${esc(c.moonNakshatra.name)}</span>
+          <span class="pill teal">Birth time: ${esc(p.birthTimeCertainty)}</span>
+        </div>
+        ${p.birthTimeCertainty !== 'Exact' ? '<p class="small muted" style="margin-top:9px">⚠ Approximate birth time can shift your Lagna. Every answer below is labelled with this uncertainty; no fake precision.</p>' : ''}
+      </div>
+
+      <div class="section-title">Kundli · D1</div>
+      <div class="card">
+        <div class="row between wrap" style="margin-bottom:10px">
+          <div class="segmented" style="flex:1">
+            <button class="${state.chartStyle === 'north' ? 'active' : ''}" data-action="style" data-value="north">North Indian</button>
+            <button class="${state.chartStyle === 'south' ? 'active' : ''}" data-action="style" data-value="south">South Indian</button>
+          </div>
+          <button class="btn sm ${state.showDegrees ? 'primary' : ''}" data-action="toggle-degrees">Degrees</button>
+        </div>
+        <div class="chart-wrap">${chartSvg(c)}</div>
+        <div class="row between small muted">
+          <span>Whole Sign houses · ${esc(state.profile.ayanamsa)} ayanamsa</span>
+          <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
+        </div>
+        <p class="tiny muted" style="margin-top:6px">Tap any house to rotate it into the Lagna (1st) position and inspect its grahas.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>House ${sel.house} · ${esc(sel.signName)}</h2><span class="pill">Lord ${sel.lord}</span></div>
+        ${selPlanets}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Graha positions</h2><span class="pill teal">${esc(c.ayanamsaSystem)} · ${c.ayanamsa.toFixed(2)}°</span></div>
+        <div class="planet-list">
+          ${c.planets.map(pl => `<div class="planet-item">
+            <div><span class="pname">${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house}</div></div>
+            <div style="text-align:right"><div class="num small">${pl.formattedDegree}</div><div class="tiny muted">${esc(pl.nakshatra.name)}</div></div>
+          </div>`).join('')}
+        </div>
+      </div>
+
+      <div class="notice"><strong>Why this chart is different:</strong> computed locally from astronomical longitudes with a visible ayanamsa (${c.ayanamsa.toFixed(2)}°), deterministic house system, and zero network calls. Precision is approximate (see README); it is a transparent interpretive tool, not a scientific predictor.</div>
+    `;
+  }
+
+  function viewAsk() {
+    const topics = Object.entries(V.TOPICS).map(([k, t]) =>
+      `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
+    const r = state.reading;
+    const readingHtml = r ? `
+      <div class="section-title">Your evidence-backed reading</div>
+      <div class="card teal">
+        <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
+        <p class="small" style="margin-top:10px">${esc(r.summary)}</p>
+        <div class="row wrap small muted" style="margin-top:9px">
+          <span>Current dasha: <strong>${esc(r.dasha.maha)}–${esc(r.dasha.antara)}</strong></span>
+          <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
+        </div>
+      </div>
+      ${r.claims.map((cl, i) => `
+        <div class="claim split">
+          <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
+          <p style="margin-top:8px;font-size:12.5px">${esc(cl.statement)}</p>
+          <div class="evidence"><code>${esc(cl.evidence[0].ruleId)}</code> · ${esc(cl.evidence[0].title)}<br>${esc(cl.evidence[0].fact)}</div>
+          <div class="tiny muted" style="margin-top:7px"><strong>Checkable window:</strong> ${esc(cl.window.start)} → ${esc(cl.window.end)}</div>
+        </div>`).join('')}
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn primary grow" data-action="save-claims">Save ${r.claims.length} claims to Ledger</button>
+        <button class="btn" data-action="verify-determinism">Verify determinism</button>
+      </div>
+      ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
+        ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
+        : '✗ Determinism check failed — please report this.'}</p>` : ''}
+      <p class="tiny muted" style="margin-top:8px">Reading hash <code>${r.determinismHash}</code> · ${r.claims.length} rule-cited claims · 0 remedies sold · 0 minutes metered.</p>
+    ` : `<div class="empty"><div class="big">✦</div><div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
+
+    return `
+      <div class="section-title">Ask your chart</div>
+      <div class="card gold">
+        <h1>Ask, but show your working.</h1>
+        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. A deterministic rule engine reads your chart and prints its evidence.</p>
+        <div class="row wrap" style="margin-top:12px">${topics}</div>
+        <label class="field" style="margin-top:12px"><span>What is on your mind? (optional — labels the ledger entry)</span>
+          <textarea id="questionInput" placeholder="${esc(V.TOPICS[state.topic].question)}">${esc(state.question)}</textarea></label>
+        <button class="btn primary block" data-action="generate">Generate evidence-backed reading</button>
+      </div>
+      ${readingHtml}
+      <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Nothing here predicts a guaranteed event or recommends paid remedies.</div>
+    `;
+  }
+
+  function viewLedger() {
+    const s = L.scorecard(), entries = L.getEntries();
+    const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
+      `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
+    return `
+      <div class="section-title">Prediction Ledger</div>
+      <div class="card gold">
+        <h1>Every reading keeps its receipts.</h1>
+        <p class="small muted" style="margin-top:5px">Claims are timestamped with a checkable window. When the window passes, mark what actually happened — accuracy is computed openly on this device.</p>
+        <div class="grid3" style="margin-top:12px">
+          <div class="stat"><div class="v num">${s.total}</div><div class="k">Claims logged</div></div>
+          <div class="stat"><div class="v num">${s.accuracy === null ? '—' : s.accuracy + '%'}</div><div class="k">Confirmed accuracy</div></div>
+          <div class="stat"><div class="v num">${s.pending}</div><div class="k">Awaiting outcome</div></div>
+        </div>
+        ${s.resolved ? `<div class="bar" style="margin-top:12px"><span style="width:${s.accuracy}%"></span></div><p class="tiny muted" style="margin-top:5px">${s.correct} of ${s.resolved} resolved claims confirmed by you.</p>` : ''}
+      </div>
+      ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
+      <div class="row wrap" style="margin-bottom:12px">
+        <button class="btn sm" data-action="export-ledger">Export JSON</button>
+        <button class="btn sm" data-action="import-ledger">Import JSON</button>
+        <button class="btn sm danger" data-action="clear-ledger">Clear ledger</button>
+      </div>
+      <div class="section-title">Logged claims (${entries.length})</div>
+      ${entries.length ? entries.map(e => `
+        <div class="entry ${esc(e.status)}">
+          <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
+          <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
+          <div class="evidence"><code>${esc(e.evidence && e.evidence[0] ? e.evidence[0].ruleId : 'rule')}</code> · ${esc(e.evidence && e.evidence[0] ? e.evidence[0].fact : '')}</div>
+          <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}</div>
+          ${e.resolutionNote ? `<p class="small" style="margin-top:6px">Note: ${esc(e.resolutionNote)}</p>` : ''}
+          <div class="entry-actions">
+            <button class="btn sm" data-action="resolve" data-id="${esc(e.id)}" data-status="confirmed">✓ Happened</button>
+            <button class="btn sm" data-action="resolve" data-id="${esc(e.id)}" data-status="not_happened">✕ Didn't</button>
+            <button class="btn sm ghost" data-action="note" data-id="${esc(e.id)}">Add note</button>
+            <button class="btn sm ghost" data-action="delete-entry" data-id="${esc(e.id)}">Delete</button>
+          </div>
+        </div>`).join('') : `<div class="empty"><div class="big">▤</div><div>No claims yet.<br>Generate a reading in <strong>Ask</strong> and save its claims here.</div></div>`}
+    `;
+  }
+
+  function viewAudit() {
+    const a = state.auditResult;
+    return `
+      <div class="section-title">Reading Audit</div>
+      <div class="card gold">
+        <h1>Before you pay anyone for a reading…</h1>
+        <p class="small muted" style="margin-top:5px">Paste a prediction from another app or astrologer. Satya checks it against your chart and flags fear framing, spend pressure and guaranteed claims.</p>
+        <label class="field" style="margin-top:11px"><span>Pasted reading</span>
+          <textarea id="auditInput" placeholder="e.g. You have Kaal Sarp Dosha and will face obstacles until next year. Do this puja and buy a gemstone costing ₹5,000 for relief...">${esc(state.auditText)}</textarea></label>
+        <div class="row wrap">
+          <button class="btn primary grow" data-action="run-audit">Audit this reading</button>
+          <button class="btn sm" data-action="sample-audit">Try an example</button>
+        </div>
+      </div>
+      ${a ? `
+        <div class="card ${a.score >= 85 ? 'teal' : a.score >= 60 ? '' : 'danger'}">
+          <div class="row between wrap"><h2>${esc(a.verdict)}</h2><span class="pill ${a.score >= 85 ? 'teal' : a.score >= 60 ? 'gold' : 'danger'} num">${a.score}/100</span></div>
+          <div class="bar" style="margin-top:10px"><span style="width:${a.score}%"></span></div>
+        </div>
+        ${a.flags.length ? `<div class="section-title">Manipulation signals</div>${a.flags.map(f => `<div class="flag"><strong>${esc(f.label)}</strong> · <code>${f.hits.map(esc).join(', ')}</code></div>`).join('')}` : '<div class="card teal"><p class="small">✓ No fear, spend or certainty pressure detected in the text.</p></div>'}
+        <div class="section-title">What your chart actually says</div>
+        <div class="card">${a.references.length ? a.references.map(r => `<div class="kv"><span class="v">${esc(r)}</span></div>`).join('') : '<p class="small muted">No planet names detected in the pasted text, so no chart placements could be cross-checked.</p>'}
+          <div class="notice" style="margin-top:10px">${esc(a.birthTimeNote)}</div>
+        </div>
+        <div class="notice"><strong>Satya's promise:</strong> ${esc(a.promise)}</div>
+      ` : ''}
+    `;
+  }
+
+  function viewMore() {
+    const c = chart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
+    const now = Date.now();
+    const cur = E.dashaAt(c.dasha, now);
+    const upcoming = c.dasha.major.filter(m => m.end > now).slice(0, 5).map(m =>
+      `<div class="kv"><span class="k">${esc(m.lord)} mahadasha</span><span class="v num">${new Date(m.start).toISOString().slice(0, 10)} → ${new Date(m.end).toISOString().slice(0, 10)}</span></div>`).join('');
+    const s = L.scorecard();
+    return `
+      <div class="section-title">Panchang · ${esc(panch.date)}</div>
+      <div class="card">
+        <div class="row between"><h2>${esc(panch.weekday)}</h2><span class="pill teal">All timings free</span></div>
+        <div style="margin-top:9px">
+          <div class="kv"><span class="k">Tithi</span><span class="v">${esc(panch.tithi)}</span></div>
+          <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(panch.nakshatra)} · ${esc(panch.nakshatraLord)}</span></div>
+          <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${panch.sunrise} / ${panch.sunset}</span></div>
+          <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(panch.rahuKaal)}</span></div>
+          <div class="kv"><span class="k">Moon sign</span><span class="v">${esc(panch.moonSign)}</span></div>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Computed from solar/lunar longitudes at your location. No paid muhurat unlock, no "auspicious" upsell.</p>
+      </div>
+
+      <div class="section-title">Vimshottari dasha</div>
+      <div class="card">
+        <div class="row between"><span class="pill gold">Now: ${esc(cur.maha)}–${esc(cur.antara)}</span><span class="tiny muted">Balanced at birth by Moon</span></div>
+        <div style="margin-top:8px">${upcoming}</div>
+      </div>
+
+      <div class="section-title">Our product promise</div>
+      <div class="card teal">
+        <ul class="list-clean">
+          <li><span>No per-minute meter</span><strong class="teal">✓</strong></li>
+          <li><span>No wallet, minimum balance or lock-in</span><strong class="teal">✓</strong></li>
+          <li><span>No fear-based remedies or remedy shop</span><strong class="teal">✓</strong></li>
+          <li><span>No ads on your birth data</span><strong class="teal">✓</strong></li>
+          <li><span>Deterministic, rule-cited answers</span><strong class="teal">✓</strong></li>
+          <li><span>Every prediction trackable in a public-to-you ledger</span><strong class="teal">✓</strong></li>
+        </ul>
+        <p class="tiny muted" style="margin-top:10px">Pricing concept: flat ₹99/month or ₹19/question with instant refunds. This open-source build has <strong>no billing integration</strong> — everything shown here is free and local.</p>
+      </div>
+
+      <div class="section-title">Your data</div>
+      <div class="card">
+        <div class="kv"><span class="k">Storage</span><span class="v">This device only (localStorage)</span></div>
+        <div class="kv"><span class="k">Network calls</span><span class="v">Zero in core app</span></div>
+        <div class="kv"><span class="k">Claims logged</span><span class="v num">${s.total}</span></div>
+        <div class="row wrap" style="margin-top:11px">
+          <button class="btn sm" data-action="edit-profile">Edit birth profile</button>
+          <button class="btn sm" data-action="export-all">Export all data</button>
+          <button class="btn sm danger" data-action="wipe-all">Erase everything</button>
+        </div>
+      </div>
+
+      <div class="notice"><strong>Satya</strong> is an open-source interpretive astrology prototype, not science or medical/financial/legal advice. Astronomical longitudes are computed locally with documented approximations; for ritual or legal decisions, consult qualified professionals. If you are in distress, please reach out to a real human helpline.</div>
+    `;
+  }
+
+  function render() {
+    const views = { chart: viewChart, ask: viewAsk, ledger: viewLedger, audit: viewAudit, more: viewMore };
+    const screen = document.getElementById('screen');
+    const scroll = screen.scrollTop;
+    const changedTab = state.lastTab !== state.tab;
+    screen.innerHTML = (views[state.tab] || viewChart)();
+    screen.scrollTop = changedTab ? 0 : scroll;
+    state.lastTab = state.tab;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+    const c = chart();
+    document.getElementById('profileChip').textContent = `${esc(state.profile.name)} · ${E.SIGNS[c.ascendantSign].short}`;
+  }
+
+  /* ---------------- Profile sheet ---------------- */
+  function profileSheet() {
+    const p = state.profile;
+    const placeOptions = PLACES.map(([name]) => `<option value="${esc(name)}" ${name === p.place ? 'selected' : ''}>${esc(name)}</option>`).join('');
+    openSheet(`
+      <div class="sheet-head"><h2>Birth profile</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <form id="profileForm">
+        <label class="field"><span>Name</span><input name="name" value="${esc(p.name)}" required maxlength="40"></label>
+        <div class="grid2">
+          <label class="field"><span>Birth date</span><input name="date" type="date" value="${esc((p.birthDateTime || '').slice(0, 10))}" required></label>
+          <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}" required></label>
+        </div>
+        <label class="field"><span>Place</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <div class="grid3">
+          <label class="field"><span>Latitude</span><input name="latitude" id="lat" type="number" step="0.0001" value="${p.latitude}" required></label>
+          <label class="field"><span>Longitude</span><input name="longitude" id="lon" type="number" step="0.0001" value="${p.longitude}" required></label>
+          <label class="field"><span>UTC offset (min)</span><input name="utcOffsetMinutes" id="tz" type="number" step="15" value="${p.utcOffsetMinutes}" required></label>
+        </div>
+        <div class="grid2">
+          <label class="field"><span>Ayanamsa</span><select name="ayanamsa">
+            ${['Lahiri', 'KP', 'Raman', 'Sayan'].map(a => `<option ${a === p.ayanamsa ? 'selected' : ''}>${a}</option>`).join('')}
+          </select></label>
+          <label class="field"><span>Birth-time confidence</span><select name="birthTimeCertainty">
+            ${['Exact', '±15 min', '±1 hour', 'Unknown'].map(a => `<option ${a === p.birthTimeCertainty ? 'selected' : ''}>${a}</option>`).join('')}
+          </select></label>
+        </div>
+        <button class="btn primary block" type="submit">Save profile & recompute chart</button>
+      </form>
+      <p class="tiny muted" style="margin-top:10px">All values stay on this device. Coordinates come from the selected city preset; edit them manually if needed.</p>
+    `);
+  }
+
+  function download(filename, text) {
+    if (window.SatyaNative && typeof window.SatyaNative.saveJson === 'function') {
+      window.SatyaNative.saveJson(filename, text);
+      return;
+    }
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ---------------- Event wiring ---------------- */
+  document.addEventListener('click', ev => {
+    const tab = ev.target.closest('.tab');
+    if (tab) { state.tab = tab.dataset.tab; render(); return; }
+    const el = ev.target.closest('[data-action]');
+    if (!el) return;
+    const a = el.dataset.action;
+    switch (a) {
+      case 'edit-profile': profileSheet(); break;
+      case 'close-sheet': closeSheet(); break;
+      case 'style': state.chartStyle = el.dataset.value; render(); break;
+      case 'toggle-degrees': state.showDegrees = !state.showDegrees; render(); break;
+      case 'reset-rotate': state.rotate = 1; state.selectedHouse = 1; render(); break;
+      case 'select-house':
+        state.selectedHouse = Number(el.dataset.house);
+        state.rotate = state.selectedHouse; // rotate selected house into Lagna slot
+        render();
+        toast(`House ${state.selectedHouse} is now the Lagna view`);
+        break;
+      case 'topic':
+        state.topic = el.dataset.value;
+        state.reading = null; state.determinismOk = null;
+        render();
+        break;
+      case 'generate': {
+        const inp = document.getElementById('questionInput');
+        state.question = inp ? inp.value : '';
+        state.reading = V.interpret(chart(), state.topic, state.question, Date.now());
+        state.determinismOk = null;
+        render();
+        break;
+      }
+      case 'verify-determinism': {
+        if (!state.reading) break;
+        const again = V.interpret(chart(), state.topic, state.question, Date.now());
+        state.determinismOk = again.determinismHash === state.reading.determinismHash;
+        render();
+        break;
+      }
+      case 'save-claims': {
+        if (!state.reading) break;
+        L.addClaims(state.reading.claims);
+        toast(`${state.reading.claims.length} claims saved to Ledger`);
+        state.tab = 'ledger'; render();
+        break;
+      }
+      case 'resolve':
+        L.resolve(el.dataset.id, el.dataset.status);
+        render(); toast('Outcome recorded');
+        break;
+      case 'delete-entry': L.remove(el.dataset.id); render(); break;
+      case 'note': {
+        const id = el.dataset.id;
+        openSheet(`<div class="sheet-head"><h2>Resolution note</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
+          <form id="noteForm"><label class="field"><span>What actually happened?</span><textarea name="note" placeholder="Be specific — this makes your ledger useful"></textarea></label>
+          <button class="btn primary block" type="submit">Save note</button></form>`);
+        document.getElementById('noteForm').addEventListener('submit', e => {
+          e.preventDefault();
+          const entry = L.getEntries().find(x => x.id === id);
+          L.resolve(id, entry ? entry.status : 'pending', new FormData(e.target).get('note'));
+          closeSheet(); render(); toast('Note saved');
+        });
+        break;
+      }
+      case 'export-ledger': download('satya-ledger.json', L.exportEntries()); toast('Ledger exported'); break;
+      case 'export-all': download('satya-backup.json', JSON.stringify({ profile: L.getProfile(), entries: L.getEntries() }, null, 2)); toast('Backup exported'); break;
+      case 'import-ledger': {
+        openSheet(`<div class="sheet-head"><h2>Import ledger</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
+          <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
+          <button class="btn primary block" type="submit">Import claims</button></form>`);
+        document.getElementById('importForm').addEventListener('submit', e => {
+          e.preventDefault();
+          try { const r = L.importEntries(String(new FormData(e.target).get('json'))); closeSheet(); render(); toast(`Imported ${r.added} claims`); }
+          catch (err) { toast('Invalid JSON'); }
+        });
+        break;
+      }
+      case 'clear-ledger':
+        if (confirm('Erase all logged claims from this device?')) { L.clear(); render(); toast('Ledger cleared'); }
+        break;
+      case 'run-audit': {
+        state.auditText = (document.getElementById('auditInput') || {}).value || '';
+        state.auditResult = V.auditReading(state.auditText, chart());
+        render();
+        break;
+      }
+      case 'sample-audit':
+        state.auditText = 'You have severe Kaal Sarp Dosha and Manglik. You will definitely face obstacles in marriage and career until next year. To remove this curse, do this puja and buy a ₹5,000 gemstone remedy. Recharge your wallet for a detailed per minute consultation.';
+        state.auditResult = null;
+        render();
+        break;
+      case 'wipe-all':
+        if (confirm('Erase your birth profile and all ledger claims from this device?')) {
+          localStorage.removeItem('satya.profile.v1');
+          L.clear();
+          state.profile = DEFAULT_PROFILE;
+          state.tab = 'chart'; render(); toast('All local data erased');
+        }
+        break;
+    }
+  });
+
+  document.getElementById('sheet').addEventListener('click', ev => {
+    if (ev.target.id === 'sheet') closeSheet();
+  });
+  document.addEventListener('change', ev => {
+    if (ev.target.id === 'placeSelect') {
+      const found = PLACES.find(p => p[0] === ev.target.value);
+      if (found) {
+        document.getElementById('lat').value = found[1];
+        document.getElementById('lon').value = found[2];
+        document.getElementById('tz').value = found[3];
+      }
+    }
+  });
+  document.addEventListener('submit', ev => {
+    if (ev.target.id !== 'profileForm') return;
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    state.profile = {
+      name: String(f.get('name') || 'You').trim(),
+      birthDateTime: `${f.get('date')}T${f.get('time')}`,
+      place: String(f.get('place')),
+      latitude: Number(f.get('latitude')),
+      longitude: Number(f.get('longitude')),
+      utcOffsetMinutes: Number(f.get('utcOffsetMinutes')),
+      ayanamsa: String(f.get('ayanamsa')),
+      birthTimeCertainty: String(f.get('birthTimeCertainty'))
+    };
+    L.saveProfile(state.profile);
+    state.reading = null; state.auditResult = null; state.rotate = 1; state.selectedHouse = 1;
+    closeSheet(); render(); toast('Chart recomputed');
+  });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeSheet(); });
+  document.addEventListener('input', ev => {
+    if (ev.target.id === 'questionInput') state.question = ev.target.value;
+    if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
+  });
+
+  render();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();

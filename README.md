@@ -1,0 +1,100 @@
+# Satya — Astrology that keeps its receipts
+
+An open-source **Android app** that rebuilds the Vedic-astrology experience around *evidence, determinism, and accountability* instead of per-minute meters, wallets, fear-based remedies, and ads.
+
+> **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
+
+---
+
+## Why this exists
+
+A teardown of the dominant Indian astrology app (AstroSage Kundli: AI Astrology — 50M+ downloads, 4.3★ / 1.13M reviews) shows a powerful free chart tool used as a funnel into metered consultations. Google's own AI review summary on its Play listing flags *"unexpected price increases"* and *"minimum balance rules and unexpected fees"*. Reviews describe advertised ₹1/min rates jumping to ₹15–₹16/min, minimum wallet balances that trap unused money, AI that asks extra questions to extend billable time, contradictory answers from different personas, and AI/human guru listings that are not clearly distinguished.
+
+**Satya inverts every one of those incentives.**
+
+| | Typical incumbent | Satya |
+|---|---|---|
+| Answers | LLM persona, varies across chats | Deterministic rule engine; same input → same output (hash verified in-app) |
+| Evidence | Hidden | Every claim cites a chart fact + classical rule ID (BPHS) |
+| Pricing | Per-minute meter, wallet, minimum balance | No meter, no wallet, no lock-in, no remedy shop, no ads |
+| Prediction quality | Unfalsifiable | Timestamped **Prediction Ledger** with user-confirmed outcomes and accuracy score |
+| Birth time | Exact time demanded | Explicit confidence levels + uncertainty notes |
+| Trust | "Trust the guru" | **Reading Audit**: paste any other app's reading and see fear/upsell flags vs. your actual chart |
+| Data | Account, cloud, ad data types | 100% on-device, exportable, one-tap erase, zero network calls |
+
+---
+
+## Features
+
+1. **Deterministic birth chart (D1)** — North Indian diamond and South Indian square views, tap any house to rotate it into Lagna, toggle degrees, full graha table with nakshatra, dignity, retrogrades, ayanamsa (Lahiri / KP / Raman / Sayan), and Whole Sign houses.
+2. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
+3. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall and per-topic accuracy, add notes, export/import JSON, or wipe everything.
+4. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, unsupported certainty and vagueness, and cross-checks named planets against your real chart placements.
+5. **Free Panchang & Dasha** — tithi, nakshatra, sunrise/sunset, Rahu Kaal, Vimshottari mahadasha/antardasha timeline — no paid muhurat unlock.
+6. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+
+---
+
+## Architecture
+
+```
+www/                     # Single source of truth for the UI + engine (offline-capable PWA)
+  index.html             # App shell
+  css/styles.css         # Design system
+  js/ephemeris.js        # Deterministic astronomy: Sun, Moon, planets, ayanamsa,
+                         # ascendant, D9, nakshatras, Vimshottari dasha, Panchang
+  js/vedic.js            # 18 explicit, rule-cited interpretation rules +
+                         # Reading Audit heuristics + determinism hash
+  js/ledger.js           # Local-first prediction ledger & scorecard
+  js/app.js              # UI controller (5 tabs, profile editor, native bridge)
+android/                 # Native Android WebView host (Gradle project, Java 17)
+  app/src/main/assets    # Bundled from www/ at build time — zero network needed
+  app/src/main/java/.../MainActivity.java
+.github/workflows/android.yml   # CI: runs tests, builds & uploads app-debug.apk
+tests/engine.test.js     # Node unit tests for astronomy, determinism, ledger
+```
+
+The Android app bundles `www/` as APK assets via `sourceSets.main.assets.srcDirs = ['../../www']`, so the exact same files are testable in a browser and shippable offline in the APK. JSON export uses a small `@JavascriptInterface` bridge that writes to `Downloads/Satya/`.
+
+### Astronomical precision — honest disclosure
+Longitudes are computed locally with Meeus solar/lunar series and Schlyter Keplerian elements (J2000, ~1800–2100), with linear ayanamsa fits and Whole Sign houses. Expect roughly ±0.01° for the Sun, ±0.1–0.3° for the Moon, and approximate ayanamsa values — **not** Swiss Ephemeris / JPL-grade precision. This is fine for deterministic, explainable interpretation and demonstration, but should be upgraded to Swiss Ephemeris before any ritual/muhurat-critical use. Astrology is interpretive, not science; the app deliberately caps confidence and gives no medical, legal or financial advice.
+
+---
+
+## Build the Android APK
+
+**Requirements:** JDK 17+, Android SDK platform 35 (Android Studio makes this easy).
+
+```bash
+cd android
+./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install on a device:
+```bash
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Or open the `android/` folder in Android Studio and press **Run**. GitHub Actions builds the APK automatically on every push and publishes it as the `satya-android-debug` artifact.
+
+**Run locally in the browser / as a PWA:**
+```bash
+npm start          # serves www/ on http://localhost:8080
+npm test           # node --test tests/*.test.js
+```
+
+---
+
+## Roadmap
+
+- [ ] Swap the internal ephemeris for Swiss Ephemeris (JPL-validated) with a precision indicator
+- [ ] Birth-time sensitivity engine: show which conclusions hold across ±15 min and different ayanamsas
+- [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
+- [ ] Vernacular voice input/output and Prashna-first flow for unknown birth times
+- [ ] CrisisDetection & safety guardrails for emotionally vulnerable users
+- [ ] Shared, consent-based accuracy benchmark across expert astrologers
+
+## License
+
+Apache-2.0 (inherited from this repository). See `LICENSE`.
