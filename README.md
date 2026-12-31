@@ -24,6 +24,10 @@ A teardown of the dominant Indian astrology app (AstroSage Kundli: AI Astrology 
 
 ---
 
+## Design
+
+A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, gold-leaf hairlines, ivory parchment chart paper, Devanagari labels over English (कुंडली / Chart, प्रश्न / Ask, पंजी / Ledger, परीक्षा / Audit), house numbers in Devanagari, an eight-pointed yantra launcher icon, and das-rule "receipt paper" for ledger entries. Everything is CSS + inline SVG — no web fonts, no image assets, no network.
+
 ## Features
 
 1. **Deterministic birth chart (D1)** — North Indian diamond and South Indian square views, tap any house to rotate it into Lagna, toggle degrees, full graha table with nakshatra, dignity, retrogrades, ayanamsa (Lahiri / KP / Raman / Sayan), and Whole Sign houses.
@@ -65,10 +69,13 @@ Every item below was found by driving the real UI in a headless DOM, then fixed 
 
 ```
 www/                     # Single source of truth for the UI + engine (offline-capable PWA)
-  index.html             # App shell
-  css/styles.css         # Design system
-  js/ephemeris.js        # Deterministic astronomy: Sun, Moon, planets, ayanamsa,
-                         # ascendant, D9, nakshatras, Vimshottari dasha, Panchang
+  index.html             # App shell (Devanagari + English labels)
+  css/styles.css         # Temple-kundli design system (maroon / gold / parchment)
+  js/vendor/astro-data.js# Generated VSOP87D + ELP-2000 + IAU nutation tables (630 KB)
+  js/vendor/precise.js   # High-precision astronomy: series evaluation, ΔT, nutation,
+                         # sidereal time, light-time, ELP Moon
+  js/ephemeris.js        # Deterministic chart layer: ayanamsa, ascendant, D9,
+                         # nakshatras, Vimshottari dasha, Panchang
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
                          # Reading Audit heuristics + determinism hash
   js/ledger.js           # Local-first prediction ledger & scorecard
@@ -77,14 +84,30 @@ android/                 # Native Android WebView host (Gradle project, Java 17)
   app/src/main/assets    # Bundled from www/ at build time — zero network needed
   app/src/main/java/.../MainActivity.java
 .github/workflows/android.yml   # CI: runs tests, builds & uploads app-debug.apk
-tests/engine.test.js     # 14 engine tests: astronomy, determinism, ledger, panchang
-  tests/ui.test.js         # 11 UI tests: jsdom click-through of every tab and risky flow
+tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, validation
+  tests/precision.test.js  # astronomy accuracy: Meeus examples + full VSOP87 comparison
+  tests/ui.test.js         # UI tests: jsdom click-through of every tab and risky flow
+  tools/build-ephemeris-data.js  # regenerates the coefficient tables (npm run data)
+  tools/make-icons.py      # regenerates launcher PNGs (npm run icons)
 ```
 
 The Android app bundles `www/` as APK assets via `sourceSets.main.assets.srcDirs = ['../../www']`, so the exact same files are testable in a browser and shippable offline in the APK. JSON export uses a small `@JavascriptInterface` bridge that writes to `Downloads/Satya/`.
 
-### Astronomical precision — honest disclosure
-Longitudes are computed locally with Meeus solar/lunar series and Schlyter Keplerian elements (J2000, ~1800–2100), with linear ayanamsa fits and Whole Sign houses. Expect roughly ±0.01° for the Sun, ±0.1–0.3° for the Moon, and approximate ayanamsa values — **not** Swiss Ephemeris / JPL-grade precision. This is fine for deterministic, explainable interpretation and demonstration, but should be upgraded to Swiss Ephemeris before any ritual/muhurat-critical use. Astrology is interpretive, not science; the app deliberately caps confidence and gives no medical, legal or financial advice.
+### Astronomical precision — measured, not claimed
+
+| Body | Theory used | Measured error | Test |
+|---|---|---|---|
+| Sun | VSOP87D Earth series + aberration + nutation | **< 0.001°** (Meeus 25.b: < 0.00003°) | `precision.test.js` |
+| Moon | ELP-2000/82, full 60-term tables (Meeus ch. 47) | **~0.003°** (matches Meeus 47.a to 0.0008°) | `precision.test.js` |
+| Mercury–Neptune | VSOP87D truncated, light-time iterated | **< 0.05″** vs the full series, 1800–2100 | `precision.test.js` |
+| Nutation | IAU 1980, 63 terms | **< 0.01″** (Meeus 22.a exactly) | `precision.test.js` |
+| Ayanamsa | Lahiri (Chitrapaksha) precession model | 23.8532° at J2000, 50.3″/yr | `precision.test.js` |
+| Lagna | Apparent sidereal time + true obliquity | sits on the eastern horizon (verified at 6 latitudes, incl. 78°N and 77°S) | `precision.test.js` |
+| Pluto | Schlyter Keplerian (not in VSOP87) | ~0.1°, and not a Vedic graha | — |
+
+This is the same underlying theory Swiss Ephemeris uses (VSOP87 + ELP-2000), implemented from the published series rather than linking the AGPL Swiss Ephemeris library — so the app stays Apache-2.0 and needs **no ephemeris data files**. Swiss Ephemeris' own JPL-backed mode is still more accurate (< 0.001″); for Jyotisha interpretation that difference is ~1000× below the smallest orb anyone uses, but it is not zero. `tools/build-ephemeris-data.js` regenerates the coefficient tables and re-verifies the truncation error before writing them.
+
+Astrology is interpretive, not science; the app deliberately caps confidence and gives no medical, legal or financial advice.
 
 ---
 

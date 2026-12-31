@@ -117,7 +117,7 @@ for (const topic of topics) {
 }
 
 console.log(`\n${line}`);
-console.log('  Precision: local Meeus/Schlyter series (Sun ±0.01°, Moon ±0.1–0.3°),');
-console.log('  linear ayanamsa, Whole Sign houses — not Swiss Ephemeris grade.');
+console.log('  Precision: VSOP87D planets + ELP-2000/82 Moon + IAU nutation (apparent');
+console.log('  positions better than 0.003°), Lahiri ayanamsa, Whole Sign houses.');
 console.log('  Astrology is interpretive, not science. No medical, legal or financial advice.');
 console.log(`${line}\n`);

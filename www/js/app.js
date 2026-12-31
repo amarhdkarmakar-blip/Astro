@@ -45,6 +45,9 @@
   ]; // slot 1 .. 12 as [col,row]
 
   const ABBR = { Sun: 'Su', Moon: 'Mo', Mars: 'Ma', Mercury: 'Me', Jupiter: 'Ju', Venus: 'Ve', Saturn: 'Sa', Rahu: 'Ra', Ketu: 'Ke' };
+  const DEVA = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
+  const DEVA_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+  const devaNum = n => String(n).split('').map(d => DEVA_DIGITS[Number(d)] || d).join('');
 
   const state = {
     profile: L.getProfile() || DEFAULT_PROFILE,
@@ -111,7 +114,8 @@
 
     if (state.chartStyle === 'south') {
       const cell = 76, pad = 6, size = cell * 4 + pad * 2;
-      body += `<rect x="${pad}" y="${pad}" width="${cell * 4}" height="${cell * 4}" rx="6" fill="#0E1529" stroke="rgba(232,184,92,.35)"/>`;
+      body += `<rect x="${pad}" y="${pad}" width="${cell * 4}" height="${cell * 4}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>
+        <rect x="${pad + 4}" y="${pad + 4}" width="${cell * 4 - 8}" height="${cell * 4 - 8}" rx="3" fill="none" stroke="rgba(140,45,34,.35)"/>`;
       for (let slot = 1; slot <= 12; slot++) {
         const actual = houseAt(slot);
         const h = byHouse[actual];
@@ -121,14 +125,14 @@
         const text = ps.map(p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '')).join(' ');
         body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
           <rect class="house-bg" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="5"/>
-          <text class="house-num" x="${x + 7}" y="${y + 15}">H${actual} · ${E.SIGNS[h.sign].short}</text>
+          <text class="house-num" x="${x + 7}" y="${y + 15}">${devaNum(actual)} · ${E.SIGNS[h.sign].short}</text>
           <text class="house-sign" x="${x + cell - 7}" y="${y + 15}" text-anchor="end">${h.lord.slice(0, 3)}</text>
           <foreignObject x="${x + 5}" y="${y + 22}" width="${cell - 10}" height="${cell - 26}">
             <div xmlns="http://www.w3.org/1999/xhtml" style="font-size:9px;line-height:1.35;color:#EEF2FF;font-weight:700;word-break:break-word">${esc(text || '—')}</div>
           </foreignObject>
         </g>`;
       }
-      body += `<text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 - 6}" text-anchor="middle">LAGNA</text>
+      body += `<text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 - 6}" text-anchor="middle">॥ लग्न ॥</text>
         <text class="house-num" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 11}" text-anchor="middle">${esc(c.ascendantSignName.toUpperCase())}</text>
         <text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 26}" text-anchor="middle">${c.ascendantDegreeInSign.toFixed(1)}°</text>`;
       return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="South Indian style birth chart">${body}</svg>`;
@@ -136,10 +140,11 @@
 
     // North Indian diamond layout (canonical 12-house positions)
     const W = 300, H = 278;
-    body += `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="6" fill="#0E1529" stroke="rgba(232,184,92,.35)"/>`;
-    body += `<path d="M150 4 L296 139 L150 274 L4 139 Z" fill="none" stroke="rgba(232,184,92,.28)" stroke-width="1"/>`;
-    body += `<path d="M4 4 L296 274 M296 4 L4 274" stroke="rgba(232,184,92,.18)" stroke-width="1"/>`;
-    body += `<path d="M4 139 H296 M150 4 V274" stroke="rgba(232,184,92,.18)" stroke-width="1"/>`;
+    body += `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>`;
+    body += `<rect x="7" y="7" width="${W - 14}" height="${H - 14}" rx="2" fill="none" stroke="rgba(140,45,34,.30)"/>`;
+    body += `<path d="M150 8 L292 139 L150 270 L8 139 Z" fill="none" stroke="rgba(140,45,34,.55)" stroke-width="1.1"/>`;
+    body += `<path d="M8 8 L292 270 M292 8 L8 270" stroke="rgba(140,45,34,.45)" stroke-width="1"/>`;
+    body += `<path d="M8 139 H292 M150 8 V270" stroke="rgba(140,45,34,.35)" stroke-width="1"/>`;
     for (let slot = 1; slot <= 12; slot++) {
       const actual = houseAt(slot);
       const h = byHouse[actual];
@@ -151,8 +156,8 @@
       const txt = lines.length ? shown.join(' · ') + (overflow > 0 ? ` +${overflow}` : '') : '—';
       body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
         <circle class="house-bg" cx="${cx}" cy="${cy}" r="24"/>
-        <text class="house-num" x="${cx}" y="${cy - 11}" text-anchor="middle">H${actual}</text>
-        <text class="house-sign" x="${cx}" y="${cy - 2}" text-anchor="middle">${E.SIGNS[h.sign].short}</text>
+        <text class="house-num" x="${cx - 13}" y="${cy - 9}" text-anchor="middle">${devaNum(actual)}</text>
+        <text class="house-sign" x="${cx + 6}" y="${cy - 9}" text-anchor="middle">${E.SIGNS[h.sign].short}</text>
         <text class="house-planet" x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="7.2">${esc(txt)}</text>
       </g>`;
     }
@@ -162,6 +167,12 @@
   /* ---------------- Views ---------------- */
   function viewChart() {
     const c = safeChart(), p = state.profile;
+    let birthPanch;
+    try {
+      birthPanch = E.panchangForDate((p.birthDateTime || '').slice(0, 10), p.latitude, p.longitude, p.utcOffsetMinutes, p.ayanamsa);
+    } catch (err) {
+      birthPanch = { weekday: '—', tithi: '—', nakshatra: '—', nakshatraLord: '—', moonSign: '—', sunSign: '—', sunrise: null, sunset: null };
+    }
     const sel = c.houses[state.selectedHouse - 1];
     const selPlanets = sel.planets.length
       ? sel.planets.map(n => {
@@ -171,16 +182,26 @@
       : '<p class="small muted">No graha in this house. Its lord is ' + sel.lord + '.</p>';
 
     return `
-      <div class="section-title">Birth profile</div>
+      <div class="section-title">जन्म विवरण · Birth profile</div>
       <div class="card gold">
         <div class="row between">
-          <div><h1>${esc(p.name)}</h1><div class="small muted num">${esc(p.birthDateTime)} · ${esc(p.place)}</div></div>
+          <div>
+            <div class="tiny muted" style="letter-spacing:2px">॥ जन्म कुंडली ॥</div>
+            <h1>${esc(p.name)}</h1>
+          </div>
           <button class="btn sm" data-action="edit-profile">Edit</button>
         </div>
+        <div class="grid2" style="margin-top:11px">
+          <div class="kv" style="border:0;padding:2px 0"><span class="k">Date</span><span class="v num">${esc((p.birthDateTime || '').slice(0, 10))}</span></div>
+          <div class="kv" style="border:0;padding:2px 0"><span class="k">Time</span><span class="v num">${esc((p.birthDateTime || '').slice(11, 16))}</span></div>
+          <div class="kv" style="border:0;padding:2px 0"><span class="k">Place</span><span class="v">${esc(p.place)}</span></div>
+          <div class="kv" style="border:0;padding:2px 0"><span class="k">Ayanamsa</span><span class="v num">${esc(p.ayanamsa)} ${c.ayanamsa.toFixed(2)}°</span></div>
+        </div>
         <div class="row wrap" style="margin-top:10px">
-          <span class="pill gold">Lagna ${esc(c.ascendantSignName)} ${c.ascendantDegreeInSign.toFixed(1)}°</span>
-          <span class="pill">Moon ${esc(c.byName.Moon.signName)} · ${esc(c.moonNakshatra.name)}</span>
-          <span class="pill teal">Birth time: ${esc(p.birthTimeCertainty)}</span>
+          <span class="pill gold">लग्न ${esc(c.ascendantSignName)} ${c.ascendantDegreeInSign.toFixed(1)}°</span>
+          <span class="pill">राशि ${esc(c.byName.Moon.signName)}</span>
+          <span class="pill">नक्षत्र ${esc(c.moonNakshatra.name)} ${c.moonNakshatra.pada}</span>
+          <span class="pill ${p.birthTimeCertainty === 'Exact' ? 'teal' : 'danger'}">${esc(p.birthTimeCertainty)} time</span>
         </div>
         ${p.birthTimeCertainty === 'Unknown'
           ? '<p class="small muted" style="margin-top:9px">⚠ Birth time unknown — this chart is computed for 12:00 noon, so the Lagna and all house placements can be off by up to a whole sign. Read the planet positions as reliable, the houses as provisional, and use the Ask tab\'s confidence labels accordingly.</p>'
@@ -189,7 +210,7 @@
           : ''}
       </div>
 
-      <div class="section-title">Kundli · D1</div>
+      <div class="section-title">कुंडली · D1 chart</div>
       <div class="card">
         <div class="row between wrap" style="margin-bottom:10px">
           <div class="segmented" style="flex:1">
@@ -207,6 +228,15 @@
       </div>
 
       <div class="card">
+        <div class="card-head"><h2>जन्म पंचांग · Panchang at birth</h2><span class="pill">${esc(birthPanch.weekday)}</span></div>
+        <div class="kv"><span class="k">Tithi</span><span class="v">${esc(birthPanch.tithi)}</span></div>
+        <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(birthPanch.nakshatra)} · ${esc(birthPanch.nakshatraLord)}</span></div>
+        <div class="kv"><span class="k">Moon sign (Rashi)</span><span class="v">${esc(birthPanch.moonSign)}</span></div>
+        <div class="kv"><span class="k">Sun sign</span><span class="v">${esc(birthPanch.sunSign)}</span></div>
+        <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${birthPanch.sunrise ? esc(birthPanch.sunrise) + ' / ' + esc(birthPanch.sunset) : 'polar day/night'}</span></div>
+      </div>
+
+      <div class="card">
         <div class="card-head"><h2>House ${sel.house} · ${esc(sel.signName)}</h2><span class="pill">Lord ${sel.lord}</span></div>
         ${selPlanets}
       </div>
@@ -215,7 +245,7 @@
         <div class="card-head"><h2>Graha positions</h2><span class="pill teal">${esc(c.ayanamsaSystem)} · ${c.ayanamsa.toFixed(2)}°</span></div>
         <div class="planet-list">
           ${c.planets.map(pl => `<div class="planet-item">
-            <div><span class="pname">${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house} · D9 ${E.SIGNS[pl.d9Sign].short}</div></div>
+            <div><span class="pname">${DEVA[pl.name] || ''} ${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house} · D9 ${E.SIGNS[pl.d9Sign].short}</div></div>
             <div style="text-align:right"><div class="num small">${pl.formattedDegree}</div><div class="tiny muted">${esc(pl.nakshatra.name)}</div></div>
           </div>`).join('')}
         </div>
@@ -230,7 +260,7 @@
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
     const r = state.reading;
     const readingHtml = r ? `
-      <div class="section-title">Your evidence-backed reading</div>
+      <div class="section-title">फलादेश · Your evidence-backed reading</div>
       <div class="card teal">
         <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
         <p class="small" style="margin-top:10px">${esc(r.summary)}</p>
@@ -257,7 +287,7 @@
     ` : `<div class="empty"><div class="big">✦</div><div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
 
     return `
-      <div class="section-title">Ask your chart</div>
+      <div class="section-title">प्रश्न · Ask your chart</div>
       <div class="card gold">
         <h1>Ask, but show your working.</h1>
         <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. A deterministic rule engine reads your chart and prints its evidence.</p>
@@ -276,7 +306,7 @@
     const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
       `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
     return `
-      <div class="section-title">Prediction Ledger</div>
+      <div class="section-title">पंजी · Prediction Ledger</div>
       <div class="card gold">
         <h1>Every reading keeps its receipts.</h1>
         <p class="small muted" style="margin-top:5px">Claims are timestamped with a checkable window. When the window passes, mark what actually happened — accuracy is computed openly on this device.</p>
@@ -314,7 +344,7 @@
   function viewAudit() {
     const a = state.auditResult;
     return `
-      <div class="section-title">Reading Audit</div>
+      <div class="section-title">परीक्षा · Reading Audit</div>
       <div class="card gold">
         <h1>Before you pay anyone for a reading…</h1>
         <p class="small muted" style="margin-top:5px">Paste a prediction from another app or astrologer. Satya checks it against your chart and flags fear framing, spend pressure and guaranteed claims.</p>
@@ -348,7 +378,7 @@
       `<div class="kv"><span class="k">${esc(m.lord)} mahadasha</span><span class="v num">${new Date(m.start).toISOString().slice(0, 10)} → ${new Date(m.end).toISOString().slice(0, 10)}</span></div>`).join('');
     const s = L.scorecard();
     return `
-      <div class="section-title">Panchang · ${esc(panch.date)}</div>
+      <div class="section-title">पंचांग · ${esc(panch.date)}</div>
       <div class="card">
         <div class="row between"><h2>${esc(panch.weekday)}</h2><span class="pill teal">All timings free</span></div>
         <div style="margin-top:9px">
@@ -361,13 +391,13 @@
         <p class="tiny muted" style="margin-top:8px">Computed from solar/lunar longitudes at the birth location in your profile (${esc(state.profile.place || 'custom')}). No paid muhurat unlock, no "auspicious" upsell.</p>
       </div>
 
-      <div class="section-title">Vimshottari dasha</div>
+      <div class="section-title">विंशोत्तरी दशा · Vimshottari</div>
       <div class="card">
         <div class="row between"><span class="pill gold">Now: ${esc(cur.maha)}–${esc(cur.antara)}</span><span class="tiny muted">Balanced at birth by Moon</span></div>
         <div style="margin-top:8px">${upcoming}</div>
       </div>
 
-      <div class="section-title">Our product promise</div>
+      <div class="section-title">हमारा संकल्प · Our promise</div>
       <div class="card teal">
         <ul class="list-clean">
           <li><span>No per-minute meter</span><strong class="teal">✓</strong></li>
@@ -380,7 +410,7 @@
         <p class="tiny muted" style="margin-top:10px">Pricing concept: flat ₹99/month or ₹19/question with instant refunds. This open-source build has <strong>no billing integration</strong> — everything shown here is free and local.</p>
       </div>
 
-      <div class="section-title">Your data</div>
+      <div class="section-title">आपका डेटा · Your data</div>
       <div class="card">
         <div class="kv"><span class="k">Storage</span><span class="v">This device only (localStorage)</span></div>
         <div class="kv"><span class="k">Network calls</span><span class="v">Zero in core app</span></div>

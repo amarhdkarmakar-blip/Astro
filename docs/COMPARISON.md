@@ -20,7 +20,7 @@ Two different products solving the same job. This document compares **your app (
 | Dimension | AstroSage Kundli | Satya (your app) | Who wins |
 |---|---|---|---|
 | **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + Navamsa sign per graha, Whole Sign houses, Vimshottari maha/antar, 4 ayanamsas | **AstroSage, by a lot** |
-| **Astronomical precision** | Swiss Ephemeris-grade, DST auto-correction, thousands of city coordinates | Local Meeus/Schlyter series, 16 city presets, ±0.1–0.3° Moon | **AstroSage** |
+| **Astronomical precision** | Swiss Ephemeris + JPL files, DST auto-correction, thousands of city coordinates | VSOP87D + ELP-2000/82 + IAU nutation: Sun < 0.001°, Moon ~0.003°, planets < 0.05″, correct latitude-aware Lagna (SE's JPL mode is still finer) | **Close — AstroSage slightly ahead** |
 | **Interpretation transparency** | AI persona answers; rule text not shown, no citation, answer varies per chat | Every claim carries a `BPHS-*` rule ID + the exact chart fact + a hash you can re-verify | **Satya** |
 | **Repeatability** | Same question twice → different wording, sometimes different verdict | Same birth data + topic + date → **identical output**, verified in-app by re-running and comparing hashes | **Satya** |
 | **Falsifiability** | Predictions are prose; nothing is tracked afterwards | Prediction Ledger: timestamped claims, checkable window (≤3 years), you confirm/refute, accuracy computed openly | **Satya** |
@@ -68,7 +68,7 @@ Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · 
 
 ## 4. Where AstroSage is genuinely better (do not pretend otherwise)
 
-1. **Astronomical accuracy.** Swiss Ephemeris + DST handling + a real city atlas. Satya's engine is transparent but approximate (±0.1–0.3° Moon, linear ayanamsa).
+1. **Astronomical accuracy.** Swiss Ephemeris' JPL-backed mode is still finer than our VSOP87/ELP implementation (sub-arcsecond vs our ~0.05″), and AstroSage adds automatic DST plus a real city atlas. Our engine is now in the same league but the last mile is theirs.
 2. **Astrological depth.** 16 divisional charts, KP sub-lords, Ashtakavarga, Shadbala, Yogini dasha, Varshfal. Satya has D1 + D9 sign + Vimshottari only.
 3. **Language reach.** 17 languages vs English. For most Indian users this alone decides the download.
 4. **Kundli matching & muhurat.** Marriage matching and muhurat are the highest-intent use cases; Satya has neither.

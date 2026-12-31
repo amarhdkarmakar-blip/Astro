@@ -13,9 +13,12 @@ SIZES = {
 }
 OUT = os.path.join(os.path.dirname(__file__), '..', 'android', 'app', 'src', 'main', 'res')
 
-BG = (0x0B, 0x10, 0x20)
-GOLD = (0xE8, 0xB8, 0x5C)
-TEAL = (0x5F, 0xD3, 0xB4)
+BG_TOP = (0x4A, 0x17, 0x1F)
+BG_BOTTOM = (0x1D, 0x07, 0x0C)
+GOLD = (0xE4, 0xB0, 0x4A)
+GOLD_LIGHT = (0xF6, 0xCE, 0x78)
+FLAME = (0xF2, 0xA3, 0x3C)
+FLAME_DEEP = (0xC0, 0x39, 0x2B)
 
 
 def blend(dst, src, a):
@@ -31,45 +34,53 @@ def dist_seg(px, py, x1, y1, x2, y2):
 
 
 def render(size):
+    """Two interlocked squares (the classic yantra star) with a flame orb, on maroon."""
     S = size
-    u = S / 108.0  # design grid is 108 x 108 (matches the vector drawable)
-    strokes = [
-        # (x1, y1, x2, y2, width) in 108-grid units, centred on x=54
-        (54, 34, 54, 88, 4.6),        # spine
-        (32, 46, 76, 46, 4.6),        # crossbar
-        (40, 46, 30, 64, 3.6), (40, 46, 50, 64, 3.6),
-        (68, 46, 58, 64, 3.6), (68, 46, 78, 64, 3.6),
-        (44, 88, 64, 88, 4.0),        # base
-    ]
-    ring = (54, 60, 40, 2.4)      # cx, cy, r, width
-    dot = (54, 30, 5.0)
+    u = S / 108.0
+    cx = cy = 54 * u
+    ring_r, ring_w = 27 * u, 1.4 * u
+    star = 33 * u
+    star_w = 2.6 * u
+    orb = 8.0 * u
     corners = 22 * u
     px = bytearray()
     SS = 4
+
+    def square_edge(dx, dy, k):
+        # outline of an axis-aligned square of half-size k
+        outer = max(abs(dx), abs(dy))
+        return abs(outer - k) <= star_w
+
+    def diamond_edge(dx, dy, k):
+        # outline of a square rotated 45 degrees
+        outer = max(abs(dx + dy), abs(dx - dy)) / 1.4142
+        return abs(outer - k) <= star_w
+
     for y in range(S):
-        px.append(0)  # PNG filter type 0
+        px.append(0)
         for x in range(S):
             r = g = b = 0
             for sy in range(SS):
                 for sx in range(SS):
                     fx = x + (sx + 0.5) / SS
                     fy = y + (sy + 0.5) / SS
-                    # rounded-square background mask
-                    cx = min(max(fx, corners), S - corners)
-                    cy = min(max(fy, corners), S - corners)
-                    outside = (fx - cx) ** 2 + (fy - cy) ** 2 > corners ** 2
-                    col = (0, 0, 0)
-                    if not outside:
-                        col = BG
-                        # ring
-                        d = ((fx - ring[0] * u) ** 2 + (fy - ring[1] * u) ** 2) ** 0.5
-                        if abs(d - ring[2] * u) <= ring[3] * u / 2:
+                    qx = min(max(fx, corners), S - corners)
+                    qy = min(max(fy, corners), S - corners)
+                    if (fx - qx) ** 2 + (fy - qy) ** 2 > corners ** 2:
+                        col = (0, 0, 0)
+                    else:
+                        t = fy / S
+                        col = tuple(int(BG_TOP[i] * (1 - t) + BG_BOTTOM[i] * t) for i in range(3))
+                        dx, dy = fx - cx, fy - cy
+                        d = (dx * dx + dy * dy) ** 0.5
+                        if abs(d - ring_r) <= ring_w / 2:
                             col = GOLD
-                        for (x1, y1, x2, y2, w) in strokes:
-                            if dist_seg(fx, fy, x1 * u, y1 * u, x2 * u, y2 * u) <= (w * u) / 2:
-                                col = GOLD
-                        if ((fx - dot[0] * u) ** 2 + (fy - dot[1] * u) ** 2) ** 0.5 <= dot[2] * u:
-                            col = TEAL
+                        if max(abs(dx), abs(dy)) <= star and square_edge(dx, dy, star):
+                            col = GOLD_LIGHT
+                        if diamond_edge(dx, dy, star):
+                            col = GOLD_LIGHT
+                        if d <= orb:
+                            col = FLAME if d < orb * 0.6 else FLAME_DEEP
                     r += col[0]; g += col[1]; b += col[2]
             n = SS * SS
             px += bytes((r // n, g // n, b // n, 255))
