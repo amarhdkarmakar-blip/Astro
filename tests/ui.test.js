@@ -108,7 +108,7 @@ if (JSDOM) {
   test('ui: divisional chart selector redraws the kundli for every varga', () => {
     const { doc, click, screen, errors } = boot();
     assert.match(screen(), /D1 Rashi chart/);
-    for (const key of ['D9', 'D10', 'D7', 'D3', 'D12', 'D2', 'D1']) {
+    for (const key of ['D9', 'D10', 'D7', 'D4', 'D3', 'D12', 'D2', 'D16', 'D20', 'D24', 'D27', 'D30', 'D40', 'D45', 'D60', 'D1']) {
       click(`[data-action="varga"][data-value="${key}"]`);
       assert.ok(doc.querySelector('.chart-wrap svg'), key + ' chart rendered');
     }
@@ -125,6 +125,7 @@ if (JSDOM) {
     assert.match(screen(), /Gaja Kesari Yoga/);
     assert.match(screen(), /classical source|BPHS|Phaladeepika/);
     assert.match(screen(), /Divisional charts/);
+    assert.match(screen(), /16 vargas/);
     assert.match(screen(), /Birth-time sensitivity/);
     assert.match(screen(), /Lagna changes in/);
     assert.doesNotMatch(screen(), /undefined|NaN|null/);

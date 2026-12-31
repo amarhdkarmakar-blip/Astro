@@ -19,7 +19,7 @@ Two different products solving the same job. This document compares **your app (
 
 | Dimension | AstroSage Kundli | Satya (your app) | Who wins |
 |---|---|---|---|
-| **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + **7 divisional charts** (D1/D2/D3/D7/D9/D10/D12) drawn and clickable, **Ashtakavarga (BAV + 337-bindu SAV)**, **KP star→sub→sub-sub chain**, **Vimshottari to 5 levels**, **Yogini dasha**, **Ashtakoota 36-guna**, **11 classical yogas/doshas**, 4 ayanamsas | **Close — AstroSage still has 9 more vargas, Shadbala, Varshfal, Udu** |
+| **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + the **full Shodashavarga (16 divisions)** drawn and clickable, **Ashtakavarga (BAV + 337-bindu SAV)**, **KP star→sub→sub-sub chain**, **Vimshottari to 5 levels**, **Yogini dasha**, **Ashtakoota 36-guna**, **11 classical yogas/doshas**, 4 ayanamsas | **Tie on charts — AstroSage still has Shadbala, Varshfal, Udu, Vimshopaka** |
 | **Astronomical precision** | Swiss Ephemeris + JPL files, DST auto-correction, thousands of city coordinates | VSOP87D + ELP-2000/82 + IAU nutation: Sun < 0.001°, Moon ~0.003°, planets < 0.05″, correct latitude-aware Lagna (SE's JPL mode is still finer) | **Close — AstroSage slightly ahead** |
 | **Interpretation transparency** | AI persona answers; rule text not shown, no citation, answer varies per chat | Every claim carries a `BPHS-*` rule ID + the exact chart fact + a hash you can re-verify | **Satya** |
 | **Repeatability** | Same question twice → different wording, sometimes different verdict | Same birth data + topic + date → **identical output**, verified in-app by re-running and comparing hashes | **Satya** |
@@ -97,11 +97,12 @@ These are architectural, not cosmetic:
 |---|---|---|
 | 1 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
 | 2 | City atlas with DST auto-correction (PDF-ready kundli page shipped) | Last table-stakes item AstroSage still wins on |
-| 3 | Remaining vargas (D4, D5, D6, D8, D11, D16, D20, D24, D27, D30, D40, D45, D60) + Shadbala/Varshfal | Breadth parity; the machinery (varga engine, strength tables) already exists |
+| 3 | Shadbala, Vimshopaka Bala, Varshphal, Udu dasha | The last breadth items AstroSage has and Satya does not |
+| 3b | D5/D6/D8/D11 | Only if a defensible recension is chosen — the sources genuinely conflict, so Satya leaves them out and says why |
 | 4 | Prashna flow for unknown birth times | Large underserved segment |
 | 5 | Muhurat search + festival calendar | High-volume utility features |
 
-Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **7 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**.
+Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**.
 
 ---
 

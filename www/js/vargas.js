@@ -29,11 +29,27 @@
     D1: { key: 'D1', label: 'Rashi', deva: 'राशि', division: 1, note: 'The birth chart itself.' },
     D2: { key: 'D2', label: 'Hora', deva: 'होरा', division: 2, note: 'Wealth and sustenance.' },
     D3: { key: 'D3', label: 'Drekkana', deva: 'द्रेक्काण', division: 3, note: 'Siblings and courage.' },
+    D4: { key: 'D4', label: 'Chaturthamsa', deva: 'चतुर्थांश', division: 4, note: 'Property, home and fixed assets.' },
     D7: { key: 'D7', label: 'Saptamsa', deva: 'सप्तांश', division: 7, note: 'Children and creativity.' },
     D9: { key: 'D9', label: 'Navamsa', deva: 'नवांश', division: 9, note: 'Marriage, dharma and the inner chart.' },
     D10: { key: 'D10', label: 'Dashamsa', deva: 'दशांश', division: 10, note: 'Career and public action.' },
-    D12: { key: 'D12', label: 'Dwadasamsa', deva: 'द्वादशांश', division: 12, note: 'Parents and lineage.' }
+    D12: { key: 'D12', label: 'Dwadasamsa', deva: 'द्वादशांश', division: 12, note: 'Parents and lineage.' },
+    D16: { key: 'D16', label: 'Shodasamsa', deva: 'षोडशांश', division: 16, note: 'Vehicles, comforts and happiness.' },
+    D20: { key: 'D20', label: 'Vimsamsa', deva: 'विंशांश', division: 20, note: 'Spiritual practice and devotion.' },
+    D24: { key: 'D24', label: 'Chaturvimsamsa', deva: 'चतुर्विंशांश', division: 24, note: 'Learning and education.' },
+    D27: { key: 'D27', label: 'Bhamsa', deva: 'सप्तविंशांश', division: 27, note: 'Inborn strengths and weaknesses.' },
+    D30: { key: 'D30', label: 'Trimsamsa', deva: 'त्रिंशांश', division: 30, note: 'Difficulties, health and adversity.' },
+    D40: { key: 'D40', label: 'Khavedamsa', deva: 'खवेदांश', division: 40, note: "The mother's line." },
+    D45: { key: 'D45', label: 'Akshavedamsa', deva: 'अक्षवेदांश', division: 45, note: "The father's line and character." },
+    D60: { key: 'D60', label: 'Shashtiamsa', deva: 'षष्ट्यंश', division: 60, note: 'The deepest layer — needs an exact birth time.' }
   };
+
+  /**
+   * D5, D6, D8 and D11 are deliberately absent: BPHS has no rule for them and the
+   * published schemes disagree with each other, so any number would be a guess.
+   * Saying so is more useful than printing a confident wrong chart.
+   */
+  const EXCLUDED = ['D5', 'D6', 'D8', 'D11'];
 
   const mod = (x, m) => ((x % m) + m) % m;
 
@@ -69,6 +85,42 @@
         break;
       case 'D10': start = sign % 2 === 0 ? sign : (sign + 8) % 12; break;
       case 'D12': start = sign; break;
+      // D4 counts the four kendras from the sign itself: +0, +3, +6, +9
+      case 'D4': return { sign: (sign + part * 3) % 12, signName: SIGN_NAMES[(sign + part * 3) % 12], part, partSpan };
+      // fixed starts: movable → Aries, fixed → Leo, dual → Sagittarius
+      case 'D16':
+      case 'D45': start = MOVABLE.includes(sign) ? 0 : FIXED.includes(sign) ? 4 : 8; break;
+      // fixed starts: movable → Aries, fixed → Sagittarius, dual → Leo
+      case 'D20': start = MOVABLE.includes(sign) ? 0 : FIXED.includes(sign) ? 8 : 4; break;
+      // odd → Leo, even → Cancer
+      case 'D24': start = sign % 2 === 0 ? 4 : 3; break;
+      // by element: fire → Aries, earth → Cancer, air → Libra, water → Capricorn
+      case 'D27': start = [0, 3, 6, 9][sign % 4]; break;
+      // odd → Aries, even → Libra
+      case 'D40': start = sign % 2 === 0 ? 0 : 6; break;
+      case 'D60': start = sign; break;
+      // Trimsamsa is unequal: 5-5-8-7-5 degrees, Mars/Saturn/Jupiter/Mercury/Venus
+      // in an odd sign and the reverse in an even sign. Cancer and Leo never appear.
+      case 'D30': {
+        const BANDS = [
+          { span: 5, odd: 0, even: 1 },    // Mars → Aries, Venus → Taurus
+          { span: 5, odd: 10, even: 5 },   // Saturn → Aquarius, Mercury → Virgo
+          { span: 8, odd: 8, even: 11 },   // Jupiter → Sagittarius, Jupiter → Pisces
+          { span: 7, odd: 2, even: 9 },    // Mercury → Gemini, Saturn → Capricorn
+          { span: 5, odd: 6, even: 7 }     // Venus → Libra, Mars → Scorpio
+        ];
+        const odd = sign % 2 === 0;
+        let cursor = 0;
+        for (let i = 0; i < BANDS.length; i++) {
+          const band = BANDS[i];
+          if (deg < cursor + band.span || i === BANDS.length - 1) {
+            const target = odd ? band.odd : band.even;
+            return { sign: target, signName: SIGN_NAMES[target], part: i, partSpan: band.span };
+          }
+          cursor += band.span;
+        }
+        break;
+      }
       default: start = sign;
     }
     const vargaSign = v.key === 'D3'
@@ -137,5 +189,5 @@
     return ('0000000' + h.toString(16)).slice(-8);
   }
 
-  return { VARGAS, SIGN_NAMES, SIGN_SHORT, SIGN_LORD, vargaPosition, vargaChart, vargottama };
+  return { VARGAS, EXCLUDED, SIGN_NAMES, SIGN_SHORT, SIGN_LORD, vargaPosition, vargaChart, vargottama };
 });

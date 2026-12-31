@@ -377,7 +377,8 @@
             return `<div class="kv"><span class="k">${v.key} ${esc(v.deva)} <em class="deva">${esc(v.label)}</em></span><span class="v">${esc(vc.ascendantSignName)}</span></div>`;
           }).join('')}
         </div>
-        <p class="tiny muted" style="margin-top:8px">Lagna sign in each division, computed with the classical Parashari rules (movable/fixed/dual starts for D9, odd/even starts for D2, D7, D10 and the D3 treble step). Tap a division above to draw it.</p>
+        <p class="tiny muted" style="margin-top:8px">Lagna sign in each division, computed with the classical Parashari rules (kendra step for D4, movable/fixed/dual starts for D9, D16, D20, D45, odd/even starts for D2, D7, D10, D24, D40, element starts for D27, the five unequal Trimsamsa bands for D30, and the sign itself for D60). Tap a division above to draw it.</p>
+        <p class="tiny muted" style="margin-top:6px">D5, D6, D8 and D11 are <strong>not</strong> shown: BPHS gives no rule for them and published schemes disagree, so Satya refuses to print a confident wrong chart. The finest divisions (D30, D40, D45, D60) need an exact birth time — check the sensitivity card below before reading them.</p>
       </div>
 
       ${yogaCard(y)}

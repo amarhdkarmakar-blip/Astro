@@ -47,6 +47,54 @@ test('vargas: D3 steps four signs, D10 and D2 use the odd/even rule', () => {
   assert.equal(G.vargaPosition(46, 'D2').sign, 4);          // even sign 2nd half: Leo
 });
 
+test('vargas: the full Shodashavarga set is present, D5/D6/D8/D11 are refused honestly', () => {
+  assert.equal(Object.keys(G.VARGAS).length, 16);
+  assert.deepEqual(Object.keys(G.VARGAS).sort(), ['D1', 'D10', 'D12', 'D16', 'D2', 'D20', 'D24', 'D27', 'D3',
+    'D30', 'D4', 'D40', 'D45', 'D60', 'D7', 'D9'].sort());
+  assert.deepEqual(G.EXCLUDED, ['D5', 'D6', 'D8', 'D11']);
+  for (const key of G.EXCLUDED) assert.equal(G.VARGAS[key], undefined, key + ' must not pretend to exist');
+});
+
+test('vargas: classical start rules for the fine divisions', () => {
+  // D4 counts the kendras: 0-7.5 Aries, 7.5-15 Cancer, 15-22.5 Libra, 22.5-30 Capricorn
+  assert.equal(G.vargaPosition(0, 'D4').sign, 0);
+  assert.equal(G.vargaPosition(8, 'D4').sign, 3);
+  assert.equal(G.vargaPosition(16, 'D4').sign, 6);
+  assert.equal(G.vargaPosition(23, 'D4').sign, 9);
+  // D16: movable → Aries, fixed → Leo, dual → Sagittarius
+  assert.equal(G.vargaPosition(1, 'D16').sign, 0);      // Aries (movable)
+  assert.equal(G.vargaPosition(31, 'D16').sign, 4);     // Taurus (fixed) → Leo
+  assert.equal(G.vargaPosition(61, 'D16').sign, 8);     // Gemini (dual) → Sagittarius
+  // D20: movable → Aries, fixed → Sagittarius, dual → Leo
+  assert.equal(G.vargaPosition(31, 'D20').sign, 8);
+  assert.equal(G.vargaPosition(61, 'D20').sign, 4);
+  // D24: odd → Leo, even → Cancer; D40: odd → Aries, even → Libra
+  assert.equal(G.vargaPosition(1, 'D24').sign, 4);
+  assert.equal(G.vargaPosition(31, 'D24').sign, 3);
+  assert.equal(G.vargaPosition(0.5, 'D40').sign, 0);    // first 45' of Aries
+  assert.equal(G.vargaPosition(30.1, 'D40').sign, 6);   // first 45' of Taurus → Libra
+  assert.equal(G.vargaPosition(1, 'D40').sign, 1);      // 1° is already the 2nd khavedamsa
+  // D27 by element: fire → Aries, earth → Cancer, air → Libra, water → Capricorn
+  assert.equal(G.vargaPosition(1, 'D27').sign, 0);
+  assert.equal(G.vargaPosition(31, 'D27').sign, 3);
+  assert.equal(G.vargaPosition(61, 'D27').sign, 6);
+  assert.equal(G.vargaPosition(91, 'D27').sign, 9);
+  // D45 follows the movable/fixed/dual rule again; D60 counts from the sign itself
+  assert.equal(G.vargaPosition(3, 'D45').sign, 4);
+  assert.equal(G.vargaPosition(1, 'D60').sign, 2);
+});
+
+test('vargas: Trimsamsa uses the five unequal bands and never Cancer or Leo', () => {
+  const odd = [3, 7, 12, 20, 27].map(d => G.vargaPosition(d, 'D30').sign);
+  assert.deepEqual(odd, [0, 10, 8, 2, 6]);   // Mars, Saturn, Jupiter, Mercury, Venus
+  const even = [33, 38, 45, 52, 57].map(d => G.vargaPosition(d, 'D30').sign);
+  assert.deepEqual(even, [1, 5, 11, 9, 7]);  // Venus, Mercury, Jupiter, Saturn, Mars
+  for (let i = 0; i < 3600; i++) {
+    const sign = G.vargaPosition(i / 10, 'D30').sign;
+    assert.ok(sign !== 3 && sign !== 4, 'D30 must never place a graha in Cancer or Leo');
+  }
+});
+
 test('vargas: navamsa chart of the sample birth matches the engine baseline', () => {
   const d9 = G.vargaChart(chart, 'D9');
   assert.equal(d9.varga, 'D9');
