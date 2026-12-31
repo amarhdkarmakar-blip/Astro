@@ -1,0 +1,114 @@
+# Satya vs AstroSage Kundli — an honest side-by-side
+
+Two different products solving the same job. This document compares **your app (`www/` + `android/`, shipped as the APK)** with **AstroSage Kundli: AI Astrology** (Ojas Softech Pvt Ltd), using the Play Store screenshots you supplied as evidence.
+
+**Evidence base for AstroSage** (from your 9 screenshots, version 32.9, updated Dec 16 2026): 50,000,000+ downloads · 1,132,005 ratings at 4.3★ · released Sep 19 2011 · **contains ads** · in-app purchases **₹50 – ₹59,000 per item** · 3+ rating · 17 languages (Hindi, English, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Bengali, Odia, Assamese, French, German, Japanese, Spanish, Portuguese, Chinese, Italian) · AI astrologers, phone calls, Kumar/KP/Varshfal tooling, 16 divisional charts, matching, PDF kundli, city atlas, cloud sync. Google's own review summary on that listing criticises price rises, minimum-balance rules and unexpected fees.
+
+---
+
+## 1. The one-line difference
+
+| | AstroSage Kundli | Satya |
+|---|---|---|
+| What it is | The most complete **astrology utility + consultation marketplace** in India — everything is free until you want a *person* (or a "person") to interpret it | A deliberately narrow **accountable reading engine** — the chart and the interpretation are one auditable artifact, and there is nothing to buy |
+| Business idea | Free tools → metered consultations, wallets, remedies | Trust → receipts. No meter, no wallet, no remedies, no ads |
+
+---
+
+## 2. Feature-by-feature
+
+| Dimension | AstroSage Kundli | Satya (your app) | Who wins |
+|---|---|---|---|
+| **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + Navamsa sign per graha, Whole Sign houses, Vimshottari maha/antar, 4 ayanamsas | **AstroSage, by a lot** |
+| **Astronomical precision** | Swiss Ephemeris-grade, DST auto-correction, thousands of city coordinates | Local Meeus/Schlyter series, 16 city presets, ±0.1–0.3° Moon | **AstroSage** |
+| **Interpretation transparency** | AI persona answers; rule text not shown, no citation, answer varies per chat | Every claim carries a `BPHS-*` rule ID + the exact chart fact + a hash you can re-verify | **Satya** |
+| **Repeatability** | Same question twice → different wording, sometimes different verdict | Same birth data + topic + date → **identical output**, verified in-app by re-running and comparing hashes | **Satya** |
+| **Falsifiability** | Predictions are prose; nothing is tracked afterwards | Prediction Ledger: timestamped claims, checkable window (≤3 years), you confirm/refute, accuracy computed openly | **Satya** |
+| **Pricing** | ₹50–₹59,000 in-app items, per-minute consultations, wallet top-ups, minimum balance complaints | **No billing code at all.** No meter, no wallet, no minimum balance, no remedy shop, no ads | **Satya** |
+| **Fear / remedy selling** | Dosha + remedy funnels ("Kaal Sarp", gemstones, pujas) | Structurally impossible: no product to sell, and the Reading Audit *flags* fear framing | **Satya** |
+| **Birth-time honesty** | Exact time demanded; blank time often blocked | Choose Exact / ±15 min / ±1 hour / **Unknown**; Unknown computes 12:00 and says houses are provisional | **Satya** |
+| **Second opinion on other apps** | — | **Reading Audit**: paste any competitor's reading, get a 0–100 manipulation score + your real chart placements | **Satya only** |
+| **Privacy** | Ads + cloud account + broad permissions | **No `INTERNET` permission in the manifest** — the app physically cannot upload your birth data; one-tap erase and JSON export | **Satya** |
+| **Offline** | Core charts offline, AI/paid features need network | 100% offline, installable PWA + APK | **Satya** |
+| **Languages** | 17 | English only | **AstroSage** |
+| **Human astrologers** | Yes — the core business | No | **AstroSage** |
+| **Matching / muhurat / panchang depth** | Full 36-guna matching, muhurat, PDF, festivals, horoscope 2026 | Panchang (tithi, nakshatra, sunrise/sunset, Rahu Kaal) + dasha; no matching | **AstroSage** |
+| **Navigation & density** | Very dense: dozens of sections, banners, wallets | 5 tabs, one job each | **Satya** |
+| **Track record / scale** | 50M+ installs, 15 years, 1.13M ratings | New, unproven, open source | **AstroSage** |
+
+**Scorecard:** AstroSage wins on **breadth, precision, language reach and human supply**. Satya wins on **trust, verifiability, pricing honesty, privacy and accountability**. That is the entire thesis: they are not competing for the same purchase.
+
+---
+
+## 3. The same question in both apps
+
+Question: *"What does my chart say about career growth in the coming period?"*
+
+**Typical incumbent answer (AI persona, ₹/min meter running):**
+> "Your chart shows strong career prospects. Saturn is blessing your 10th house, and a major opportunity is coming. However, there is a Kaal Sarp Dosha creating delays — a remedy consultation will help remove the obstacle. Recharge to continue this chat."
+
+Unfalsifiable · no citation · fear + upsell · the clock is the product.
+
+**Satya's answer for the sample profile (14 May 1996, 06:35, Bhubaneswar — generated by `node tools/kundli.js`):**
+
+> **CAREER & VOCATION · Moderate confidence · dasha Venus/Rahu**
+> Based on 4 chart rules (BPHS-2.8, BPHS-5.2, BPHS-10.13, BPHS-10.7), the classical indicators read as "Supportive". Confidence is moderate — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.
+>
+> 1. The 10th lord Saturn sits in the 11th house, which classical texts read as a career shaped through adaptation, lateral moves or specialised skill.
+>    window 2026-12-31 → 2028-03-01 · ↳ **BPHS-10.7** — 10th lord Saturn is in 11th house (Pisces)
+> 2. Saturn touches the 10th/11th axis: slow-building, durable achievement; rewards arrive after sustained effort.
+>    ↳ **BPHS-10.13** — Saturn in 11th house (Pisces), lord of houses 9, 10
+> 3. The Venus–Rahu dasha window (2026-12-31 → 2028-03-01) is running now and classically emphasises career & vocation. Write down one concrete, observable goal for this period so the reading becomes checkable.
+>    ↳ **BPHS-5.2**
+> determinism hash `37ba8cc8`
+
+Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · chart drawing: [`docs/samples/satya-chart-north.svg`](samples/satya-chart-north.svg)
+
+---
+
+## 4. Where AstroSage is genuinely better (do not pretend otherwise)
+
+1. **Astronomical accuracy.** Swiss Ephemeris + DST handling + a real city atlas. Satya's engine is transparent but approximate (±0.1–0.3° Moon, linear ayanamsa).
+2. **Astrological depth.** 16 divisional charts, KP sub-lords, Ashtakavarga, Shadbala, Yogini dasha, Varshfal. Satya has D1 + D9 sign + Vimshottari only.
+3. **Language reach.** 17 languages vs English. For most Indian users this alone decides the download.
+4. **Kundli matching & muhurat.** Marriage matching and muhurat are the highest-intent use cases; Satya has neither.
+5. **Human supply.** When someone wants a person, AstroSage has 20,000+ of them. Satya has none, by design.
+6. **Scale and brand.** 15 years, 50M installs. A new app starts at zero trust.
+
+---
+
+## 5. Where Satya is structurally different (not just "nicer")
+
+These are architectural, not cosmetic:
+
+- **Determinism.** `SatyaVedic.interpret()` is a pure function of (chart, topic, date). The app re-runs it and diffs an FNV-1a hash in front of you. No incumbent can do this because a chatbot's answer *is* the product's variance.
+- **No billing surface.** There is no wallet table, no meter, no SKU. Adding dark patterns would require writing new code, not flipping a config.
+- **No network permission.** `android/AndroidManifest.xml` declares only `WRITE_EXTERNAL_STORAGE` (maxSdk 28) for JSON export. CI fails the build if `INTERNET` ever appears.
+- **Ledger as data moat.** Chart + question + prediction + *your confirmed outcome* is the one dataset incumbents structurally cannot collect, because their incentive is to keep you buying, not to be graded.
+- **Audit as acquisition.** Reading Audit is shareable and works against a competitor's output — a wedge, not a feature.
+
+---
+
+## 6. Gap-closing roadmap (in order of impact)
+
+| Priority | Item | Why |
+|---|---|---|
+| 1 | Swiss Ephemeris (JPL) + DST + full city atlas | Removes the only accuracy objection |
+| 2 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
+| 3 | Ashtakoota matching (36 guna) | Highest-intent, most-searched feature |
+| 4 | Birth-time sensitivity ("what changes at ±15 min") | Nobody does this; it is the purest honesty play |
+| 5 | Kundli PDF export + D9/D10/D7 charts | Table stakes for credibility |
+| 6 | Prashna flow for unknown birth times | Large underserved segment |
+
+---
+
+## 7. Verify any of this yourself
+
+```bash
+npm test                     # 25 tests: engine determinism + full UI click-through
+npm start                    # live app on http://localhost:8080
+node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
+cd android && ./gradlew assembleDebug   # or download the CI artifact
+```
+
+Same reading, same hash, every time — that is the difference you can check without trusting anyone.
