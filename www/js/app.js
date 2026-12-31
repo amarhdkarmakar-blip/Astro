@@ -14,6 +14,7 @@
   const PAN = window.SatyaPanchang;   // full panchang + choghadiya/hora/muhurta
   const GOCH = window.SatyaGochar;    // transits, Sade Sati, Varshphal
   const PRE = window.SatyaPrashna;    // horary chart for "I don't know my birth time"
+  const MUM = window.SatyaMuhurat;    // muhurta search
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -67,6 +68,8 @@
     dashaDepth: null,
     gochar: null,
     prashna: null,
+    muhuratPurpose: 'marriage',
+    muhuratResult: null,
     varshphal: null,
     varshphalYear: null
   };
@@ -794,6 +797,27 @@
       </div>`;
   }
 
+  function muhuratCard(r) {
+    const purposes = Object.entries(MUM.PURPOSES).map(([key, p]) =>
+      `<button class="btn sm ${state.muhuratPurpose === key ? 'primary' : ''}" data-action="muhurat-purpose" data-value="${key}">${esc(p.deva)} ${esc(p.label)}</button>`).join('');
+    return `<div class="section-title">मुहूर्त · Find a time</div>
+      <div class="card">
+        <div class="card-head"><h2>What is the occasion?</h2><span class="pill gold">free</span></div>
+        <div class="row wrap" style="margin-bottom:10px">${purposes}</div>
+        <button class="btn primary block" data-action="find-muhurat">Search the next 45 days</button>
+        <p class="tiny muted" style="margin-top:8px">${esc(MUM.PURPOSES[state.muhuratPurpose].note)} Tithi 4/6/8/9/14/15 and Amavasya are excluded for beginnings, and the suggested window never overlaps Rahu Kaal, Gulika or Yamaganda.</p>
+      </div>
+      ${r ? `<div class="card">
+        <div class="card-head"><h2>${esc(r.purposeLabel)} · ${r.found} day${r.found === 1 ? '' : 's'} found</h2><span class="pill">${esc(r.from)} + ${r.days} days</span></div>
+        ${r.best.length ? r.best.map(b => `<div class="muhurat-row">
+          <div class="row between"><strong class="num">${esc(b.date)}</strong><span class="pill ${b.slot.quality === 'best' ? 'teal' : 'gold'}">${esc(b.slot.name)} ${esc(b.slot.start)}–${esc(b.slot.end)}</span></div>
+          <div class="tiny muted">${esc(b.weekday)} · ${esc(b.nakshatra)} · ${esc(b.tithi)} · Rahu Kaal ${esc(b.rahuKaal)}</div>
+          <div class="tiny" style="margin-top:3px">${b.reasons.slice(0, 3).map(esc).join(' · ')}</div>
+        </div>`).join('') : `<p class="small muted">No day in this window meets all three criteria. Try a longer search or a different occasion — Satya will not invent an auspicious day.</p>`}
+        <p class="tiny muted" style="margin-top:9px">${esc(r.note)} Hash <code>${r.determinismHash}</code>.</p>
+      </div>` : ''}`;
+  }
+
   function gocharCard(g, c) {
     const tone = t => t === 'good' ? 'teal' : t === 'watch' ? 'danger' : '';
     const sade = g.sadeSati;
@@ -852,6 +876,7 @@
     const s = L.scorecard();
     return `
       ${panchangCard(day)}
+      ${muhuratCard(state.muhuratResult)}
       ${gocharCard(go, c)}
       ${varshphalCard(vp)}
 
@@ -1063,6 +1088,33 @@
         state.reading = null; state.determinismOk = null;
         render();
         break;
+      case 'muhurat-purpose':
+        state.muhuratPurpose = el.dataset.value;
+        state.muhuratResult = null;
+        render();
+        break;
+      case 'find-muhurat': {
+        try {
+          state.muhuratResult = MUM.find({
+            purpose: state.muhuratPurpose,
+            fromDate: todayLocal(),
+            days: 45,
+            latitude: state.profile.latitude,
+            longitude: state.profile.longitude,
+            utcOffsetMinutes: state.profile.utcOffsetMinutes,
+            ayanamsa: state.profile.ayanamsa,
+            limit: 6
+          });
+        } catch (err) {
+          toast('Could not search muhurats: ' + err.message);
+          break;
+        }
+        render();
+        toast(state.muhuratResult.found
+          ? `${state.muhuratResult.found} suitable days in the next 45 days`
+          : 'No day in the next 45 days meets all three criteria');
+        break;
+      }
       case 'cast-prashna': {
         const inp = document.getElementById('questionInput');
         if (inp) state.question = inp.value;
