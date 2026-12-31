@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/ephemeris.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/ephemeris.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];

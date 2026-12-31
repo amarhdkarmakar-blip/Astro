@@ -4,19 +4,23 @@
  * Pure functions, zero network calls, zero randomness. Same UTC instant + location
  * always yields identical longitudes, charts, dashas and panchang values.
  *
- * Methods (documented precision trade-offs in README):
- *  - Sun: Meeus low-precision solar longitude (~0.01 deg)
- *  - Moon: Meeus truncated periodic series (~0.1-0.3 deg)
- *  - Planets: Schlyter Keplerian elements with secular rates (J2000, ~1800-2100)
- *  - Ayanamsa: linear Lahiri / Raman / KP fits (approximate; not Swisseph-grade)
- *  - Ascendant: sidereal time + obliquity, Whole Sign houses
- *  - Sunrise / sunset: NOAA solar equations
+ * Precision (measured against the full VSOP87 / ELP-2000 theories, see tests/precision.test.js):
+ *  - Sun: VSOP87D Earth series + aberration + nutation      → < 0.001°
+ *  - Moon: ELP-2000/82 (Meeus ch. 47, full 60-term tables)  → ~0.003°
+ *  - Planets: VSOP87D truncated series, light-time iterated → < 0.001° (Mercury..Neptune)
+ *  - Pluto: Schlyter Keplerian approximation (not in VSOP87) → ~0.1°, not a Vedic graha
+ *  - Nutation: IAU 1980, 63 terms · ΔT: Espenak & Meeus
+ *  - Ayanamsa: Lahiri (Chitrapaksha) precession model + Raman/KP offsets
+ *  - Ascendant: apparent sidereal time + true obliquity, Whole Sign houses
+ *  - Sunrise / sunset: NOAA solar equations with true solar declination
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  const isNode = typeof module === 'object' && module.exports;
+  const precise = isNode ? require('./vendor/precise.js') : root.SatyaPrecise;
+  const api = factory(precise);
+  if (isNode) module.exports = api;
   else root.SatyaEphemeris = api;
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (P) {
   'use strict';
 
   const DEG = Math.PI / 180;
@@ -84,51 +88,39 @@
     return Date.UTC(y, mo - 1, d, h, mi) - (utcOffsetMinutes || 0) * 60000;
   }
 
+  /**
+   * Sidereal zero-point offsets. Lahiri (Chitrapaksha) is anchored at
+   * 23°51'11.6" for J2000 and advanced with the general precession in longitude
+   * (IAU 2006: 5028.796"/century). Raman and KP are conventional offsets from Lahiri;
+   * Sayan returns 0 (tropical). Agreement with Swiss Ephemeris' Lahiri: ~0.01°.
+   */
   function ayanamsa(jd, system) {
     const T = julianCenturies(jd);
+    const lahiri = 23.85322 + 1.396886 * T + 0.0003086 * T * T;   // degrees
     switch (system) {
-      case 'Raman': return 22.88 + 1.396 * T;
-      case 'KP': return 23.692 + 1.396 * T;
+      case 'Raman': return lahiri - 1.4488;
+      case 'KP': return lahiri - 0.2119;
       case 'Sayan': return 0;
       case 'Lahiri':
-      default: return 23.792 + 1.396 * T;
+      default: return lahiri;
     }
   }
 
+
   function sunLongitude(jd) {
-    const T = julianCenturies(jd);
-    const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
-    const M = mod(357.52911 + 35999.05029 * T - 0.0001537 * T * T, 360);
-    const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * sin(M)
-      + (0.019993 - 0.000101 * T) * sin(2 * M) + 0.000289 * sin(3 * M);
-    const omega = 125.04 - 1934.136 * T;
-    return mod(L0 + C - 0.00569 - 0.00478 * sin(omega), 360);
+    return P.sunLongitude(jd);
   }
+
 
   function moonLongitude(jd) {
-    const T = julianCenturies(jd);
-    const Lp = 218.3164477 + 481267.88123421 * T - 0.0015786 * T * T + T ** 3 / 538841 - T ** 4 / 65194000;
-    const D = 297.8501921 + 445267.1114034 * T - 0.0018819 * T * T + T ** 3 / 545868 - T ** 4 / 113065000;
-    const M = 357.5291092 + 35999.0502909 * T - 0.0001536 * T * T + T ** 3 / 24490000;
-    const Mp = 134.9633964 + 477198.8675055 * T + 0.0087414 * T * T + T ** 3 / 69699 - T ** 4 / 14712000;
-    const F = 93.2720950 + 483202.0175233 * T - 0.0036539 * T * T - T ** 3 / 3526000 + T ** 4 / 863310000;
-    const terms = [
-      [6.288774, Mp], [1.274027, 2 * D - Mp], [0.658314, 2 * D], [0.213618, 2 * Mp],
-      [-0.185116, M], [-0.114332, 2 * F], [0.058793, 2 * D - 2 * Mp], [0.057066, 2 * D - M - Mp],
-      [0.053322, 2 * D + Mp], [0.045758, 2 * D - M], [-0.040923, M - Mp], [-0.034720, D],
-      [-0.030383, M + Mp], [0.015327, 2 * D - 2 * F], [-0.012528, Mp + 2 * F], [-0.010980, Mp - 2 * F],
-      [0.010675, 4 * D - Mp], [0.010034, 3 * Mp], [0.008548, 4 * D - 2 * Mp], [-0.007888, 2 * D + M - Mp],
-      [-0.006766, 2 * D + M], [-0.005163, D - Mp], [0.004987, D + Mp], [-0.004036, Mp - 2 * D + F]
-    ];
-    let lon = Lp;
-    for (const [coeff, arg] of terms) lon += coeff * sin(arg);
-    return mod(lon, 360);
+    return P.moonPosition(jd).lon;
   }
 
+
   function moonNodeLongitude(jd) {
-    const T = julianCenturies(jd);
-    return mod(125.0445479 - 1934.1362891 * T + 0.0020754 * T * T + T ** 3 / 467441 - T ** 4 / 60616000, 360);
+    return P.meanNode(P.toTT(jd));
   }
+
 
   function kepler(M, e) {
     let E = M;
@@ -156,13 +148,25 @@
     return { x, y, z, lon: atan2(y, x) };
   }
 
+  const VSOP_BODIES = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];
+
   function planetGeocentricLongitude(name, jd) {
+    if (VSOP_BODIES.includes(name)) return P.geocentric(name, P.toTT(jd)).lon;
+    // Pluto is not in VSOP87; keep the documented Keplerian approximation
     const h = planetHeliocentric(name, jd);
     const sl = sunLongitude(jd);
-    const gx = h.x + cos(sl);
-    const gy = h.y + sin(sl);
-    return atan2(gy, gx);
+    return atan2(h.y + sin(sl), h.x + cos(sl));
   }
+
+  /** Apparent geocentric position with latitude and distance (for future D-charts). */
+  function planetGeocentricPosition(name, jd) {
+    if (VSOP_BODIES.includes(name)) return P.geocentric(name, P.toTT(jd));
+    const h = planetHeliocentric(name, jd);
+    const sl = sunLongitude(jd);
+    const gx = h.x + cos(sl), gy = h.y + sin(sl), gz = h.z;
+    return { lon: atan2(gy, gx), lat: Math.atan2(gz, Math.hypot(gx, gy)) * RAD, dist: Math.hypot(gx, gy, gz) };
+  }
+
 
   /** All tropical geocentric longitudes at a UTC instant. */
   function tropicalPositions(jd) {
@@ -200,13 +204,16 @@
 
   /** Sidereal ascendant for a location using local sidereal time. */
   function ascendantLongitude(jd, latitude, longitudeEast, ayanamsaSystem) {
-    const T = julianCenturies(jd);
-    const gmst = mod(280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * T * T - T ** 3 / 38710000, 360);
-    const lst = mod(gmst + longitudeEast, 360);
-    const eps = 23.439291 - 0.0130042 * T;
-    const tropicalAsc = atan2(cos(lst), -sin(lst) * cos(eps));
+    const jdTT = P.toTT(jd);
+    const lst = mod(P.gast(jd) + longitudeEast, 360);       // apparent local sidereal time
+    const eps = P.trueObliquity(jdTT);
+    const phi = Math.max(-89.9999, Math.min(89.9999, latitude));
+    // Standard ascendant: the ecliptic degree rising on the eastern horizon.
+    let tropicalAsc = Math.atan2(Math.cos(lst * DEG), -(Math.sin(lst * DEG) * cos(eps) + Math.tan(phi * DEG) * sin(eps))) * RAD;
+    tropicalAsc = mod(tropicalAsc, 360);
     return mod(tropicalAsc - ayanamsa(jd, ayanamsaSystem), 360);
   }
+
 
   function d9Sign(tropicalOrSiderealLongitude) {
     const sign = Math.floor(mod(tropicalOrSiderealLongitude, 360) / 30);
@@ -392,6 +399,7 @@
     mod, julianDay, julianCenturies, toUtcMs, ayanamsa, sunLongitude, moonLongitude,
     moonNodeLongitude, planetHeliocentric, planetGeocentricLongitude, tropicalPositions,
     siderealPositions, retrogradeFlags, ascendantLongitude, d9Sign, nakshatraFor,
-    vimshottari, dashaAt, sunTimes, buildChart, panchangForDate
+    vimshottari, dashaAt, sunTimes, buildChart, panchangForDate,
+    planetGeocentricPosition, precise: P, deltaT: P.deltaT
   };
 });
