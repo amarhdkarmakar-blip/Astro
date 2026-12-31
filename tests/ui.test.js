@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -203,6 +203,23 @@ if (JSDOM) {
     assert.match(text, /\d+\.\d\d r · /);
     assert.match(text, /Dina lord/);
     assert.match(text, /Hora lord/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: vimshopaka and the nakshatra dashas render', () => {
+    const { click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const text = screen();
+    assert.match(text, /Twenty-point strength/);
+    assert.match(text, /Does the dignity survive the vargas/);
+    assert.match(text, /\d+\.\d\d \/ 20/);
+    for (const scheme of ['Shadvarga', 'Saptavarga', 'Dashavarga', 'Shodashavarga']) assert.ok(text.includes(scheme), scheme);
+    assert.match(text, /Nakshatra dashas/);
+    assert.match(text, /Ashtottari/);
+    assert.match(text, /Shodashottari/);
+    assert.match(text, /Opens with/);
+    assert.match(text, /Running now/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });

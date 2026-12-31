@@ -47,7 +47,7 @@
    * @param {object} opts {profile, chart, panchang, yogas, ashtakavarga, vargas, dasha, sensitivity}
    */
   function kundliDocument(opts) {
-    const { profile, chart, panchang, yogas, ashtakavarga, vargas, dasha, sensitivity, shadbala } = opts;
+    const { profile, chart, panchang, yogas, ashtakavarga, vargas, dasha, sensitivity, shadbala, vimshopaka } = opts;
     const generated = new Date().toISOString().slice(0, 10);
     const rows = chart.planets.map(p => `<tr>
       <td>${esc(p.name)}</td><td>${esc(p.signName)}</td><td>${esc(p.formattedDegree)}</td>
@@ -150,6 +150,13 @@
   <p class="note">Strongest by ratio: ${esc(shadbala.strongest.name)}. ${esc(shadbala.belowMinimum.length
     ? shadbala.belowMinimum.join(', ') + ' sit below the classical minimum.'
     : 'Every graha clears its classical minimum.')} Cheshta for the Sun and Moon is shown inside Kala Bala (BPHS 27.18) rather than counted twice. Hash ${esc(shadbala.determinismHash)}.</p>` : ''}
+
+  ${vimshopaka ? `<h2>विंशोपक बल · Vimshopaka Bala (out of 20)</h2>
+  <table><thead><tr><th>Graha</th><th>Shadvarga</th><th>Saptavarga</th><th>Dashavarga</th><th>Shodashavarga</th><th>Grade</th></tr></thead><tbody>${vimshopaka.planets.map(p => `<tr>
+    <td>${esc(p.name)}</td><td>${p.schemes.shadvarga.score.toFixed(2)}</td><td>${p.schemes.saptavarga.score.toFixed(2)}</td>
+    <td>${p.schemes.dashavarga.score.toFixed(2)}</td><td>${p.schemes.shodashavarga.score.toFixed(2)}</td>
+    <td>${esc(p.schemes.shodashavarga.grade.label)}</td></tr>`).join('')}</tbody></table>
+  <p class="note">Ranked by the sixteen-chart scheme, strongest first: ${esc(vimshopaka.ranked.map(p => p.name).join(' › '))}. Above 15 of 20 a graha delivers fully; below 5 it cannot deliver at all. Hash ${esc(vimshopaka.determinismHash)}.</p>` : ''}
 
   ${yogaItems ? `<h2>योग एवं दोष · Yogas &amp; doshas</h2><ul>${yogaItems}</ul>` : ''}
 

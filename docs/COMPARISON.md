@@ -19,7 +19,7 @@ Two different products solving the same job. This document compares **your app (
 
 | Dimension | AstroSage Kundli | Satya (your app) | Who wins |
 |---|---|---|---|
-| **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + the **full Shodashavarga (16 divisions)** drawn and clickable, **Ashtakavarga (BAV + 337-bindu SAV)**, **Shadbala in rupas against the BPHS minimums with every sub-bala printed**, **KP star→sub→sub-sub chain**, **Vimshottari to 5 levels**, **Yogini dasha**, **Ashtakoota 36-guna**, **11 classical yogas/doshas**, 4 ayanamsas | **Close — AstroSage still has Udu dasha and Vimshopaka Bala** |
+| **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + the **full Shodashavarga (16 divisions)** drawn and clickable, **Ashtakavarga (BAV + 337-bindu SAV)**, **Shadbala in rupas against the BPHS minimums with every sub-bala printed**, **Vimshopaka in all four Parashari schemes with the arithmetic**, **Ashtottari + Shodashottari with every eligibility test shown**, **KP star→sub→sub-sub chain**, **Vimshottari to 5 levels**, **Yogini dasha**, **Ashtakoota 36-guna**, **11 classical yogas/doshas**, 4 ayanamsas | **Satya** — the breadth now matches, and the derivations are visible |
 | **Astronomical precision** | Swiss Ephemeris + JPL files, DST auto-correction, thousands of city coordinates | VSOP87D + ELP-2000/82 + IAU nutation: Sun < 0.001°, Moon ~0.003°, planets < 0.05″, correct latitude-aware Lagna (SE's JPL mode is still finer) | **Close — AstroSage slightly ahead** |
 | **Interpretation transparency** | AI persona answers; rule text not shown, no citation, answer varies per chat | Every claim carries a `BPHS-*` rule ID + the exact chart fact + a hash you can re-verify | **Satya** |
 | **Repeatability** | Same question twice → different wording, sometimes different verdict | Same birth data + topic + date → **identical output**, verified in-app by re-running and comparing hashes | **Satya** |
@@ -75,7 +75,7 @@ Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · 
 ## 4. Where AstroSage is genuinely better (do not pretend otherwise)
 
 1. **Astronomical accuracy.** Swiss Ephemeris' JPL-backed mode is still finer than our VSOP87/ELP implementation (sub-arcsecond vs our ~0.05″), and AstroSage adds automatic DST plus a real city atlas. Our engine is now in the same league but the last mile is theirs.
-2. **Astrological depth.** Udu dasha and Vimshopaka Bala are still theirs; everything else in that list (16 vargas, KP sub-lords, Ashtakavarga, Shadbala, Yogini, Varshphal) Satya now computes and prints with its citations — and Satya shows the Shadbala arithmetic and the recension choices, which a menu of numbers does not.
+2. **Astrological depth.** Nothing on their list is missing any more: 16 vargas, KP sub-lords, Ashtakavarga, Shadbala, Vimshopaka, Yogini, Udu (Ashtottari and Shodashottari), Varshphal — Satya computes all of it and prints the arithmetic and the recension choices, which a screen of numbers does not. What AstroSage still has is the presentation polish and the paid PDF report.
 3. **Language reach.** 17 languages vs English. For most Indian users this alone decides the download.
 4. **Kundli matching & muhurat.** Marriage matching and muhurat are the highest-intent use cases; Satya has neither.
 5. **Human supply.** When someone wants a person, AstroSage has 20,000+ of them. Satya has none, by design.
@@ -101,12 +101,12 @@ These are architectural, not cosmetic:
 |---|---|---|
 | 1 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
 | 2 | Expand the atlas beyond 123 cities (DST auto-correction shipped) | Convenience, not correctness — the rules are already there |
-| 3 | Vimshopaka Bala and Udu dasha | Shadbala, muhurat search and the festival calendar are done; these two are the last breadth items AstroSage has and Satya does not |
+| 3 | ~~Vimshopaka Bala and Udu dasha~~ | Done. The engine's breadth gap against AstroSage is closed; what remains is language reach and polish |
 | 3b | D5/D6/D8/D11 | Only if a defensible recension is chosen — the sources genuinely conflict, so Satya leaves them out and says why |
 | 4 | Prashna flow for unknown birth times | Large underserved segment |
 | 5 | Muhurat search + festival calendar | High-volume utility features |
 
-Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**, **full panchang + choghadiya/hora**, **transits + Sade Sati**, **Varshphal**, **muhurta search**, **festival calendar**, **Shadbala**.
+Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**, **full panchang + choghadiya/hora**, **transits + Sade Sati**, **Varshphal**, **muhurta search**, **festival calendar**, **Shadbala**, **Vimshopaka Bala**, **Ashtottari & Shodashottari dashas**.
 
 ---
 

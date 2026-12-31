@@ -48,7 +48,9 @@ A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, g
 16. **Muhurta search** — pick an occasion (marriage, house entry, business, travel, study, property), and Satya scans the next 45 days for days that satisfy the classical nakshatra list, a non-Rikta tithi and an allowed weekday, then hands you a Choghadiya window that does **not** overlap Rahu Kaal, Gulika or Yamaganda. If nothing qualifies it says so.
 17. **Festival calendar — computed, not copied** — 30 festivals for any year, from any city: Makar Sankranti, Vasant Panchami, Maha Shivratri, Holi, Gudi Padwa, Pana Sankranti, Ram Navami, Akshaya Tritiya, Raja Parba, Guru Purnima, Nag Panchami, Raksha Bandhan, Janmashtami, Hartalika Teej, Ganesh Chaturthi, Anant Chaturdashi, Kanya Sankranti, Durga Ashtami, Vijayadashami, Kumar Purnima, Karva Chauth, Dhanteras, Narak Chaturdashi, Diwali, Govardhan, Bhai Dooj, Chhath, Dev Uthani Ekadashi, Kartik Purnima, Prathamashtami — each with its Devanagari and Odia name, the **tithi and month rule that produced the date**, and the time of day the tradition actually checks it (sunrise, madhyahna, pradosh, nishita). The Odia festivals (Raja, Kumar Purnima, Prathamashtami) are in because this app is built in Odisha. Published calendars disagree with each other by a day; Satya shows its work instead of picking a table.
 18. **Shadbala — the six-fold strength, with the arithmetic showing** — every graha's Sthana (uchcha, dignity across seven vargas, odd/even, kendra, drekkana), Dig (direction), Kala (day/night, paksha, tribhaga, the year/month/weekday/hora lords, ayana and declination), Cheshta (motion), Naisargika and Drik (aspects) in virupas, totalled into rupas and measured against **the minimum BPHS itself sets** for that graha — Sun 6.5, Moon 6, Mars 5, Mercury 7, Jupiter 6.5, Venus 5.5, Saturn 5. The ratio, not the raw total, is what ranks a chart, so a small-minimum graha can beat a big one. Everything is computed from your own sunrise, planetary hour and solar month. Where the printed recensions genuinely disagree — the drik double-count of Mercury and Jupiter in 27.19, the winner of a graha yuddha, Sun-and-Moon cheshta already living inside Kala Bala — Satya names the choice instead of silently picking one.
-19. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+19. **Vimshopaka Bala — does the dignity survive the vargas?** — the twenty-point measure across **all four Parashari schemes**: Shadvarga (6 charts), Saptavarga (7), Dashavarga (10) and Shodashavarga (16). Each chart is weighted (D1 6 · D9 5 · D60 5 in Dashavarga and 4 in Shodashavarga …), scored by the graha's five-fold friendship with the sign's lord (own 20, great friend 18, friend 15, neutral 10, enemy 7, great enemy 5), multiplied and divided by 20 — and every one of those multiplications is printed, so a score of 16.30 is arithmetic you can check rather than a number from a menu. Shadbala and Vimshopaka disagree on purpose: one measures the rasi chart, the other asks whether the dignity holds when the zodiac is divided.
+20. **Udu dasha — the conditional nakshatra dashas** — Vimshottari is the udu dasha every chart gets; this adds the two the texts pair with it: **Ashtottari** (108 years, eight grahas, no Ketu) and **Shodashottari** (116 years, counted from Pushya). Both cast in full — balance at birth from the unexpired part of the Moon's nakshatra, the whole mahadasha sequence, and the running mahadasha › antardasha. Eligibility is *disputed* in the tradition, so Satya tests it item by item and prints a ✓ or ✗ against each: Rahu in a kendra or trikona from the lagna lord, day birth in Krishna paksha, the lagna in the Moon's or Sun's hora. Where other software silently picks one reading, this shows you the reading.
+21. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
 
 ---
 
@@ -92,6 +94,8 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/vargas.js           # Divisional charts D1/D2/D3/D7/D9/D10/D12 (Parashari rules)
   js/bala.js             # Ashtakavarga: BAV tables + 337-bindu Sarvashtakavarga
   js/shadbala.js         # Six-fold strength: sthana/dig/kala/cheshta/naisargika/drik
+  js/vimshopaka.js       # Twenty-point varga strength: 4 Parashari schemes
+  js/udu.js              # Conditional nakshatra dashas: Ashtottari, Shodashottari
   js/dasha.js            # 5-level Vimshottari, Yogini dasha, KP sub-lord chain
   js/match.js            # Ashtakoota (36 gunas) + manglik, with per-koota evidence
   js/yogas.js            # 11 classical yoga/dosha rules, each with a citation
@@ -175,8 +179,8 @@ npm test           # node --test tests/*.test.js
 - [x] Divisional charts, Ashtakoota matching, Ashtakavarga, yogas/doshas, 5-level dasha, Yogini, KP sub-lords
 - [x] All 16 divisional charts (D5/D6/D8/D11 left out on purpose — the sources conflict), Shadbala, Varshphal
 - [x] Kundli print/PDF page, 123-city atlas with DST auto-correction, muhurat search, festival calendar, Prashna for unknown birth times
-- [ ] Vimshopaka Bala (varga-weighted strength) and Udu dasha — the last two breadth items the incumbent has
-- [ ] Hindi + Odia UI first, then Tamil/Telugu/Bengali
+- [x] Vimshopaka Bala (four Parashari schemes) and the conditional Udu dashas (Ashtottari, Shodashottari) — the breadth gap against the incumbent is closed
+- [ ] Hindi + Odia UI first, then Tamil/Telugu/Bengali — now the largest honest gap
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
 - [ ] Vernacular voice input/output
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers

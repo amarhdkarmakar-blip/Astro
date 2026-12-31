@@ -17,6 +17,8 @@
   const MUM = window.SatyaMuhurat;    // muhurta search
   const FEST = window.SatyaFestival;  // festival calendar (computed from tithi)
   const SHAD = window.SatyaShadbala;  // six-fold strength (Sthana/Dig/Kala/Cheshta/Naisargika/Drik)
+  const VIMP = window.SatyaVimshopaka; // twenty-point varga strength
+  const UDU = window.SatyaUdu;         // conditional nakshatra dashas (Ashtottari, Shodashottari)
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -74,6 +76,8 @@
     muhuratResult: null,
     festivals: null,
     shadbala: null,
+    vimshopaka: null,
+    udu: null,
     varshphal: null,
     varshphalYear: null
   };
@@ -118,6 +122,24 @@
       state.shadbala = { key, data: SHAD.compute(c) };
     }
     return state.shadbala.data;
+  }
+
+  /** Vimshopaka (twenty-point varga strength), computed once per profile. */
+  function vimshopakaData(c) {
+    const key = profileKey(state.profile);
+    if (!state.vimshopaka || state.vimshopaka.key !== key) {
+      state.vimshopaka = { key, data: VIMP.score(c) };
+    }
+    return state.vimshopaka.data;
+  }
+
+  /** Conditional nakshatra dashas, computed once per profile. */
+  function uduData(c) {
+    const key = profileKey(state.profile);
+    if (!state.udu || state.udu.key !== key) {
+      state.udu = { key, data: UDU.compute(c, Date.now()) };
+    }
+    return state.udu.data;
   }
 
   /** Today's full panchang for the profile's place, recomputed when the date changes. */
@@ -916,6 +938,76 @@
       </div>`;
   }
 
+  function vimshopakaCard() {
+    const c = safeChart();
+    const v = vimshopakaData(c);
+    const tone = g => g.key === 'full' ? 'teal' : g.key === 'weak' ? 'danger' : g.key === 'medium' ? 'gold' : '';
+    const rows = v.ranked.map(p => {
+      const s = p.schemes;
+      return `<div class="shad-row">
+        <div class="row between"><strong>${esc(p.deva)} ${esc(p.name)}</strong>
+          <span class="num">${s.shodashavarga.score.toFixed(2)} / 20 <span class="pill ${tone(s.shodashavarga.grade)}">${esc(s.shodashavarga.grade.label)}</span></span></div>
+        <div class="tiny muted num">Shadvarga ${s.shadvarga.score.toFixed(2)} · Saptavarga ${s.saptavarga.score.toFixed(2)} · Dashavarga ${s.dashavarga.score.toFixed(2)} · Shodashavarga ${s.shodashavarga.score.toFixed(2)}</div>
+        <div class="tiny muted">${s.shodashavarga.goodVargas} of 16 vargas in its own or exaltation sign</div>
+      </div>`;
+    }).join('');
+    const breakdown = v.ranked.map(p => `<details style="margin-top:6px"><summary class="small">${esc(p.deva)} ${esc(p.name)} · Shodashavarga ${p.schemes.shodashavarga.score.toFixed(2)}</summary>
+      ${p.schemes.shodashavarga.rows.map(r => `<div class="kv"><span class="k">${esc(r.varga)} <span class="tiny muted">${esc(r.signName)} · ${esc(r.dignityDeva)} ${esc(r.dignity)}</span></span>
+        <span class="v num">${r.weight} × ${r.vargavishwa}/20 = ${r.contribution.toFixed(2)}</span></div>`).join('')}
+    </details>`).join('');
+    return `<div class="section-title">विंशोपक बल · Twenty-point strength</div>
+      <div class="card">
+        <div class="card-head"><h2>Does the dignity survive the vargas?</h2><span class="pill gold">${esc(v.strongest.deva)} ${esc(v.strongest.name)} leads</span></div>
+        ${rows}
+        <p class="tiny muted" style="margin-top:8px">Shadbala measures strength in the rasi chart; this measures the same graha across Parashara's divisions. A graha can lead one and trail the other, and that disagreement is information, not a bug. Above 15 of 20 it gives full results, 10–15 middling, 5–10 little, at the floor nothing.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>वर्ग विश्व · Where the points came from</h2><span class="pill">weight × dignity / 20</span></div>
+        ${breakdown}
+        <p class="tiny muted" style="margin-top:8px">${esc(v.notes[3])}</p>
+      </div>`;
+  }
+
+  function uduBlock(d) {
+    const tone = d.verdict.key === 'applies' ? 'teal' : d.verdict.key === 'partial' ? 'gold' : 'danger';
+    const testRows = d.tests.map(t => `<div class="kv">
+        <span class="k"><span class="${t.met ? 'teal' : 'danger'}">${t.met ? '✓' : '✗'}</span> ${esc(t.label)}</span>
+        <span class="v tiny muted">${esc(t.detail)}</span>
+      </div>`).join('');
+    const cur = d.current;
+    const list = d.periods.map(p => `<div class="kv"><span class="k">${esc(UDU.DEVA[p.lord] || '')} ${esc(p.lord)}${p.balance ? ' <span class="tiny muted">balance</span>' : ''}</span>
+      <span class="v num">${new Date(p.start).toISOString().slice(0, 10)} → ${new Date(p.end).toISOString().slice(0, 10)}${p.end > Date.now() ? '' : ' <span class="tiny muted">past</span>'}</span></div>`).join('');
+    return `<div class="card ${d.verdict.key === 'applies' ? 'teal' : ''}">
+      <div class="card-head"><h2>${esc(d.deva)} ${esc(d.label)} <span class="tiny muted">${d.total} years</span></h2><span class="pill ${tone}">${esc(d.verdict.label)}</span></div>
+      ${testRows}
+      ${d.startLord ? `<div class="kv"><span class="k">Opens with</span><span class="v num">${esc(d.startLordDeva)} ${esc(d.startLord)} · ${d.balanceYears.toFixed(2)} years left at birth</span></div>
+        ${cur ? `<div class="kv"><span class="k">Running now</span><span class="v num">${esc(cur.lord)} mahadasha › ${esc(cur.antara.lord)} antara · this antara to ${new Date(cur.antara.end).toISOString().slice(0, 10)}</span></div>` : ''}
+        <details style="margin-top:8px"><summary class="small">All ${d.periods.length} periods</summary>${list}</details>
+        <p class="tiny muted" style="margin-top:8px">${esc(d.note)}</p>`
+        : `<p class="small muted">${esc(d.note)}</p>`}
+    </div>`;
+  }
+
+  function uduCard() {
+    const c = safeChart();
+    const u = uduData(c);
+    return `<div class="section-title">उडु दशा · Nakshatra dashas</div>
+      <div class="card">
+        <div class="card-head"><h2>Apply to this chart?</h2><span class="pill">${esc(u.moonNakshatra)} Moon</span></div>
+        <div class="kv"><span class="k">Default udu dasha</span><span class="v">${esc(u.defaultDasha)}</span></div>
+        <div class="kv"><span class="k">Conditional dashas that apply</span><span class="v">${u.applicable.length ? esc(u.applicable.join(' · ')) : 'none by both tests — Vimshottari stands alone here'}</span></div>
+        <p class="tiny muted" style="margin-top:8px">${esc(u.notes[2])}</p>
+      </div>
+      ${uduBlock(u.ashtottari)}
+      ${uduBlock(u.shodashottari)}
+      <div class="card">
+        <div class="card-head"><h2>How these were cast</h2><span class="pill">BPHS conditional dashas</span></div>
+        <ul class="list-clean">${u.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}</ul>
+        <p class="tiny muted" style="margin-top:8px">Hash <code>${u.determinismHash}</code>.</p>
+      </div>`;
+  }
+
   function gocharCard(g, c) {
     const tone = t => t === 'good' ? 'teal' : t === 'watch' ? 'danger' : '';
     const sade = g.sadeSati;
@@ -979,6 +1071,8 @@
       ${gocharCard(go, c)}
       ${varshphalCard(vp)}
       ${shadbalaCard()}
+      ${vimshopakaCard()}
+      ${uduCard()}
 
       <div class="section-title">विंशोत्तरी दशा · Vimshottari, five levels</div>
       <div class="card">
@@ -1153,7 +1247,8 @@
           vargas: G,
           dasha: dashaData().vimsottari,
           sensitivity: sensitivityData(),
-          shadbala: shadbalaData(c)
+          shadbala: shadbalaData(c),
+          vimshopaka: vimshopakaData(c)
         });
         const slug = String(state.profile.name || 'kundli').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kundli';
         download(`satya-kundli-${slug}-${(state.profile.birthDateTime || '').slice(0, 10)}.html`, html, 'text/html');

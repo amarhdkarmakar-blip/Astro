@@ -332,7 +332,8 @@ test('report: the exported kundli page is self-contained and complete', () => {
     vargas: G,
     dasha: D.vimshottariAt(BASE, Date.UTC(2026, 11, 31)),
     sensitivity: S.analyse(BASE),
-    shadbala: require('../www/js/shadbala.js').compute(chart)
+    shadbala: require('../www/js/shadbala.js').compute(chart),
+    vimshopaka: require('../www/js/vimshopaka.js').score(chart)
   });
   assert.ok(html.startsWith('<!DOCTYPE html>'));
   assert.ok(html.includes('<svg'), 'inline chart');
@@ -341,7 +342,7 @@ test('report: the exported kundli page is self-contained and complete', () => {
   const refs = (html.match(/https?:\/\/[^\s"']+/g) || []).filter(u => !u.includes('www.w3.org'));
   assert.deepEqual(refs, []);
   assert.doesNotMatch(html, /src=|<link|@import|<script/, 'no scripts or external links in an exported document');
-  for (const section of ['D1 chart', 'Divisional charts', 'Sarvashtakavarga', 'Shadbala', 'Yogas', 'Vimshottari', 'Birth-time sensitivity']) {
+  for (const section of ['D1 chart', 'Divisional charts', 'Sarvashtakavarga', 'Shadbala', 'Vimshopaka Bala', 'Yogas', 'Vimshottari', 'Birth-time sensitivity']) {
     assert.ok(html.includes(section), 'missing section: ' + section);
   }
   assert.ok(html.includes('Saturn'), 'planet table present');
