@@ -50,7 +50,7 @@
 
   const TITHIS = [
     'Pratipada', 'Dwitiya', 'Tritiya', 'Chaturthi', 'Panchami', 'Shashthi', 'Saptami', 'Ashtami',
-    'Navami', 'Dashami', 'Ekadashi', 'Dwadashi', 'Trayodashi', 'Chaturdashi', 'Purnima / Amavasya'
+    'Navami', 'Dashami', 'Ekadashi', 'Dwadashi', 'Trayodashi', 'Chaturdashi', 'Purnima'
   ];
 
   const DASHA_ORDER = ['Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu', 'Jupiter', 'Saturn', 'Mercury'];
@@ -287,15 +287,23 @@
       - 1.25 * 0.016708634 ** 2 * sin(2 * M));
     const zenith = 90.833;
     const cosHA = (cos(zenith) / (cos(latitude) * cos(decl))) - Math.tan(latitude * DEG) * Math.tan(decl * DEG);
-    const HA = Math.acos(Math.max(-1, Math.min(1, cosHA))) * RAD;
     // NOAA solar noon in UTC minutes, then converted to local clock time.
     const solarNoon = 720 - 4 * longitudeEast - EoT + (utcOffsetMinutes || 0);
-    return { sunrise: solarNoon - 4 * HA, sunset: solarNoon + 4 * HA, noon: solarNoon };
+    if (cosHA > 1) return { sunrise: null, sunset: null, noon: solarNoon, polar: 'night' };
+    if (cosHA < -1) return { sunrise: null, sunset: null, noon: solarNoon, polar: 'day' };
+    const HA = Math.acos(cosHA) * RAD;
+    return { sunrise: solarNoon - 4 * HA, sunset: solarNoon + 4 * HA, noon: solarNoon, polar: null };
   }
 
   /** Full deterministic birth chart. */
   function buildChart(profile) {
-    const utcMs = toUtcMs(profile.birthDateTime, profile.utcOffsetMinutes);
+    if (!profile || typeof profile !== 'object') throw new Error('Birth profile is required');
+    const lat = Number(profile.latitude), lon = Number(profile.longitude);
+    if (!isFinite(lat) || lat < -90 || lat > 90) throw new Error(`Latitude must be between -90 and 90 (got ${profile.latitude})`);
+    if (!isFinite(lon) || lon < -180 || lon > 180) throw new Error(`Longitude must be between -180 and 180 (got ${profile.longitude})`);
+    const off = Number(profile.utcOffsetMinutes);
+    if (!isFinite(off) || off < -840 || off > 840) throw new Error(`UTC offset must be within ±14 hours (got ${profile.utcOffsetMinutes})`);
+    const utcMs = toUtcMs(profile.birthDateTime, off);
     const jd = julianDay(utcMs);
     const aySystem = profile.ayanamsa || 'Lahiri';
     const pos = siderealPositions(jd, aySystem);
@@ -350,26 +358,31 @@
     const sun = mod(sunLongitude(jd) - ay, 360);
     const moon = mod(moonLongitude(jd) - ay, 360);
     const diff = mod(moon - sun, 360);
-    const tithiIndex = Math.min(14, Math.floor(diff / 12));
-    const paksha = diff < 180 ? 'Shukla' : 'Krishna';
+    const tithiNumber = Math.floor(diff / 12) + 1;         // 1 .. 30
+    const paksha = tithiNumber <= 15 ? 'Shukla' : 'Krishna';
+    const tithiName = tithiNumber === 30 ? 'Amavasya' : TITHIS[(tithiNumber - 1) % 15];
     const nak = nakshatraFor(moon);
     const times = sunTimes(jd, latitude, longitudeEast, utcOffsetMinutes);
     const weekday = new Date(noonUtc).getUTCDay();
     // Rahu Kaal: weekday -> 1-indexed daytime segment (Sun 7, Mon 2, Tue 6, Wed 5, Thu 4, Fri 3, Sat 8)
     const rahuSegment = [7, 2, 6, 5, 4, 3, 8][weekday];
-    const segment = (times.sunset - times.sunrise) / 8;
-    const rahuStart = times.sunrise + (rahuSegment - 1) * segment;
-    const rahuEnd = rahuStart + segment;
     const toClock = mins => {
-      const m = Math.round(mins);
-      return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(mod(m, 60)).padStart(2, '0')}`;
+      if (mins == null || !isFinite(mins)) return null;
+      const m = Math.round(mod(mins, 1440));
+      return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     };
+    const daylight = times.sunrise == null || times.sunset == null;
+    const segment = daylight ? null : (times.sunset - times.sunrise) / 8;
+    const rahuStart = daylight ? null : times.sunrise + (rahuSegment - 1) * segment;
+    const rahuEnd = daylight ? null : rahuStart + segment;
     return {
       date: localDate, weekday: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][weekday],
-      tithi: tithiIndex === 14 ? (paksha === 'Shukla' ? 'Shukla Purnima' : 'Krishna Amavasya') : `${paksha} ${TITHIS[tithiIndex]}`,
+      tithi: tithiNumber === 15 ? 'Shukla Purnima' : `${paksha} ${tithiName}`,
+      tithiNumber, paksha,
       nakshatra: nak.name, nakshatraLord: nak.lord,
       sunrise: toClock(times.sunrise), sunset: toClock(times.sunset),
-      rahuKaal: `${toClock(rahuStart)} – ${toClock(rahuEnd)}`,
+      polar: times.polar || null,
+      rahuKaal: daylight ? null : `${toClock(rahuStart)} – ${toClock(rahuEnd)}`,
       moonSign: SIGNS[Math.floor(moon / 30)].name, sunSign: SIGNS[Math.floor(sun / 30)].name
     };
   }

@@ -26,6 +26,10 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    packagingOptions {
+        resources.excludes += ['META-INF/*.kotlin_module']
+    }
+
     // Single source of truth: the exact same web assets served for live preview
     // are bundled into the APK as offline assets.
     sourceSets {
@@ -33,4 +37,8 @@ android {
             assets.srcDirs = ['../../www']
         }
     }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
 }

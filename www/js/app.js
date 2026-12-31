@@ -65,10 +65,24 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
   function chart() { return E.buildChart(state.profile); }
+
+  /** Chart for rendering: falls back to the last good chart if the profile is invalid. */
+  let lastGood = null;
+  function safeChart() {
+    try {
+      lastGood = E.buildChart(state.profile);
+      return lastGood;
+    } catch (err) {
+      if (lastGood) return lastGood;
+      state.profile = Object.assign({}, DEFAULT_PROFILE);
+      lastGood = E.buildChart(state.profile);
+      return lastGood;
+    }
+  }
+  /** Calendar date on this device right now — the Panchang is "today", not "today at the birth place". */
   function todayLocal() {
     const d = new Date();
-    const off = (state.profile.utcOffsetMinutes || 0) * 60000;
-    return new Date(d.getTime() + off).toISOString().slice(0, 10);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   }
   function toast(msg) {
     const el = document.getElementById('toast');
@@ -132,12 +146,14 @@
       const [cx, cy] = NORTH_POS[slot - 1];
       const ps = h.planets.map(n => c.byName[n]);
       const lines = ps.map(p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '') + (p.retrograde ? '℞' : ''));
-      const txt = lines.length ? lines.join(' · ') : '—';
+      const shown = lines.slice(0, 3);
+      const overflow = lines.length - shown.length;
+      const txt = lines.length ? shown.join(' · ') + (overflow > 0 ? ` +${overflow}` : '') : '—';
       body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
         <circle class="house-bg" cx="${cx}" cy="${cy}" r="24"/>
         <text class="house-num" x="${cx}" y="${cy - 11}" text-anchor="middle">H${actual}</text>
         <text class="house-sign" x="${cx}" y="${cy - 2}" text-anchor="middle">${E.SIGNS[h.sign].short}</text>
-        <text class="house-planet" x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="7.2">${esc(txt.slice(0, 22))}</text>
+        <text class="house-planet" x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="7.2">${esc(txt)}</text>
       </g>`;
     }
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="North Indian style birth chart">${body}</svg>`;
@@ -145,7 +161,7 @@
 
   /* ---------------- Views ---------------- */
   function viewChart() {
-    const c = chart(), p = state.profile;
+    const c = safeChart(), p = state.profile;
     const sel = c.houses[state.selectedHouse - 1];
     const selPlanets = sel.planets.length
       ? sel.planets.map(n => {
@@ -166,7 +182,11 @@
           <span class="pill">Moon ${esc(c.byName.Moon.signName)} · ${esc(c.moonNakshatra.name)}</span>
           <span class="pill teal">Birth time: ${esc(p.birthTimeCertainty)}</span>
         </div>
-        ${p.birthTimeCertainty !== 'Exact' ? '<p class="small muted" style="margin-top:9px">⚠ Approximate birth time can shift your Lagna. Every answer below is labelled with this uncertainty; no fake precision.</p>' : ''}
+        ${p.birthTimeCertainty === 'Unknown'
+          ? '<p class="small muted" style="margin-top:9px">⚠ Birth time unknown — this chart is computed for 12:00 noon, so the Lagna and all house placements can be off by up to a whole sign. Read the planet positions as reliable, the houses as provisional, and use the Ask tab\'s confidence labels accordingly.</p>'
+          : p.birthTimeCertainty !== 'Exact'
+          ? '<p class="small muted" style="margin-top:9px">⚠ Approximate birth time can shift your Lagna. Every answer below is labelled with this uncertainty; no fake precision.</p>'
+          : ''}
       </div>
 
       <div class="section-title">Kundli · D1</div>
@@ -195,7 +215,7 @@
         <div class="card-head"><h2>Graha positions</h2><span class="pill teal">${esc(c.ayanamsaSystem)} · ${c.ayanamsa.toFixed(2)}°</span></div>
         <div class="planet-list">
           ${c.planets.map(pl => `<div class="planet-item">
-            <div><span class="pname">${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house}</div></div>
+            <div><span class="pname">${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house} · D9 ${E.SIGNS[pl.d9Sign].short}</div></div>
             <div style="text-align:right"><div class="num small">${pl.formattedDegree}</div><div class="tiny muted">${esc(pl.nakshatra.name)}</div></div>
           </div>`).join('')}
         </div>
@@ -321,7 +341,7 @@
   }
 
   function viewMore() {
-    const c = chart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
+    const c = safeChart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
     const now = Date.now();
     const cur = E.dashaAt(c.dasha, now);
     const upcoming = c.dasha.major.filter(m => m.end > now).slice(0, 5).map(m =>
@@ -334,11 +354,11 @@
         <div style="margin-top:9px">
           <div class="kv"><span class="k">Tithi</span><span class="v">${esc(panch.tithi)}</span></div>
           <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(panch.nakshatra)} · ${esc(panch.nakshatraLord)}</span></div>
-          <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${panch.sunrise} / ${panch.sunset}</span></div>
-          <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(panch.rahuKaal)}</span></div>
+          <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${panch.sunrise && panch.sunset ? esc(panch.sunrise) + ' / ' + esc(panch.sunset) : (panch.polar === 'day' ? 'Sun does not set' : 'Sun does not rise')}</span></div>
+          <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${panch.rahuKaal ? esc(panch.rahuKaal) : 'Not applicable (polar day/night)'}</span></div>
           <div class="kv"><span class="k">Moon sign</span><span class="v">${esc(panch.moonSign)}</span></div>
         </div>
-        <p class="tiny muted" style="margin-top:8px">Computed from solar/lunar longitudes at your location. No paid muhurat unlock, no "auspicious" upsell.</p>
+        <p class="tiny muted" style="margin-top:8px">Computed from solar/lunar longitudes at the birth location in your profile (${esc(state.profile.place || 'custom')}). No paid muhurat unlock, no "auspicious" upsell.</p>
       </div>
 
       <div class="section-title">Vimshottari dasha</div>
@@ -385,23 +405,26 @@
     screen.scrollTop = changedTab ? 0 : scroll;
     state.lastTab = state.tab;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
-    const c = chart();
-    document.getElementById('profileChip').textContent = `${esc(state.profile.name)} · ${E.SIGNS[c.ascendantSign].short}`;
+    const c = safeChart();
+    document.getElementById('profileChip').textContent = `${state.profile.name} · ${E.SIGNS[c.ascendantSign].short}`;
   }
 
   /* ---------------- Profile sheet ---------------- */
   function profileSheet() {
     const p = state.profile;
-    const placeOptions = PLACES.map(([name]) => `<option value="${esc(name)}" ${name === p.place ? 'selected' : ''}>${esc(name)}</option>`).join('');
+    const known = PLACES.some(([name]) => name === p.place);
+    const placeOptions = PLACES.map(([name]) => `<option value="${esc(name)}" ${name === p.place ? 'selected' : ''}>${esc(name)}</option>`).join('')
+      + `<option value="__custom" ${known ? '' : 'selected'}>Custom location…</option>`;
     openSheet(`
       <div class="sheet-head"><h2>Birth profile</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
       <form id="profileForm">
         <label class="field"><span>Name</span><input name="name" value="${esc(p.name)}" required maxlength="40"></label>
         <div class="grid2">
           <label class="field"><span>Birth date</span><input name="date" type="date" value="${esc((p.birthDateTime || '').slice(0, 10))}" required></label>
-          <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}" required></label>
+          <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}"></label>
         </div>
-        <label class="field"><span>Place</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <label class="field"><span>Place (preset)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <label class="field"><span>Place name as you want it saved</span><input name="placeName" maxlength="60" value="${esc(known ? p.place : p.place || '')}" placeholder="e.g. Cuttack, Odisha"></label>
         <div class="grid3">
           <label class="field"><span>Latitude</span><input name="latitude" id="lat" type="number" step="0.0001" value="${p.latitude}" required></label>
           <label class="field"><span>Longitude</span><input name="longitude" id="lon" type="number" step="0.0001" value="${p.longitude}" required></label>
@@ -416,6 +439,7 @@
           </select></label>
         </div>
         <button class="btn primary block" type="submit">Save profile & recompute chart</button>
+        <p class="tiny muted" style="margin-top:8px">Don't know your birth time? Clear the time field: Satya will use 12:00 and mark the profile <strong>Unknown</strong>, then keep the uncertainty visible in every reading instead of pretending to be exact.</p>
       </form>
       <p class="tiny muted" style="margin-top:10px">All values stay on this device. Coordinates come from the selected city preset; edit them manually if needed.</p>
     `);
@@ -426,6 +450,7 @@
       window.SatyaNative.saveJson(filename, text);
       return;
     }
+    if (typeof URL.createObjectURL !== 'function') { toast('Export is not supported in this browser'); return; }
     const blob = new Blob([text], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -461,22 +486,29 @@
       case 'generate': {
         const inp = document.getElementById('questionInput');
         state.question = inp ? inp.value : '';
-        state.reading = V.interpret(chart(), state.topic, state.question, Date.now());
+        try {
+          state.reading = V.interpret(safeChart(), state.topic, state.question, Date.now());
+        } catch (err) {
+          toast('Could not compute: ' + err.message);
+          break;
+        }
         state.determinismOk = null;
         render();
         break;
       }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = V.interpret(chart(), state.topic, state.question, Date.now());
+        const again = V.interpret(safeChart(), state.topic, state.question, Date.now());
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
         break;
       }
       case 'save-claims': {
         if (!state.reading) break;
-        L.addClaims(state.reading.claims);
-        toast(`${state.reading.claims.length} claims saved to Ledger`);
+        const before = L.getEntries().length;
+        const added = L.addClaims(state.reading.claims);
+        const fresh = Array.isArray(added) ? added.length : L.getEntries().length - before;
+        toast(fresh ? `${fresh} new claims saved to Ledger` : 'These claims are already in your Ledger');
         state.tab = 'ledger'; render();
         break;
       }
@@ -516,7 +548,7 @@
         break;
       case 'run-audit': {
         state.auditText = (document.getElementById('auditInput') || {}).value || '';
-        state.auditResult = V.auditReading(state.auditText, chart());
+        state.auditResult = V.auditReading(state.auditText, safeChart());
         render();
         break;
       }
@@ -542,10 +574,12 @@
   document.addEventListener('change', ev => {
     if (ev.target.id === 'placeSelect') {
       const found = PLACES.find(p => p[0] === ev.target.value);
+      const nameInput = ev.target.form && ev.target.form.querySelector('[name="placeName"]');
       if (found) {
         document.getElementById('lat').value = found[1];
         document.getElementById('lon').value = found[2];
         document.getElementById('tz').value = found[3];
+        if (nameInput) nameInput.value = found[0];
       }
     }
   });
@@ -553,19 +587,39 @@
     if (ev.target.id !== 'profileForm') return;
     ev.preventDefault();
     const f = new FormData(ev.target);
-    state.profile = {
-      name: String(f.get('name') || 'You').trim(),
-      birthDateTime: `${f.get('date')}T${f.get('time')}`,
-      place: String(f.get('place')),
-      latitude: Number(f.get('latitude')),
-      longitude: Number(f.get('longitude')),
-      utcOffsetMinutes: Number(f.get('utcOffsetMinutes')),
-      ayanamsa: String(f.get('ayanamsa')),
-      birthTimeCertainty: String(f.get('birthTimeCertainty'))
+    const date = String(f.get('date') || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Enter a valid birth date'); return; }
+    let time = String(f.get('time') || '').trim();
+    let certainty = String(f.get('birthTimeCertainty') || 'Exact');
+    if (!time) { time = '12:00'; certainty = 'Unknown'; }   // honest fallback, never a fake exact time
+    const lat = Number(f.get('latitude'));
+    const lon = Number(f.get('longitude'));
+    const off = Number(f.get('utcOffsetMinutes'));
+    if (!isFinite(lat) || lat < -90 || lat > 90) { toast('Latitude must be between -90 and 90'); return; }
+    if (!isFinite(lon) || lon < -180 || lon > 180) { toast('Longitude must be between -180 and 180'); return; }
+    if (!isFinite(off) || off < -840 || off > 840) { toast('UTC offset must be between -840 and 840 minutes'); return; }
+    const preset = String(f.get('place') || '');
+    const typed = String(f.get('placeName') || '').trim();
+    const place = typed || (preset && preset !== '__custom' ? preset : 'Custom location');
+
+    const next = {
+      name: String(f.get('name') || 'You').trim().slice(0, 40) || 'You',
+      birthDateTime: `${date}T${time}`,
+      place,
+      latitude: lat,
+      longitude: lon,
+      utcOffsetMinutes: off,
+      ayanamsa: String(f.get('ayanamsa') || 'Lahiri'),
+      birthTimeCertainty: certainty
     };
+    try { E.buildChart(next); }
+    catch (err) { toast('Check the birth details: ' + err.message); return; }
+
+    state.profile = next;
     L.saveProfile(state.profile);
     state.reading = null; state.auditResult = null; state.rotate = 1; state.selectedHouse = 1;
-    closeSheet(); render(); toast('Chart recomputed');
+    closeSheet(); render();
+    toast(certainty === 'Unknown' ? 'Chart computed for 12:00 — birth time unknown' : 'Chart recomputed');
   });
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeSheet(); });
   document.addEventListener('input', ev => {

@@ -5,7 +5,12 @@
   "description": "Satya — explainable, deterministic Vedic astrology Android app with a Prediction Ledger",
   "scripts": {
     "start": "python3 -m http.server 8080 --bind 0.0.0.0 --directory www",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "icons": "python3 tools/make-icons.py",
+    "kundli": "node tools/kundli.js"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
 }

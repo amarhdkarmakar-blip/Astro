@@ -135,6 +135,35 @@ test('panchang: deterministic, structurally complete, daylight hours sane', () =
   assert.ok(!a.tithi.includes('Purnima / Amavasya'));
 });
 
+test('panchang: tithi matches known new/full moons and is never clamped', () => {
+  const at = d => E.panchangForDate(d, 20.2961, 85.8245, 330, 'Lahiri');
+  assert.equal(at('2026-01-03').tithi, 'Shukla Purnima');   // full moon 3 Jan 2026
+  assert.equal(at('2026-01-18').tithi, 'Krishna Amavasya'); // new moon 18 Jan 2026
+  assert.ok(at('2026-12-31').tithiNumber > 15, 'waning fortnight must exceed tithi 15');
+  assert.equal(at('2026-12-31').paksha, 'Krishna');
+  assert.ok(!/Purnima \/ Amavasya/.test(at('2026-12-31').tithi));
+});
+
+test('panchang: polar day and night return null timings instead of nonsense', () => {
+  const summer = E.panchangForDate('1990-06-21', 78.2, 15.6, 60, 'Lahiri');
+  const winter = E.panchangForDate('1990-12-21', 78.2, 15.6, 60, 'Lahiri');
+  assert.equal(summer.sunrise, null);
+  assert.equal(summer.polar, 'day');
+  assert.equal(winter.sunrise, null);
+  assert.equal(winter.polar, 'night');
+  assert.equal(summer.rahuKaal, null);
+  assert.equal(winter.rahuKaal, null);
+});
+
+test('buildChart: rejects impossible birth data instead of returning a wrong chart', () => {
+  const base = { birthDateTime: '1990-01-01T12:00', latitude: 20, longitude: 85, utcOffsetMinutes: 330, ayanamsa: 'Lahiri' };
+  assert.throws(() => E.buildChart({ ...base, latitude: 999 }), /Latitude/);
+  assert.throws(() => E.buildChart({ ...base, longitude: -200 }), /Longitude/);
+  assert.throws(() => E.buildChart({ ...base, utcOffsetMinutes: 'x' }), /UTC offset/);
+  assert.throws(() => E.buildChart({ ...base, birthDateTime: 'nope' }), /Invalid local date/);
+  assert.throws(() => E.buildChart(null), /required/);
+});
+
 test('ascendant: degree within sign is reported in 0..30 range', () => {
   const c = E.buildChart(PROFILE);
   assert.ok(c.ascendantDegreeInSign >= 0 && c.ascendantDegreeInSign < 30);

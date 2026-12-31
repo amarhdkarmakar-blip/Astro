@@ -1,6 +1,5 @@
 package com.satya.astro;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.net.Uri;
@@ -10,10 +9,14 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+
+import androidx.webkit.WebViewAssetLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -22,44 +25,70 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Offline native host for the Satya web assets bundled in the APK.
- * No network permission is requested; all chart calculations and data stay on device.
+ *
+ * Assets are served through WebViewAssetLoader on https://appassets.androidplatform.net
+ * instead of file://, which gives the WebView a real origin: localStorage, the service
+ * worker and relative URLs all behave exactly as they do in a browser.
+ *
+ * No INTERNET permission is declared, so the app physically cannot send birth data anywhere.
  */
 public class MainActivity extends Activity {
 
+    private static final String ORIGIN = "https://appassets.androidplatform.net";
     private WebView web;
 
-    @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         web = new WebView(this);
         setContentView(web);
 
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);          // required for localStorage on file://
-        s.setAllowFileAccess(true);
+        s.setDomStorageEnabled(true);       // Prediction Ledger lives here
+        s.setAllowFileAccess(false);        // not needed with the asset loader
         s.setAllowContentAccess(false);
         s.setGeolocationEnabled(false);
-        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
 
         web.addJavascriptInterface(new ExportBridge(), "SatyaNative");
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                // All UI is local; never open external links inside the app.
-                return !url.startsWith("file:///android_asset/");
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return loader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // Everything is local; never navigate away from the bundled app.
+                return !request.getUrl().toString().startsWith(ORIGIN);
             }
         });
         web.setWebChromeClient(new WebChromeClient());
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl(ORIGIN + "/assets/index.html");
     }
 
+    /** Back closes an open sheet first, then leaves the app. */
     @Override
     public void onBackPressed() {
-        finish();
+        web.evaluateJavascript(
+                "(function(){var s=document.getElementById('sheet');" +
+                "return (s && !s.classList.contains('hidden')) ? 'open' : 'closed';})()",
+                value -> {
+                    if (value != null && value.contains("open")) {
+                        web.evaluateJavascript(
+                                "(function(){var s=document.getElementById('sheet');" +
+                                "if(s){s.classList.add('hidden');s.innerHTML='';}})()", null);
+                    } else {
+                        finish();
+                    }
+                });
     }
 
     /** Lets the in-app JSON export write to Downloads through a native bridge. */
@@ -79,6 +108,7 @@ public class MainActivity extends Activity {
                     Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) throw new IllegalStateException("Could not create download entry");
                     try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new IllegalStateException("Could not open download file");
                         out.write(bytes);
                     }
                 } else {
@@ -88,9 +118,11 @@ public class MainActivity extends Activity {
                         out.write(bytes);
                     }
                 }
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved to Downloads: " + safeName, Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "Saved to Downloads/Satya: " + safeName, Toast.LENGTH_SHORT).show());
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
             }
         }
     }
