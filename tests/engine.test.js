@@ -91,6 +91,22 @@ test('interpret: deterministic, rule-cited, capped confidence, no remedies', () 
   }
 });
 
+test('interpret: windows are short enough to be checkable and text is grammatical', () => {
+  const c = E.buildChart(PROFILE);
+  const now = Date.UTC(2026, 11, 31);
+  for (const topic of Object.keys(V.TOPICS)) {
+    const r = V.interpret(c, topic, '', now);
+    for (const cl of r.claims) {
+      const years = (Date.parse(cl.window.end) - Date.parse(cl.window.start)) / (365.25 * 86400000);
+      assert.ok(years <= 3.05, `${topic} window too long: ${years.toFixed(1)}y`);
+      const badOrdinal = [...cl.statement.matchAll(/\b(\d+)th\b/g)]
+        .some(m => { const n = Number(m[1]) % 100; return [1, 2, 3].includes(n % 10) && ![11, 12, 13].includes(n); });
+      assert.ok(!badOrdinal, `bad ordinal in: ${cl.statement}`);
+      assert.ok(!/\b1 chart rules\b/.test(r.summary));
+    }
+  }
+});
+
 test('audit: flags fear and remedy upsells, rewards neutral text', () => {
   const c = E.buildChart(PROFILE);
   const bad = V.auditReading('You have Kaal Sarp Dosha and will definitely suffer. Buy a ₹5000 gemstone remedy and recharge your wallet.', c);
@@ -104,14 +120,25 @@ test('audit: flags fear and remedy upsells, rewards neutral text', () => {
   assert.equal(refs.references.length, 2);
 });
 
-test('panchang: deterministic and structurally complete', () => {
+test('panchang: deterministic, structurally complete, daylight hours sane', () => {
   const a = E.panchangForDate('2026-12-31', 20.2961, 85.8245, 330, 'Lahiri');
   const b = E.panchangForDate('2026-12-31', 20.2961, 85.8245, 330, 'Lahiri');
   assert.deepEqual(a, b);
   assert.match(a.sunrise, /^\d{2}:\d{2}$/);
   assert.match(a.sunset, /^\d{2}:\d{2}$/);
   assert.match(a.rahuKaal, /^\d{2}:\d{2} – \d{2}:\d{2}$/);
+  // Bhubaneswar in December: sunrise ~06:18 IST, sunset ~17:25 IST
+  const toMin = s => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
+  assert.ok(toMin(a.sunrise) > 5 * 60 + 45 && toMin(a.sunrise) < 6 * 60 + 45, a.sunrise);
+  assert.ok(toMin(a.sunset) > 16 * 60 + 45 && toMin(a.sunset) < 17 * 60 + 45, a.sunset);
   assert.ok(a.tithi && a.nakshatra);
+  assert.ok(!a.tithi.includes('Purnima / Amavasya'));
+});
+
+test('ascendant: degree within sign is reported in 0..30 range', () => {
+  const c = E.buildChart(PROFILE);
+  assert.ok(c.ascendantDegreeInSign >= 0 && c.ascendantDegreeInSign < 30);
+  assert.ok(Math.abs(c.ascendant - (c.ascendantSign * 30 + c.ascendantDegreeInSign)) < 1e-9);
 });
 
 // Minimal localStorage stub for ledger tests

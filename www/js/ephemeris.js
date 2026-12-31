@@ -281,13 +281,14 @@
     const lambda = mod(trueLong - 0.00569 - 0.00478 * sin(omega), 360);
     const eps = 23.439291 - 0.0130042 * T + 0.00256 * cos(omega);
     const decl = Math.asin(sin(eps) * sin(lambda)) * RAD;
-    const y = Math.tan(eps / 2) ** 2;
+    const y = Math.tan(eps * DEG / 2) ** 2;
     const EoT = 4 * RAD * (y * sin(2 * L0) - 2 * 0.016708634 * sin(M)
       + 4 * 0.016708634 * y * sin(M) * cos(2 * L0) - 0.5 * y * y * sin(4 * L0)
       - 1.25 * 0.016708634 ** 2 * sin(2 * M));
     const zenith = 90.833;
     const cosHA = (cos(zenith) / (cos(latitude) * cos(decl))) - Math.tan(latitude * DEG) * Math.tan(decl * DEG);
     const HA = Math.acos(Math.max(-1, Math.min(1, cosHA))) * RAD;
+    // NOAA solar noon in UTC minutes, then converted to local clock time.
     const solarNoon = 720 - 4 * longitudeEast - EoT + (utcOffsetMinutes || 0);
     return { sunrise: solarNoon - 4 * HA, sunset: solarNoon + 4 * HA, noon: solarNoon };
   }
@@ -335,7 +336,7 @@
 
     return {
       profile, utcMs, jd, ayanamsa: pos.ayanamsa, ayanamsaSystem: aySystem,
-      ascendant: asc, ascendantSign: ascSign, ascendantSignName: SIGNS[ascSign].name,
+      ascendant: asc, ascendantDegreeInSign: mod(asc, 30), ascendantSign: ascSign, ascendantSignName: SIGNS[ascSign].name,
       lagnaLord, moonNakshatra: nak, planets, byName, houses, dasha,
       d9AscendantSign: d9Sign(asc)
     };
@@ -365,7 +366,8 @@
     };
     return {
       date: localDate, weekday: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][weekday],
-      tithi: `${paksha} ${TITHIS[tithiIndex]}`, nakshatra: nak.name, nakshatraLord: nak.lord,
+      tithi: tithiIndex === 14 ? (paksha === 'Shukla' ? 'Shukla Purnima' : 'Krishna Amavasya') : `${paksha} ${TITHIS[tithiIndex]}`,
+      nakshatra: nak.name, nakshatraLord: nak.lord,
       sunrise: toClock(times.sunrise), sunset: toClock(times.sunset),
       rahuKaal: `${toClock(rahuStart)} – ${toClock(rahuEnd)}`,
       moonSign: SIGNS[Math.floor(moon / 30)].name, sunSign: SIGNS[Math.floor(sun / 30)].name

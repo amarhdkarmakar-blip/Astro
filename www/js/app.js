@@ -116,7 +116,7 @@
       }
       body += `<text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 - 6}" text-anchor="middle">LAGNA</text>
         <text class="house-num" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 11}" text-anchor="middle">${esc(c.ascendantSignName.toUpperCase())}</text>
-        <text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 26}" text-anchor="middle">${c.ascendant.toFixed(1)}°</text>`;
+        <text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 26}" text-anchor="middle">${c.ascendantDegreeInSign.toFixed(1)}°</text>`;
       return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="South Indian style birth chart">${body}</svg>`;
     }
 
@@ -162,7 +162,7 @@
           <button class="btn sm" data-action="edit-profile">Edit</button>
         </div>
         <div class="row wrap" style="margin-top:10px">
-          <span class="pill gold">Lagna ${esc(c.ascendantSignName)} ${c.ascendant.toFixed(1)}°</span>
+          <span class="pill gold">Lagna ${esc(c.ascendantSignName)} ${c.ascendantDegreeInSign.toFixed(1)}°</span>
           <span class="pill">Moon ${esc(c.byName.Moon.signName)} · ${esc(c.moonNakshatra.name)}</span>
           <span class="pill teal">Birth time: ${esc(p.birthTimeCertainty)}</span>
         </div>

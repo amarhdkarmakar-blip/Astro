@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+/**
+ * Satya kundli checker — deterministic, rule-cited chart + reading from the command line.
+ *
+ *   node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
+ *
+ * Options: --date YYYY-MM-DD  --time HH:MM  --lat  --lon  --tz +05:30
+ *          --ayanamsa Lahiri|Raman|KP|Sayan  --topic career|marriage|finance|home|wellbeing
+ *          --certainty "Exact"|"±15 min"|"Unknown"  --name  --json
+ */
+const E = require('../www/js/ephemeris.js');
+const V = require('../www/js/vedic.js');
+
+function parseArgs(argv) {
+  const out = {};
+  for (let i = 2; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) continue;
+    const key = a.slice(2);
+    const next = argv[i + 1];
+    if (next === undefined || next.startsWith('--')) { out[key] = true; }
+    else { out[key] = next; i++; }
+  }
+  return out;
+}
+
+function offsetMinutes(tz) {
+  const m = /^([+-])(\d{1,2}):?(\d{2})?$/.exec(String(tz || '').trim());
+  if (!m) return null;
+  const sign = m[1] === '-' ? -1 : 1;
+  return sign * (Number(m[2]) * 60 + Number(m[3] || 0));
+}
+
+const pad = n => String(n).padStart(2, '0');
+const fmtDate = ms => {
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+};
+
+const args = parseArgs(process.argv);
+if (args.help || !args.date || !args.time || args.lat === undefined || args.lon === undefined) {
+  console.log(`Satya kundli checker
+
+  node tools/kundli.js --date 1996-05-14 --time 06:35 \\
+    --lat 20.2961 --lon 85.8245 --tz +05:30 [--ayanamsa Lahiri] \\
+    [--topic career|marriage|finance|home|wellbeing] [--certainty "Exact"] \\
+    [--name "Your name"] [--json]
+
+--tz is the UTC offset of the birth place at birth time, e.g. +05:30 for India.
+`);
+  process.exit(args.help ? 0 : 1);
+}
+
+const tz = offsetMinutes(args.tz || '+05:30');
+if (tz === null) { console.error('Invalid --tz, expected e.g. +05:30'); process.exit(1); }
+
+const profile = {
+  name: args.name || 'You',
+  birthDateTime: `${args.date}T${args.time}`,
+  place: args.place || '',
+  latitude: Number(args.lat),
+  longitude: Number(args.lon),
+  utcOffsetMinutes: tz,
+  ayanamsa: args.ayanamsa || 'Lahiri',
+  birthTimeCertainty: args.certainty || 'Exact'
+};
+
+const chart = E.buildChart(profile);
+
+if (args.json) {
+  console.log(JSON.stringify({ profile, chart }, null, 2));
+  process.exit(0);
+}
+
+const line = '─'.repeat(64);
+console.log(`\n${line}\n  SATYA · KUNDLI CHECK — ${profile.name}\n  ${args.date} ${args.time} · ${profile.ayanamsa} ayanamsa · UTC${args.tz || '+05:30'}\n  ${Number(args.lat).toFixed(4)}, ${Number(args.lon).toFixed(4)}${profile.place ? ' · ' + profile.place : ''}\n${line}`);
+
+console.log(`\nLAGNA      ${chart.ascendantSignName} ${chart.ascendantDegreeInSign.toFixed(2)}° (lord ${chart.lagnaLord})`);
+console.log(`MOON       ${chart.byName.Moon.signName} ${chart.byName.Moon.formattedDegree} · ${chart.moonNakshatra.name} (${chart.moonNakshatra.lord}) · pada ${chart.moonNakshatra.pada}`);
+console.log(`AYANAMSA   ${chart.ayanamsa.toFixed(3)}°`);
+
+const now = Date.now();
+const d = E.dashaAt(chart.dasha, now);
+console.log(`\nDASHA NOW  ${d.maha} / ${d.antara} · antardasha ends ${fmtDate(d.antaraEnd)} · mahadasha ends ${fmtDate(d.mahaEnd)}`);
+
+console.log(`\nGRAHAS`);
+console.log('  Graha     Sign          Deg       H    Nakshatra         Dignity     R');
+for (const p of chart.planets) {
+  console.log(
+    `  ${p.name.padEnd(9)} ${p.signName.padEnd(13)} ${p.formattedDegree.padEnd(9)} ` +
+    `${String(p.house).padEnd(4)} ${(p.nakshatra.name + ' p' + p.nakshatra.pada).padEnd(17)} ${p.dignity.padEnd(11)} ${p.retrograde ? 'R' : ' '}`
+  );
+}
+
+console.log(`\nHOUSES (Whole Sign, from ${chart.ascendantSignName})`);
+for (const h of chart.houses) {
+  console.log(`  H${String(h.house).padEnd(2)} ${h.signName.padEnd(13)} lord ${h.lord.padEnd(8)} ${h.planets.join(', ') || '—'}`);
+}
+
+const pan = E.panchangForDate(args.date, profile.latitude, profile.longitude, tz, profile.ayanamsa);
+console.log(`\nPANCHANG ON BIRTH DATE`);
+console.log(`  ${pan.weekday} · tithi ${pan.tithi} · nakshatra ${pan.nakshatra} · sunrise ${pan.sunrise} · sunset ${pan.sunset} · Rahu Kaal ${pan.rahuKaal}`);
+
+const topics = args.topic ? [args.topic] : ['career', 'marriage', 'finance', 'home', 'wellbeing'];
+console.log(`\n${line}\n  READINGS · every line cites a chart fact + rule ID\n${line}`);
+for (const topic of topics) {
+  if (!V.TOPICS[topic]) { console.error(`Unknown topic "${topic}"`); process.exit(1); }
+  const r = V.interpret(chart, topic, '', now);
+  console.log(`\n${r.topicLabel.toUpperCase()} · ${r.confidence} confidence · dasha ${r.dasha.maha}/${r.dasha.antara}`);
+  console.log(`  ${r.summary}`);
+  r.claims.forEach((c, i) => {
+    console.log(`\n  ${i + 1}. ${c.statement}`);
+    console.log(`     window ${fmtDate(c.window.start)} → ${fmtDate(c.window.end)} · confidence ${c.confidence}`);
+    for (const ev of c.evidence) console.log(`     ↳ ${ev.ruleId} ${ev.title} — ${ev.fact}`);
+  });
+  console.log(`  determinism hash ${r.determinismHash}`);
+}
+
+console.log(`\n${line}`);
+console.log('  Precision: local Meeus/Schlyter series (Sun ±0.01°, Moon ±0.1–0.3°),');
+console.log('  linear ayanamsa, Whole Sign houses — not Swiss Ephemeris grade.');
+console.log('  Astrology is interpretive, not science. No medical, legal or financial advice.');
+console.log(`${line}\n`);

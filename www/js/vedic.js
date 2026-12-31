@@ -43,7 +43,7 @@
         if (!(inKendra(c, p) || inTrikona(c, p))) return null;
         const pl = c.byName[p];
         return { strength: (inKendra(c, p) ? 1.3 : 1.1) * dignityScore(pl),
-          fact: `Lagna lord ${p} is in ${pl.house}th house (${pl.signName}, ${pl.formattedDegree}).`,
+          fact: `Lagna lord ${p} is in ${ord(pl.house)} house (${pl.signName}, ${pl.formattedDegree}).`,
           statement: 'Your sense of agency is supported: the lagna lord occupies an angular or trinal house, which classical texts read as self-direction rather than drift.' };
       }
     },
@@ -54,7 +54,7 @@
         if (!DUSTHANA.includes(houseOf(c, p))) return null;
         const pl = c.byName[p];
         return { strength: 0.7,
-          fact: `Lagna lord ${p} is in ${pl.house}th house.`,
+          fact: `Lagna lord ${p} is in ${ord(pl.house)} house.`,
           statement: 'Classical texts place the lagna lord in the 6th/8th/12th as a sign of energy spent on friction, change or behind-the-scenes work; structure and routine matter more than intensity.' };
       }
     },
@@ -64,10 +64,10 @@
         const p = houseLord(c, 7), h = houseOf(c, p);
         const favourable = h === 7 || h === 11 || KENDRA.includes(h) || TRIKONA.includes(h);
         return { strength: favourable ? 1.4 : 0.7, favourable,
-          fact: `7th lord ${p} is in ${h}th house (${c.byName[p].signName}).`,
+          fact: `7th lord ${p} is in ${ord(h)} house (${c.byName[p].signName}).`,
           statement: favourable
-            ? `The 7th lord ${p} occupies the ${h}th house, a placement traditionally associated with partnership being reached through stable, visible channels rather than chance.`
-            : `The 7th lord ${p} sits in the ${h}th house; classical readings treat partnership as something that develops with deliberate effort and clear communication rather than on a fixed timetable.` };
+            ? `The 7th lord ${p} occupies the ${ord(h)} house, a placement traditionally associated with partnership being reached through stable, visible channels rather than chance.`
+            : `The 7th lord ${p} sits in the ${ord(h)} house; classical readings treat partnership as something that develops with deliberate effort and clear communication rather than on a fixed timetable.` };
       }
     },
     {
@@ -76,7 +76,7 @@
         const v = c.byName.Venus.house, j = c.byName.Jupiter.house;
         const link = v === j || E.mod(v - j, 12) === 6 || E.mod(j - v, 12) === 6 || E.mod(v - j, 12) === 3 || E.mod(j - v, 12) === 3;
         if (!link) return null;
-        return { strength: 1.25, fact: `Venus in ${v}th, Jupiter in ${j}th house.`,
+        return { strength: 1.25, fact: `Venus in ${ord(v)}, Jupiter in ${ord(j)} house.`,
           statement: 'Venus and Jupiter share a kendra or trinal link, a classical indicator of mutual goodwill and compatibility in partnerships.' };
       }
     },
@@ -88,7 +88,7 @@
         const fromMoon = E.mod(m.sign - c.byName.Moon.sign, 12) + 1;
         if (![1, 4, 7, 8, 12].includes(fromLagna) && ![1, 4, 7, 8, 12].includes(fromMoon)) return null;
         return { strength: 0.6, caution: true,
-          fact: `Mars in ${fromLagna}th from Lagna and ${fromMoon}th from Moon (${m.signName} ${m.formattedDegree}).`,
+          fact: `Mars in ${ord(fromLagna)} from Lagna and ${ord(fromMoon)} from Moon (${m.signName} ${m.formattedDegree}).`,
           statement: 'Mars occupies one of the houses classical texts list for the "Manglik" marker. It is a traditional timing/communication note — not a curse, and no paid gemstone or puja is required by this reading.' };
       }
     },
@@ -111,10 +111,10 @@
         const p = houseLord(c, 10), h = houseOf(c, p);
         const good = KENDRA.includes(h) || TRIKONA.includes(h);
         return { strength: good ? 1.5 : 0.7, favourable: good,
-          fact: `10th lord ${p} is in ${h}th house (${c.byName[p].signName}).`,
+          fact: `10th lord ${p} is in ${ord(h)} house (${c.byName[p].signName}).`,
           statement: good
-            ? `The 10th lord ${p} is placed in the ${h}th house; BPHS treats kendra/trikona placement of the career lord as sustained growth through recognised work.`
-            : `The 10th lord ${p} sits in the ${h}th house, which classical texts read as a career shaped through adaptation, lateral moves or specialised skill.` };
+            ? `The 10th lord ${p} is placed in the ${ord(h)} house; BPHS treats kendra/trikona placement of the career lord as sustained growth through recognised work.`
+            : `The 10th lord ${p} sits in the ${ord(h)} house, which classical texts read as a career shaped through adaptation, lateral moves or specialised skill.` };
       }
     },
     {
@@ -124,7 +124,7 @@
         const relevant = s.house === 10 || s.house === 11 || ownsAny(c, 'Saturn', [10, 11]);
         if (!relevant) return null;
         return { strength: 1.15,
-          fact: `Saturn in ${s.house}th house (${s.signName}), lord of houses ${c.houses.filter(h => h.lord === 'Saturn').map(h => h.house).join(', ')}.`,
+          fact: `Saturn in ${ord(s.house)} house (${s.signName}), lord of houses ${c.houses.filter(h => h.lord === 'Saturn').map(h => h.house).join(', ')}.`,
           statement: 'Saturn touches the 10th/11th axis: classical interpretation favours slow-building, durable achievement over sudden jumps, with rewards arriving after sustained effort.' };
       }
     },
@@ -135,7 +135,7 @@
         const raja = (n === 10 && d === 9) || (n === 9 && d === 10) || (n === d && KENDRA.includes(n));
         if (!raja) return null;
         return { strength: 1.4,
-          fact: `9th lord in ${n}th, 10th lord in ${d}th house.`,
+          fact: `9th lord in ${ord(n)}, 10th lord in ${ord(d)} house.`,
           statement: 'A 9th–10th house exchange or conjunction forms a classical Raja Yoga: vocation and fortune reinforce each other when you act with consistency.' };
       }
     },
@@ -144,7 +144,7 @@
       eval: c => {
         const s = c.byName.Sun;
         if (s.house !== 10 && houseLord(c, 10) !== 'Sun') return null;
-        return { strength: 1.15, fact: `Sun in ${s.house}th house; 10th lord is ${houseLord(c, 10)}.`,
+        return { strength: 1.15, fact: `Sun in ${ord(s.house)} house; 10th lord is ${houseLord(c, 10)}.`,
           statement: 'The Sun’s link to the 10th house is read classically as visibility, leadership and recognition earned through responsible action.' };
       }
     },
@@ -154,7 +154,7 @@
         const h2 = houseOf(c, houseLord(c, 2)), h11 = houseOf(c, houseLord(c, 11));
         const good = h2 === 11 || h11 === 2 || KENDRA.includes(h2) || KENDRA.includes(h11);
         return { strength: good ? 1.45 : 0.7, favourable: good,
-          fact: `2nd lord in ${h2}th, 11th lord in ${h11}th house.`,
+          fact: `2nd lord in ${ord(h2)}, 11th lord in ${ord(h11)} house.`,
           statement: good
             ? 'A strong 2nd–11th connection is the classical signature of income that compounds through recurring work and networks rather than one-off gains.'
             : 'The 2nd and 11th lords are not in a direct strength-giving configuration; budgeting and diversified income streams carry more weight than speculation.' };
@@ -167,7 +167,7 @@
         if (!KENDRA.includes(m.house)) return null;
         const benefics = ['Venus', 'Jupiter', 'Mercury'].filter(p => c.byName[p].house === m.house);
         return { strength: benefics.length ? 1.35 : 0.85,
-          fact: `Moon in ${m.house}th house (${m.signName})${benefics.length ? ' with ' + benefics.join(', ') : ''}.`,
+          fact: `Moon in ${ord(m.house)} house (${m.signName})${benefics.length ? ' with ' + benefics.join(', ') : ''}.`,
           statement: benefics.length
             ? 'An angular Moon with a natural benefic is read as emotional steadiness and a supportive home environment.'
             : 'An angular Moon gives emotional life a central role; classical texts advise protecting sleep and boundaries when the Moon’s dasha is active.' };
@@ -192,10 +192,10 @@
         const p = houseLord(c, 4), h = houseOf(c, p);
         const good = [4, 9, 11, 1].includes(h) || c.byName.Moon.house === 4;
         return { strength: good ? 1.3 : 0.65, favourable: good,
-          fact: `4th lord ${p} in ${h}th house; Moon in ${c.byName.Moon.house}th.`,
+          fact: `4th lord ${p} in ${ord(h)} house; Moon in ${ord(c.byName.Moon.house)}.`,
           statement: good
-            ? `The 4th lord ${p} in the ${h}th house supports a stable domestic base and a practical path to property or rootedness.`
-            : `The 4th lord ${p} in the ${h}th house suggests home and family matters evolve through change; take a long view on property decisions.` };
+            ? `The 4th lord ${p} in the ${ord(h)} house supports a stable domestic base and a practical path to property or rootedness.`
+            : `The 4th lord ${p} in the ${ord(h)} house suggests home and family matters evolve through change; take a long view on property decisions.` };
       }
     },
     {
@@ -204,6 +204,26 @@
         if (houseOf(c, houseLord(c, 6)) !== 6) return null;
         return { strength: 1.15, fact: `6th lord ${houseLord(c, 6)} occupies the 6th house.`,
           statement: 'The 6th lord in its own house is classically read as resilience: obstacles are met directly and tend to strengthen rather than define you.' };
+      }
+    },
+    {
+      id: 'BPHS-6.16', title: 'Moon–Saturn contact', tags: ['wellbeing'],
+      eval: c => {
+        const m = c.byName.Moon, s = c.byName.Saturn;
+        if (m.house !== s.house) return null;
+        return { strength: 0.9, caution: true,
+          fact: `Moon and Saturn both in ${ord(m.house)} house (${m.signName}).`,
+          statement: 'Moon with Saturn is classically read as a mind that matures early and carries responsibility well; it also asks for deliberate rest, since sustained seriousness without recovery is the recognised risk — not a curse.' };
+      }
+    },
+    {
+      id: 'BPHS-4.10', title: '12th-house emphasis', tags: ['wellbeing', 'home'],
+      eval: c => {
+        const occ = c.houses[11].planets;
+        if (!occ.length) return null;
+        return { strength: occ.length >= 2 ? 1.1 : 0.85,
+          fact: `12th house (${c.houses[11].signName}) holds ${occ.join(', ')}.`,
+          statement: 'A populated 12th house is traditionally linked to reflection, foreign or quiet settings and the value of solitude; schedule recharge time rather than treating withdrawal as a problem.' };
       }
     },
     {
@@ -225,7 +245,7 @@
         const sits = houses.includes(h) || KENDRA.includes(h);
         if (!owns && !sits) return null;
         return { strength: 1.25,
-          fact: `${lord} mahadasha; ${lord} in ${h}th house and ${owns ? 'owns ' + houses.filter(x => houseLord(c, x) === lord).join('/') : 'influences a kendra'}.`,
+          fact: `${lord} mahadasha; ${lord} in ${ord(h)} house and ${owns ? 'owns ' + houses.filter(x => houseLord(c, x) === lord).join('/') : 'influences a kendra'}.`,
           statement: `Your current ${lord} mahadasha directly touches the houses for ${TOPICS[topic] ? TOPICS[topic].label.toLowerCase() : 'life direction'}, so this period is classically treated as an active window for that area.` };
       }
     },
@@ -238,7 +258,7 @@
         const h = houseOf(c, lord);
         if (!houses.includes(h) && !ownsAny(c, lord, houses)) return null;
         return { strength: 0.9,
-          fact: `${lord} antardasha; ${lord} in ${h}th house.`,
+          fact: `${lord} antardasha; ${lord} in ${ord(h)} house.`,
           statement: `The ${lord} sub-period adds a secondary focus on ${TOPICS[topic] ? TOPICS[topic].label.toLowerCase() : 'your chosen question'} within the broader dasha.` };
       }
     }
@@ -255,21 +275,48 @@
 
   function iso(ms) { return new Date(ms).toISOString().slice(0, 10); }
 
-  /** Find the next dasha boundary that involves a house relevant to the topic. */
+  /** 1 -> "1st", 2 -> "2nd", 11 -> "11th" */
+  function ord(n) {
+    const v = Number(n);
+    const s = ['th', 'st', 'nd', 'rd'];
+    const k = v % 100;
+    return v + (s[(k - 20) % 10] || s[k] || s[0]);
+  }
+
+  /** Falsifiable windows are capped at this length so a claim can actually be checked. */
+  const MAX_WINDOW = 3 * MS_YEAR;
+
+  /**
+   * Pick the dasha window that carries the topic.
+   * Preference order: the running antardasha, then the running mahadasha,
+   * then the next antardasha (within 30 years) whose lord touches a topic house.
+   */
   function findWindow(chart, topic, nowMs) {
     const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
     const horizon = nowMs + 30 * MS_YEAR;
+    const current = E.dashaAt(chart.dasha, nowMs);
+    const touches = lord => houses.includes(chart.byName[lord].house)
+      || houses.some(h => chart.houses[E.mod(h - 1, 12)].lord === lord);
+    const clip = end => iso(Math.min(end, nowMs + MAX_WINDOW));
+
+    if (current.antara && (touches(current.antara) || current.antaraEnd - nowMs <= MAX_WINDOW)) {
+      return { start: iso(nowMs), end: clip(current.antaraEnd), dasha: `${current.maha}–${current.antara}`, active: true };
+    }
+    if (touches(current.maha) && current.mahaEnd > nowMs) {
+      return { start: iso(nowMs), end: clip(current.mahaEnd), dasha: `${current.maha}–${current.antara}`, active: true };
+    }
+
     for (const m of chart.dasha.major) {
       if (m.end <= nowMs) continue;
       for (const ad of m.antardashas) {
         if (ad.end <= nowMs || ad.start > horizon) continue;
-        if (houses.includes(chart.byName[ad.lord].house) || houses.some(h => chart.houses[E.mod(h - 1, 12)].lord === ad.lord)) {
-          return { start: iso(Math.max(ad.start, nowMs)), end: iso(Math.min(ad.end, nowMs + 30 * MS_YEAR)), dasha: `${m.lord}–${ad.lord}` };
+        if (touches(ad.lord)) {
+          return { start: iso(Math.max(ad.start, nowMs)), end: clip(ad.end), dasha: `${m.lord}–${ad.lord}`, active: ad.start <= nowMs };
         }
       }
     }
     const d = E.dashaAt(chart.dasha, nowMs);
-    return { start: iso(nowMs), end: iso(Math.min(d.mahaEnd || nowMs + 12 * MS_YEAR, nowMs + 18 * MS_YEAR)), dasha: `${d.maha}–${d.antara}` };
+    return { start: iso(nowMs), end: clip(d.mahaEnd || nowMs + 12 * MS_YEAR), dasha: `${d.maha}–${d.antara}`, active: true };
   }
 
   /**
@@ -314,9 +361,9 @@
     claims.push({
       id: `${key}-window-${window.dasha.replace(/\W/g, '')}`,
       topic: key,
-      statement: `The ${window.dasha} dasha window (${window.start} to ${window.end}) classically emphasises ${TOPICS[key].label.toLowerCase()}. Write down one concrete, observable goal for this period so the reading becomes checkable.`,
+      statement: `The ${window.dasha} dasha window (${window.start} to ${window.end}) ${window.active ? 'is running now and' : 'is the next one that'} classically emphasises ${TOPICS[key].label.toLowerCase()}. Write down one concrete, observable goal for this period so the reading becomes checkable.`,
       confidence: 'Low–moderate',
-      evidence: [{ ruleId: 'BPHS-5.2', title: 'Dasha timing', fact: `Current maha: ${dasha.maha}, antara: ${dasha.antara}; next relevant window ${window.start} → ${window.end}.` }],
+      evidence: [{ ruleId: 'BPHS-5.2', title: 'Dasha timing', fact: `Current maha: ${dasha.maha}, antara: ${dasha.antara}; ${window.active ? 'relevant window now' : 'next relevant window'} ${window.start} → ${window.end}.` }],
       window: { start: window.start, end: window.end },
       falsifiable: `Between ${window.start} and ${window.end}, a specific ${TOPICS[key].label.toLowerCase()} development occurs (define it yourself now).`,
       createdAt: new Date(at).toISOString(),
@@ -334,7 +381,7 @@
       dasha: dasha,
       window,
       claims,
-      summary: `Based on ${chosen.length} chart rules (${chosen.map(c => c.id).join(', ')}), the classical indicators read as "${orientation}". Confidence is ${confidence.toLowerCase()} — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.`,
+      summary: `Based on ${chosen.length} chart rule${chosen.length === 1 ? '' : 's'} (${chosen.map(c => c.id).join(', ')}), the classical indicators read as "${orientation}". Confidence is ${confidence.toLowerCase()} — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.`,
       determinismHash: shortHash(JSON.stringify(core))
     };
     return result;
@@ -359,7 +406,7 @@
     for (const g of E.GRAHAS) {
       if (new RegExp('\\b' + g.toLowerCase() + '\\b').test(input)) {
         const p = chart.byName[g];
-        references.push(`${g}: ${p.signName} ${p.formattedDegree}, ${p.house}th house${p.retrograde ? ', retrograde' : ''} · ${p.nakshatra.name}`);
+        references.push(`${g}: ${p.signName} ${p.formattedDegree}, ${ord(p.house)} house${p.retrograde ? ', retrograde' : ''} · ${p.nakshatra.name}`);
       }
     }
     const score = Math.max(0, 100 - flags.reduce((s, f) => s + f.weight * Math.min(3, f.hits.length), 0));

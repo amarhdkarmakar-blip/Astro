@@ -98,3 +98,16 @@ npm test           # node --test tests/*.test.js
 ## License
 
 Apache-2.0 (inherited from this repository). See `LICENSE`.
+
+---
+
+## Check a kundli from the command line
+
+No app needed — the same engine that powers the APK runs in Node:
+
+```bash
+node tools/kundli.js --name "You" --date 1990-08-17 --time 14:20 \
+  --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
+```
+
+Add `--topic marriage|finance|home|wellbeing`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).
