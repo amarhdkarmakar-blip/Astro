@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/vedic.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/vedic.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -220,6 +220,24 @@ if (JSDOM) {
     assert.match(text, /Shodashottari/);
     assert.match(text, /Opens with/);
     assert.match(text, /Running now/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the KP card shows cusps, sub-lords, significators and ruling planets', () => {
+    const { click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const text = screen();
+    assert.match(text, /केपी · उप-स्वामी \(KP\)/);
+    assert.match(text, /Placidus cusps/);
+    assert.match(text, /Planetary sub-lords/);
+    assert.match(text, /Significators/);
+    assert.match(text, /Ruling planets, now/);
+    // twelve cusps, each with a star › sub › sub-sub chain
+    const cusps = text.match(/\b(?:[1-9]|1[0-2]) (?:Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces) \d\d°\d\d′/g) || [];
+    assert.ok(cusps.length >= 12, 'twelve cusps with degrees: ' + cusps.length);
+    assert.match(text, /Day lord/);
+    assert.match(text, /Lagna star lord/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });

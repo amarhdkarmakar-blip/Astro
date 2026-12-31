@@ -19,6 +19,7 @@
   const SHAD = window.SatyaShadbala;  // six-fold strength (Sthana/Dig/Kala/Cheshta/Naisargika/Drik)
   const VIMP = window.SatyaVimshopaka; // twenty-point varga strength
   const UDU = window.SatyaUdu;         // conditional nakshatra dashas (Ashtottari, Shodashottari)
+  const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -132,6 +133,16 @@
       state.vimshopaka = { key, data: VIMP.score(c) };
     }
     return state.vimshopaka.data;
+  }
+
+  /** KP layer (cusps, sub-lords, significators, ruling planets). */
+  function kpData(c) {
+    const key = profileKey(state.profile);
+    const stamp = new Date().toISOString().slice(0, 13);   // ruling planets are for the hour
+    if (!state.kp || state.kp.key !== key || state.kp.stamp !== stamp) {
+      state.kp = { key, stamp, data: KP.analyse(c) };
+    }
+    return state.kp.data;
   }
 
   /** Conditional nakshatra dashas, computed once per profile. */
@@ -1003,6 +1014,56 @@
     </div>`;
   }
 
+
+  function kpCard() {
+    const c = safeChart();
+    const k = kpData(c);
+    const deg = x => `${String(Math.floor(x)).padStart(2, '0')}\u00b0${String(Math.floor((x % 1) * 60)).padStart(2, '0')}\u2032`;
+    const cuspRows = k.cusps.map(x => `<div class="kv">
+        <span class="k"><strong>${x.house}</strong> ${esc(x.signName)} ${deg(x.degreeInSign)}</span>
+        <span class="v tiny num">${esc(x.starLord)} › <strong>${esc(x.subLord)}</strong> › ${esc(x.subSubLord)}</span>
+      </div>`).join('');
+    const planetRows = k.planets.map(p => `<div class="kv">
+        <span class="k">${esc(p.deva)} ${esc(p.name)}${p.retrograde ? ' <span class="tiny">\u211e</span>' : ''}</span>
+        <span class="v tiny num">bhava ${p.house} · ${esc(p.signName)} ${deg(p.degreeInSign)} · ${esc(p.starLord)} › <strong>${esc(p.subLord)}</strong> › ${esc(p.subSubLord)}</span>
+      </div>`).join('');
+    const sigRows = k.significators.map(s => `<div class="kv">
+        <span class="k"><strong>${s.house}</strong> ${esc(s.signName)}</span>
+        <span class="v tiny num">B ${esc(s.B.join(' ') || '\u2014')} · A ${esc(s.A.join(' ') || '\u2014')} · D ${esc(s.D.join(' ') || '\u2014')} · C ${esc(s.C.join(' ') || '\u2014')}</span>
+      </div>`).join('');
+    const rp = k.ruling;
+    const rpRows = [
+      ['Day lord', rp.dayLord], ['Moon sign lord', rp.moonSignLord], ['Moon star lord', rp.moonStarLord],
+      ['Lagna sign lord', rp.lagnaSignLord], ['Lagna star lord', rp.lagnaStarLord]
+    ].map(([label, lord]) => `<div class="kv"><span class="k">${esc(label)}</span><span class="v num">${esc(KP.DEVA[lord] || '')} ${esc(lord)}</span></div>`).join('');
+    return `<div class="section-title">\u0915\u0947\u092a\u0940 \u00b7 \u0909\u092a-\u0938\u094d\u0935\u093e\u092e\u0940 (KP)</div>
+      <div class="card">
+        <div class="card-head"><h2>\u092d\u093e\u0935 \u0915\u0941\u0938\u094d\u092a \u00b7 Placidus cusps</h2>
+          <span class="pill ${k.placidus.ok ? 'teal' : 'gold'}">${k.placidus.ok ? 'Placidus' : 'whole sign'}</span></div>
+        ${cuspRows}
+        <p class="tiny muted" style="margin-top:8px">${esc(k.placidus.note)}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u0917\u094d\u0930\u0939 \u0909\u092a-\u0938\u094d\u0935\u093e\u092e\u0940 \u00b7 Planetary sub-lords</h2><span class="pill">\u0924\u093e\u0930\u093e \u203a \u0909\u092a \u203a \u0909\u092a-\u0909\u092a</span></div>
+        ${planetRows}
+        <p class="tiny muted" style="margin-top:8px">${esc(k.notes[0])}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u0915\u093e\u0930\u0915 \u00b7 Significators</h2><span class="pill gold">A \u00b7 B \u00b7 C \u00b7 D</span></div>
+        ${sigRows}
+        <p class="tiny muted" style="margin-top:8px">B the occupants, A the planets in their stars, D the owners of the sign on the cusp, C the planets in the owners' stars. A house answers through its cusp sub-lord first; the significators say which grahas are allowed to answer at all. ${esc(k.notes[2])}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u091a\u0932\u093f\u0924 \u0938\u094d\u0935\u093e\u092e\u0940 \u00b7 Ruling planets, now</h2>
+          <span class="pill">${esc(rp.set.join(' \u00b7 '))}</span></div>
+        ${rpRows}
+        <p class="tiny muted" style="margin-top:8px">${esc(k.notes[3])} Hash <code>${k.determinismHash}</code> (natal part).</p>
+      </div>`;
+  }
+
   function uduCard() {
     const c = safeChart();
     const u = uduData(c);
@@ -1088,6 +1149,7 @@
       ${shadbalaCard()}
       ${vimshopakaCard()}
       ${uduCard()}
+      ${kpCard()}
 
       <div class="section-title">विंशोत्तरी दशा · Vimshottari, five levels</div>
       <div class="card">
