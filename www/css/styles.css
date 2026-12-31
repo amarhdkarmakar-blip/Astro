@@ -610,3 +610,17 @@ h2 { font-size: 14.5px; color: var(--text); }
 .koota-name { font-weight: 700; font-size: 12.5px; }
 .koota-score { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--gold-deep); }
 .koota.weak .koota-score { color: var(--vermilion); }
+
+/* ---------------- Ashtakavarga bars ---------------- */
+.sav-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.sav-house { width: 52px; font-size: 11px; font-weight: 700; }
+.sav-house em { font-style: normal; opacity: .7; margin-left: 4px; }
+.sav-bar { flex: 1; height: 9px; border-radius: 999px; background: rgba(58, 22, 8, .12); overflow: hidden; }
+.sav-fill { display: block; height: 100%; border-radius: 999px; }
+.sav-fill.strong { background: linear-gradient(90deg, #4f8f5f, var(--tulsi)); }
+.sav-fill.average { background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright)); }
+.sav-fill.weak { background: linear-gradient(90deg, var(--vermilion), #d9705f); }
+.sav-points { width: 26px; text-align: right; font-size: 11.5px; font-weight: 700; }
+.sav-points.strong { color: #4f8f5f; }
+.sav-points.average { color: var(--gold-deep); }
+.sav-points.weak { color: var(--vermilion); }

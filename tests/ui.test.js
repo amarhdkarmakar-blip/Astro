@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -128,6 +128,21 @@ if (JSDOM) {
     assert.match(screen(), /Birth-time sensitivity/);
     assert.match(screen(), /Lagna changes in/);
     assert.doesNotMatch(screen(), /undefined|NaN|null/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: ashtakavarga card, KP sub-lords and five-level dasha render', () => {
+    const { doc, click, screen, errors } = boot();
+    assert.match(screen(), /Sarvashtakavarga by house/);
+    assert.match(screen(), /337 bindus/);
+    assert.equal(doc.querySelectorAll('.sav-row').length, 12);
+    assert.match(screen(), /KP /);
+    click('[data-tab="more"]');
+    assert.match(screen(), /Vimshottari, five levels/);
+    assert.match(screen(), /महादशा|Mahadasha|pratyantar/i);
+    assert.match(screen(), /Yogini/);
+    assert.match(screen(), /KP star-lords/);
+    assert.doesNotMatch(screen(), /NaN|undefined/);
     assert.deepEqual(errors, []);
   });
 

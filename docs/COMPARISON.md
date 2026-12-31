@@ -19,7 +19,7 @@ Two different products solving the same job. This document compares **your app (
 
 | Dimension | AstroSage Kundli | Satya (your app) | Who wins |
 |---|---|---|---|
-| **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + Navamsa sign per graha, Whole Sign houses, Vimshottari maha/antar, 4 ayanamsas | **AstroSage, by a lot** |
+| **Chart breadth** | D1 + 16 divisional charts, KP sub/sub-sub, Ashtakavarga, Shadbala, Varshfal, Yogini & Udu dasha to 5 levels | D1 + **7 divisional charts** (D1/D2/D3/D7/D9/D10/D12) drawn and clickable, **Ashtakavarga (BAV + 337-bindu SAV)**, **KP star→sub→sub-sub chain**, **Vimshottari to 5 levels**, **Yogini dasha**, **Ashtakoota 36-guna**, **11 classical yogas/doshas**, 4 ayanamsas | **Close — AstroSage still has 9 more vargas, Shadbala, Varshfal, Udu** |
 | **Astronomical precision** | Swiss Ephemeris + JPL files, DST auto-correction, thousands of city coordinates | VSOP87D + ELP-2000/82 + IAU nutation: Sun < 0.001°, Moon ~0.003°, planets < 0.05″, correct latitude-aware Lagna (SE's JPL mode is still finer) | **Close — AstroSage slightly ahead** |
 | **Interpretation transparency** | AI persona answers; rule text not shown, no citation, answer varies per chat | Every claim carries a `BPHS-*` rule ID + the exact chart fact + a hash you can re-verify | **Satya** |
 | **Repeatability** | Same question twice → different wording, sometimes different verdict | Same birth data + topic + date → **identical output**, verified in-app by re-running and comparing hashes | **Satya** |
@@ -27,12 +27,13 @@ Two different products solving the same job. This document compares **your app (
 | **Pricing** | ₹50–₹59,000 in-app items, per-minute consultations, wallet top-ups, minimum balance complaints | **No billing code at all.** No meter, no wallet, no minimum balance, no remedy shop, no ads | **Satya** |
 | **Fear / remedy selling** | Dosha + remedy funnels ("Kaal Sarp", gemstones, pujas) | Structurally impossible: no product to sell, and the Reading Audit *flags* fear framing | **Satya** |
 | **Birth-time honesty** | Exact time demanded; blank time often blocked | Choose Exact / ±15 min / ±1 hour / **Unknown**; Unknown computes 12:00 and says houses are provisional | **Satya** |
+| **Birth-time sensitivity** | Not offered | Recomputes the whole chart at ±5/15/30/60 min and shows exactly which conclusions flip, how many minutes until the Lagna changes, and which grahas change house | **Satya only** |
 | **Second opinion on other apps** | — | **Reading Audit**: paste any competitor's reading, get a 0–100 manipulation score + your real chart placements | **Satya only** |
 | **Privacy** | Ads + cloud account + broad permissions | **No `INTERNET` permission in the manifest** — the app physically cannot upload your birth data; one-tap erase and JSON export | **Satya** |
 | **Offline** | Core charts offline, AI/paid features need network | 100% offline, installable PWA + APK | **Satya** |
 | **Languages** | 17 | English only | **AstroSage** |
 | **Human astrologers** | Yes — the core business | No | **AstroSage** |
-| **Matching / muhurat / panchang depth** | Full 36-guna matching, muhurat, PDF, festivals, horoscope 2026 | Panchang (tithi, nakshatra, sunrise/sunset, Rahu Kaal) + dasha; no matching | **AstroSage** |
+| **Matching / muhurat / panchang depth** | Full 36-guna matching, muhurat, PDF, festivals, horoscope 2026 | **Full Ashtakoota with every koota's points, fact and note**, manglik for both charts, panchang (tithi, nakshatra, sunrise/sunset, Rahu Kaal), dasha to 5 levels; still no muhurat search or festival calendar | **AstroSage** (muhurat, PDF, festivals) |
 | **Navigation & density** | Very dense: dozens of sections, banners, wallets | 5 tabs, one job each | **Satya** |
 | **Track record / scale** | 50M+ installs, 15 years, 1.13M ratings | New, unproven, open source | **AstroSage** |
 
@@ -93,12 +94,13 @@ These are architectural, not cosmetic:
 
 | Priority | Item | Why |
 |---|---|---|
-| 1 | Swiss Ephemeris (JPL) + DST + full city atlas | Removes the only accuracy objection |
-| 2 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
-| 3 | Ashtakoota matching (36 guna) | Highest-intent, most-searched feature |
-| 4 | Birth-time sensitivity ("what changes at ±15 min") | Nobody does this; it is the purest honesty play |
-| 5 | Kundli PDF export + D9/D10/D7 charts | Table stakes for credibility |
-| 6 | Prashna flow for unknown birth times | Large underserved segment |
+| 1 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
+| 2 | Kundli PDF export (print-to-PDF page) + city atlas + DST auto-correction | Last table-stakes items AstroSage still wins on |
+| 3 | Remaining vargas (D4, D5, D6, D8, D11, D16, D20, D24, D27, D30, D40, D45, D60) + Shadbala/Varshfal | Breadth parity; the machinery (varga engine, strength tables) already exists |
+| 4 | Prashna flow for unknown birth times | Large underserved segment |
+| 5 | Muhurat search + festival calendar | High-volume utility features |
+
+Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **7 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**.
 
 ---
 

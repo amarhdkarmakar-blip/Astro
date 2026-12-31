@@ -183,3 +183,90 @@ test('sensitivity: an exact-time chart can be stable while an unknown one is fla
   assert.equal(coarse.samples.length, 9);
   assert.ok(coarse.samples.every(x => typeof x.lagnaSign === 'string'));
 });
+
+/* ---------------- Ashtakavarga ---------------- */
+const B = require('../www/js/bala.js');
+const D = require('../www/js/dasha.js');
+
+test('ashtakavarga: every BAV table totals its classical value and SAV totals 337', () => {
+  const expected = { Sun: 48, Moon: 49, Mars: 39, Mercury: 54, Jupiter: 56, Venus: 52, Saturn: 39 };
+  for (const graha of Object.keys(expected)) {
+    const b = B.bhinnashtakavarga(chart, graha);
+    assert.equal(b.total, expected[graha], graha + ' total');
+    assert.equal(b.bindus.length, 12);
+    assert.equal(b.bindus.reduce((a, c) => a + c, 0), b.total);
+    for (const v of b.bindus) assert.ok(v >= 0 && v <= 8, graha + ' bindu range');
+    assert.equal(b.detail.length, expected[graha]);
+  }
+  // the module refuses a mistyped table rather than producing a wrong chart
+  assert.equal(B.TABLES.Sun.Sun.length + B.TABLES.Sun.Moon.length + B.TABLES.Sun.Mars.length
+    + B.TABLES.Sun.Mercury.length + B.TABLES.Sun.Jupiter.length + B.TABLES.Sun.Venus.length
+    + B.TABLES.Sun.Saturn.length + B.TABLES.Sun.Lagna.length, 48);
+});
+
+test('ashtakavarga: SAV is per-sign sums, houses follow the Lagna, bands are classical', () => {
+  const sv = B.sarvashtakavarga(chart);
+  assert.equal(sv.total, 337);
+  for (let sign = 0; sign < 12; sign++) {
+    const sum = Object.values(sv.bav).reduce((a, b) => a + b.bindus[sign], 0);
+    assert.equal(sv.sav[sign], sum, 'sign ' + sign + ' SAV equals the BAV sum');
+  }
+  assert.equal(sv.houses[0].sign, chart.ascendantSign, 'house 1 holds the Lagna sign');
+  assert.equal(sv.houses[11].sign, (chart.ascendantSign + 11) % 12);
+  assert.equal(B.band(30), 'strong');
+  assert.equal(B.band(29), 'average');
+  assert.equal(B.band(24), 'weak');
+  assert.ok(sv.notes.some(n => /Rahu/.test(n)));
+  assert.equal(B.sarvashtakavarga(E.buildChart(BASE)).determinismHash, sv.determinismHash);
+});
+
+/* ---------------- Dasha depth & KP ---------------- */
+test('dasha: five Vimshottari levels are nested and consistent', () => {
+  const now = Date.UTC(2026, 11, 31, 6, 0);
+  const v = D.vimshottariAt(BASE, now);
+  assert.equal(v.chain.length, 5);
+  assert.deepEqual(v.chain.map(c => c.level), ['maha', 'antar', 'pratyantar', 'sookshma', 'prana']);
+  for (let i = 1; i < v.chain.length; i++) {
+    const outer = v.chain[i - 1];
+    const inner = v.chain[i];
+    assert.ok(inner.start >= outer.start - 1 && inner.end <= outer.end + 1, inner.level + ' nested in ' + outer.level);
+    assert.ok(now >= inner.start && now < inner.end, inner.level + ' contains the moment');
+  }
+  // the maha/antar pair must agree with the engine's own dasha table
+  const engine = E.dashaAt(chart.dasha, now);
+  assert.equal(v.chain[0].lord, engine.maha);
+  assert.equal(v.chain[1].lord, engine.antara);
+});
+
+test('dasha: sub-period lengths follow the 120-year Vimshottari proportions', () => {
+  const subs = D.subPeriods('Sun', 0, 120 * 365.25 * 86400000);
+  assert.equal(subs.length, 9);
+  assert.equal(subs[0].lord, 'Sun');            // a period begins with its own lord
+  assert.equal(subs[1].lord, 'Moon');
+  const total = subs.reduce((a, p) => a + (p.end - p.start), 0);
+  assert.ok(Math.abs(total - 120 * 365.25 * 86400000) < 1000, 'sub-periods fill the period');
+  const moon = subs.find(p => p.lord === 'Moon');
+  const ketu = subs.find(p => p.lord === 'Ketu');
+  assert.ok(moon.end - moon.start > ketu.end - ketu.start);   // 10y vs 7y
+});
+
+test('kp: star, sub, sub-sub and sub-sub-sub chain (Ashwini example)', () => {
+  const k = D.kpChain(0);
+  assert.equal(k.nakshatra, 'Ashwini');
+  assert.deepEqual(k.chain.map(c => c.lord), ['Ketu', 'Ketu', 'Ketu', 'Ketu']);
+  // Ashwini sub sequence: Ketu 0–0.7778°, Venus 0.7778–3.0°, Sun … Saturn 9.33–11.44°
+  assert.equal(D.kpChain(1).chain[1].lord, 'Venus');
+  assert.equal(D.kpChain(10).chain[1].lord, 'Saturn');
+  assert.equal(D.kpChain(12).chain[1].lord, 'Mercury');
+  assert.equal(D.kpChain(13.34).nakshatra, 'Bharani');
+  assert.ok(D.kpChain(359.9).chain.length === 4);
+});
+
+test('yogini: 36-year cycle starts from the birth nakshatra and covers the present', () => {
+  const now = Date.UTC(2026, 11, 31, 6, 0);
+  const y = D.yogini(BASE, now);
+  assert.ok(['Mangala', 'Pingala', 'Dhanya', 'Bhramari', 'Bhadrika', 'Ulka', 'Siddha', 'Sankata'].includes(y.current.name));
+  assert.equal(D.YOGINI.reduce((a, z) => a + z.years, 0), 36);
+  for (const p of y.periods) assert.ok(p.end > now);
+  assert.match(y.note, /36-year/);
+});

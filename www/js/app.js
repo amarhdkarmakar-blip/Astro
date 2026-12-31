@@ -8,6 +8,8 @@
   const MATCH = window.SatyaMatch;   // ashtakoota
   const YOGA = window.SatyaYogas;    // yogas & doshas
   const SENS = window.SatyaSensitivity; // birth-time sensitivity
+  const DSH = window.SatyaDasha;      // dasha depth + KP sub-lords
+  const BAL = window.SatyaBala;       // ashtakavarga
 
   const PLACES = [
     ['Bhubaneswar', 20.2961, 85.8245, 330],
@@ -70,7 +72,9 @@
     partner: L.getPartner() || null,
     matchResult: null,
     yogas: null,
-    sensitivity: null
+    sensitivity: null,
+    bala: null,
+    dashaDepth: null
   };
 
   function esc(s) {
@@ -89,6 +93,32 @@
       state.yogas = { key, data: YOGA.detect(c, G) };
     }
     return state.yogas.data;
+  }
+
+  /** Sarvashtakavarga for the current chart, computed once per profile. */
+  function balaData(c) {
+    const key = profileKey(state.profile);
+    if (!state.bala || state.bala.key !== key) {
+      state.bala = { key, data: BAL.sarvashtakavarga(c) };
+    }
+    return state.bala.data;
+  }
+
+  /** Five-level Vimshottari + Yogini for the current profile, cached. */
+  function dashaData() {
+    const key = profileKey(state.profile);
+    if (!state.dashaDepth || state.dashaDepth.key !== key) {
+      const now = Date.now();
+      state.dashaDepth = {
+        key,
+        data: {
+          vimsottari: DSH.vimshottariAt(state.profile, now),
+          yogini: DSH.yogini(state.profile, now),
+          upcoming: DSH.upcoming(state.profile, 'pratyantar', now, 3)
+        }
+      };
+    }
+    return state.dashaDepth.data;
   }
 
   /** Birth-time sensitivity, computed once per profile (it rebuilds ~40 charts). */
@@ -331,7 +361,7 @@
         <div class="card-head"><h2>Graha positions</h2><span class="pill teal">${esc(c.ayanamsaSystem)} · ${c.ayanamsa.toFixed(2)}°</span></div>
         <div class="planet-list">
           ${c.planets.map(pl => `<div class="planet-item">
-            <div><span class="pname">${DEVA[pl.name] || ''} ${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house} · D9 ${E.SIGNS[pl.d9Sign].short}</div></div>
+            <div><span class="pname">${DEVA[pl.name] || ''} ${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house} · D9 ${E.SIGNS[pl.d9Sign].short} · KP ${esc(DSH.kpChain(pl.longitude).chain[1].lord)}</div></div>
             <div style="text-align:right"><div class="num small">${pl.formattedDegree}</div><div class="tiny muted">${esc(pl.nakshatra.name)}</div></div>
           </div>`).join('')}
         </div>
@@ -349,6 +379,8 @@
       </div>
 
       ${yogaCard(y)}
+
+      ${ashtakavargaCard(balaData(c))}
 
       ${sensitivityCard(sens)}
 
@@ -478,6 +510,24 @@
     `;
   }
 
+  function ashtakavargaCard(sv) {
+    const max = Math.max(...sv.houses.map(h => h.points));
+    return `<div class="section-title">अष्टकवर्ग · Ashtakavarga</div>
+      <div class="card">
+        <div class="card-head"><h2>Sarvashtakavarga by house</h2><span class="pill gold num">${sv.total} bindus · avg ${sv.average}</span></div>
+        ${sv.houses.map(h => `<div class="sav-row">
+          <span class="sav-house num">H${h.house}<em class="deva">${esc(h.signShort)}</em></span>
+          <span class="sav-bar"><span class="sav-fill ${h.band}" style="width:${Math.round(h.points / max * 100)}%"></span></span>
+          <span class="sav-points num ${h.band}">${h.points}</span>
+        </div>`).join('')}
+        <p class="small" style="margin-top:9px">Strongest house: <strong>${sv.best.house}</strong> (${sv.best.points} bindus). Weakest: <strong>${sv.worst.house}</strong> (${sv.worst.points}). Bands are the classical 30+ strong / 25–29 average / under 25 weak.</p>
+        <div class="grid3" style="margin-top:9px">
+          ${Object.keys(sv.bav).map(g => `<div class="stat"><div class="v num">${sv.bav[g].ownSignBindus}</div><div class="k">${esc(g)} in own sign</div></div>`).join('')}
+        </div>
+        <p class="tiny muted" style="margin-top:9px">Bhinnashtakavarga per graha, from the BPHS tables. Rahu and Ketu have no classical bindu tables and are excluded rather than invented. Hash <code>${sv.determinismHash}</code>.</p>
+      </div>`;
+  }
+
   function viewAsk() {
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
@@ -597,6 +647,7 @@
     const c = safeChart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
     const now = Date.now();
     const cur = E.dashaAt(c.dasha, now);
+    const dd = dashaData();
     const upcoming = c.dasha.major.filter(m => m.end > now).slice(0, 5).map(m =>
       `<div class="kv"><span class="k">${esc(m.lord)} mahadasha</span><span class="v num">${new Date(m.start).toISOString().slice(0, 10)} → ${new Date(m.end).toISOString().slice(0, 10)}</span></div>`).join('');
     const s = L.scorecard();
@@ -614,10 +665,28 @@
         <p class="tiny muted" style="margin-top:8px">Computed from solar/lunar longitudes at the birth location in your profile (${esc(state.profile.place || 'custom')}). No paid muhurat unlock, no "auspicious" upsell.</p>
       </div>
 
-      <div class="section-title">विंशोत्तरी दशा · Vimshottari</div>
+      <div class="section-title">विंशोत्तरी दशा · Vimshottari, five levels</div>
       <div class="card">
-        <div class="row between"><span class="pill gold">Now: ${esc(cur.maha)}–${esc(cur.antara)}</span><span class="tiny muted">Balanced at birth by Moon</span></div>
-        <div style="margin-top:8px">${upcoming}</div>
+        <div class="row between wrap"><span class="pill gold">Now: ${esc(dd.vimsottari.path)}</span><span class="tiny muted">Balanced at birth by Moon</span></div>
+        <div style="margin-top:9px">
+          ${dd.vimsottari.chain.map(c => `<div class="kv"><span class="k">${esc(c.deva)} <em class="deva">${esc(c.level)}</em></span><span class="v num">${esc(c.lord)} · to ${new Date(c.end).toISOString().slice(0, 10)}</span></div>`).join('')}
+        </div>
+        <div class="section-title" style="margin:12px 0 4px">Next pratyantardashas</div>
+        ${dd.upcoming.map(u => `<div class="kv"><span class="k">${esc(u.lord)}</span><span class="v num">${new Date(u.start).toISOString().slice(0, 10)} → ${new Date(u.end).toISOString().slice(0, 10)}</span></div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>योगिनी दशा · Yogini</h2><span class="pill gold">${esc(dd.yogini.current.deva)} ${esc(dd.yogini.current.name)}</span></div>
+        <p class="small muted">${esc(dd.yogini.note)}</p>
+        ${dd.yogini.periods.map(y => `<div class="kv"><span class="k">${esc(y.deva)} ${esc(y.name)} · ${y.years}y</span><span class="v num">${new Date(y.start).toISOString().slice(0, 10)} → ${new Date(y.end).toISOString().slice(0, 10)}</span></div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>महादशा क्रम · Mahadasha sequence</h2><span class="pill">Moon-based</span></div>
+        <div style="margin-top:4px">${upcoming}</div>
+        <div class="section-title" style="margin:12px 0 4px">कृष्णमूर्ति पद्धति · KP star-lords</div>
+        ${['Moon', 'Sun'].map(n => `<div class="kv"><span class="k">${n}</span><span class="v num">${esc(DSH.kpChain(c.byName[n].longitude).path)}</span></div>`).join('')}
+        <div class="kv"><span class="k">Lagna</span><span class="v num">${esc(DSH.kpChain(c.ascendant).path)}</span></div>
       </div>
 
       <div class="section-title">हमारा संकल्प · Our promise</div>
