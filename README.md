@@ -35,6 +35,32 @@ A teardown of the dominant Indian astrology app (AstroSage Kundli: AI Astrology 
 
 ---
 
+## Bug-hunt log (full app audit)
+
+Every item below was found by driving the real UI in a headless DOM, then fixed and locked with a regression test.
+
+| Area | Bug | Fix |
+|---|---|---|
+| Panchang | Tithi was clamped at 14, so *every* waning date read "Krishna Amavasya" | 30-tithi numbering with correct paksha; verified against the real new/full moons of Jan 2026 |
+| Panchang | Above the polar circle the math produced "sunrise -1:59", "sunset 23:59" | `sunTimes` now reports polar day/night; the UI says "Sun does not set" and Rahu Kaal "Not applicable" |
+| Panchang | "Today" used the *birth-place* timezone | Uses the device's calendar date |
+| Chart | Lagna showed total longitude (e.g. "Taurus 42.3°") | New `ascendantDegreeInSign` field; always 0–30° |
+| Chart | Houses with 4+ grahas were truncated mid-word ("Ju Ve Sa Me…") | Shows three + a `+N` badge |
+| Chart | Impossible birth data (lat 999, bad offset) silently produced a wrong chart | `buildChart` validates and throws; UI shows the reason |
+| Profile | Name with `&` rendered as `&amp;` in the header chip | Raw text via `textContent` |
+| Profile | Custom birthplaces silently became "Bhubaneswar" | Preset + free-text place name |
+| Profile | Empty birth time saved an invalid date string | Falls back to 12:00 and marks certainty **Unknown** with an explicit caveat |
+| Readings | Grammar: "1 chart rules", "in 1th house" | Pluralisation + real ordinal helper |
+| Readings | Every claim window was multi-year or wrong (a 2013 window for a 2026 reading) | Windows anchor to the running antardasha/mahadasha, capped at 3 years so they can actually be checked |
+| Ledger | "Save claims" claimed to save duplicates | Reports new vs already-logged claims |
+| Service worker | Cache-first served stale JS after an update | Network-first with cache fallback, cache bumped to `v2` |
+| Android | `file://` origin is unreliable for `localStorage` (the Ledger) on newer WebViews | Served through `WebViewAssetLoader` on `https://appassets.androidplatform.net` — the supported origin |
+| Android | Back button quit the app while a sheet was open | Back closes the sheet first |
+| Android | No launcher icon below API 26 | Generated mdpi→xxxhdpi PNGs (`npm run icons`) |
+| Tests | Zero UI coverage | 11 UI tests in jsdom + APK verification in CI |
+
+---
+
 ## Architecture
 
 ```
@@ -51,7 +77,8 @@ android/                 # Native Android WebView host (Gradle project, Java 17)
   app/src/main/assets    # Bundled from www/ at build time — zero network needed
   app/src/main/java/.../MainActivity.java
 .github/workflows/android.yml   # CI: runs tests, builds & uploads app-debug.apk
-tests/engine.test.js     # Node unit tests for astronomy, determinism, ledger
+tests/engine.test.js     # 14 engine tests: astronomy, determinism, ledger, panchang
+  tests/ui.test.js         # 11 UI tests: jsdom click-through of every tab and risky flow
 ```
 
 The Android app bundles `www/` as APK assets via `sourceSets.main.assets.srcDirs = ['../../www']`, so the exact same files are testable in a browser and shippable offline in the APK. JSON export uses a small `@JavascriptInterface` bridge that writes to `Downloads/Satya/`.
@@ -76,7 +103,7 @@ Install on a device:
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Or open the `android/` folder in Android Studio and press **Run**. GitHub Actions builds the APK automatically on every push and publishes it as the `satya-android-debug` artifact.
+Or open the `android/` folder in Android Studio and press **Run**. GitHub Actions builds the APK automatically on every push, verifies that the web assets are bundled and that the manifest declares **no `INTERNET` permission**, then publishes it as the `satya-android-debug` artifact.
 
 **Run locally in the browser / as a PWA:**
 ```bash
