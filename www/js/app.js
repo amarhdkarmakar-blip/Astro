@@ -20,6 +20,7 @@
   const VIMP = window.SatyaVimshopaka; // twenty-point varga strength
   const UDU = window.SatyaUdu;         // conditional nakshatra dashas (Ashtottari, Shodashottari)
   const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
+  const YEAR = window.SatyaYearAhead;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -133,6 +134,15 @@
       state.vimshopaka = { key, data: VIMP.score(c) };
     }
     return state.vimshopaka.data;
+  }
+
+  /** Exact transit contacts for the coming year, computed once per day. */
+  function yearAheadData(c) {
+    const key = profileKey(state.profile) + '|' + new Date().toISOString().slice(0, 10);
+    if (!state.yearAhead || state.yearAhead.key !== key) {
+      state.yearAhead = { key, data: YEAR.contacts(c, { from: Date.now(), months: 12 }) };
+    }
+    return state.yearAhead.data;
   }
 
   /** KP layer (cusps, sub-lords, significators, ruling planets). */
@@ -1040,6 +1050,44 @@
   }
 
 
+
+  function yearAheadCard() {
+    const c = safeChart();
+    const y = yearAheadData(c);
+    const row = (date, left, right, tone) => `<div class="kv">
+        <span class="k num"><strong>${esc(date)}</strong> ${left}</span>
+        <span class="v tiny num ${tone || ''}">${right}</span>
+      </div>`;
+    const contactRows = y.contacts.map(x => row(
+      x.date,
+      `${esc(x.grahaDeva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} ${esc(x.aspectLabel)} ${esc(x.pointLabel)}`,
+      `${esc(x.pointSignName)} ${x.pointDegree.toFixed(2)}\u00b0`,
+      x.aspect === 'conjunction' ? 'gold-text' : x.aspect === 'opposition' ? 'muted' : ''
+    ));
+    const ingressRows = y.ingresses.map(i => row(
+      i.date,
+      `${esc(i.grahaDeva)} ${esc(i.graha)} ${i.retrograde ? '\u211e' : ''} sign ingress`,
+      `${esc(i.fromSignName)} \u2192 <strong>${esc(i.toSignName)}</strong>`,
+      'muted'
+    ));
+    const timeline = contactRows.concat(ingressRows)
+      .map(html => ({ html, date: /<strong>(\d{4}-\d\d-\d\d)<\/strong>/.exec(html)[1] }))
+      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .map(x => x.html).join('');
+    return `<div class="section-title">\u0935\u0930\u094d\u0937 \u0906\u0917\u0947 \u00b7 The year ahead</div>
+      <div class="card">
+        <div class="card-head"><h2>The next 12 months, to the day</h2>
+          <span class="pill gold">${y.contacts.length} contacts \u00b7 ${y.ingresses.length} ingresses</span></div>
+        ${timeline || '<p class="small muted">No exact contacts in this window.</p>'}
+        <p class="tiny muted" style="margin-top:8px">Each row is a moment the transiting graha reached an exact degree \u2014 bisected to the second, not copied from an almanac. A graha that turns retrograde over a natal degree appears more than once because it really crosses more than once. Nothing here says what the date means. Hash <code>${y.determinismHash}</code>.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>How this was computed</h2><span class="pill">one question, answered exactly</span></div>
+        <ul class="list-clean">${y.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}</ul>
+      </div>`;
+  }
+
   function kpCard() {
     const c = safeChart();
     const k = kpData(c);
@@ -1170,6 +1218,7 @@
       ${muhuratCard(state.muhuratResult)}
       ${festivalCard()}
       ${gocharCard(go, c)}
+      ${yearAheadCard()}
       ${varshphalCard(vp)}
       ${shadbalaCard()}
       ${vimshopakaCard()}
