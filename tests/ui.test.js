@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -143,6 +143,20 @@ if (JSDOM) {
     assert.match(screen(), /Yogini/);
     assert.match(screen(), /KP star-lords/);
     assert.doesNotMatch(screen(), /NaN|undefined/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: kundli page export produces a printable document', () => {
+    const { doc, click, window, errors } = boot();
+    const blobs = [];
+    const realBlob = window.Blob;
+    window.Blob = function (parts, opts) { blobs.push({ parts, opts }); return new realBlob(parts, opts); };
+    click('[data-action="export-kundli"]');
+    assert.equal(blobs.length, 1, 'one document created');
+    const html = blobs[0].parts.join('');
+    assert.ok(html.includes('<!DOCTYPE html>') && html.includes('<svg'), 'document has the chart');
+    assert.equal(blobs[0].opts.type, 'text/html');
+    assert.match(doc.getElementById('toast').textContent, /Save as PDF/);
     assert.deepEqual(errors, []);
   });
 

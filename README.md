@@ -40,7 +40,8 @@ A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, g
 8. **Ashtakoota matching (36 gunas)** — Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot, Nadi, each with its points, the fact that produced them and a note; manglik for both charts; classical exceptions are named but **not** silently applied.
 9. **Yogas & doshas** — Gaja Kesari, Budha-Aditya (with combustion check), Chandra-Mangala, Dharma-Karmadhipati Raja, Dhana, Vipreet Raja, Kemadruma, Sakata, Kuja dosha, vargottama; Kaal Sarp is included but explicitly labelled non-classical. Every line cites BPHS / Phaladeepika / Saravali.
 10. **Birth-time sensitivity** — recomputes the entire chart at ±5/15/30/60 minutes and tells you which conclusions survive, how many minutes until the Lagna changes sign, and which grahas change house. No other astrology app does this.
-11. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+11. **Kundli export** — one click writes a self-contained HTML kundli (inline SVG chart, planet table, vargas, Ashtakavarga, yogas, dasha, sensitivity note) to `Downloads/Satya/`; open it anywhere and Print → Save as PDF. No PDF library, no server, no watermark.
+12. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
 
 ---
 

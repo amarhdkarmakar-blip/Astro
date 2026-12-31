@@ -10,6 +10,7 @@
   const SENS = window.SatyaSensitivity; // birth-time sensitivity
   const DSH = window.SatyaDasha;      // dasha depth + KP sub-lords
   const BAL = window.SatyaBala;       // ashtakavarga
+  const REP = window.SatyaReport;     // printable kundli document
 
   const PLACES = [
     ['Bhubaneswar', 20.2961, 85.8245, 330],
@@ -336,6 +337,7 @@
         <div class="row between small muted">
           <span>Whole Sign houses · ${esc(state.profile.ayanamsa)} ayanamsa</span>
           <div class="row" style="gap:6px">
+            <button class="btn sm ghost" data-action="export-kundli">Export page</button>
             <button class="btn sm ghost" data-action="share-chart">Copy receipt</button>
             <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
           </div>
@@ -648,7 +650,7 @@
     const now = Date.now();
     const cur = E.dashaAt(c.dasha, now);
     const dd = dashaData();
-    const upcoming = c.dasha.major.filter(m => m.end > now).slice(0, 5).map(m =>
+    const upcoming = c.dasha.major.filter(m => m.end > now).slice(0, 6).map(m =>
       `<div class="kv"><span class="k">${esc(m.lord)} mahadasha</span><span class="v num">${new Date(m.start).toISOString().slice(0, 10)} → ${new Date(m.end).toISOString().slice(0, 10)}</span></div>`).join('');
     const s = L.scorecard();
     return `
@@ -709,6 +711,7 @@
         <div class="kv"><span class="k">Claims logged</span><span class="v num">${s.total}</span></div>
         <div class="row wrap" style="margin-top:11px">
           <button class="btn sm" data-action="edit-profile">Edit birth profile</button>
+          <button class="btn sm" data-action="export-kundli">Kundli page (PDF-ready)</button>
           <button class="btn sm" data-action="export-all">Export all data</button>
           <button class="btn sm danger" data-action="wipe-all">Erase everything</button>
         </div>
@@ -767,13 +770,18 @@
     `);
   }
 
-  function download(filename, text) {
-    if (window.SatyaNative && typeof window.SatyaNative.saveJson === 'function') {
+  function download(filename, text, mime) {
+    const type = mime || 'application/json';
+    if (window.SatyaNative && typeof window.SatyaNative.saveText === 'function') {
+      window.SatyaNative.saveText(filename, text, type);
+      return;
+    }
+    if (window.SatyaNative && typeof window.SatyaNative.saveJson === 'function' && type === 'application/json') {
       window.SatyaNative.saveJson(filename, text);
       return;
     }
     if (typeof URL.createObjectURL !== 'function') { toast('Export is not supported in this browser'); return; }
-    const blob = new Blob([text], { type: 'application/json' });
+    const blob = new Blob([text], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = filename;
@@ -803,6 +811,28 @@
         L.savePartner(state.partner);
         render();
         toast('Copied your birth details — edit the ones that differ');
+        break;
+      }
+      case 'export-kundli': {
+        const c = safeChart();
+        let panchang = null;
+        try {
+          panchang = E.panchangForDate((state.profile.birthDateTime || '').slice(0, 10),
+            state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
+        } catch (err) { panchang = null; }
+        const html = REP.kundliDocument({
+          profile: state.profile,
+          chart: c,
+          panchang,
+          yogas: yogaData(c),
+          ashtakavarga: balaData(c),
+          vargas: G,
+          dasha: dashaData().vimsottari,
+          sensitivity: sensitivityData()
+        });
+        const slug = String(state.profile.name || 'kundli').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kundli';
+        download(`satya-kundli-${slug}-${(state.profile.birthDateTime || '').slice(0, 10)}.html`, html, 'text/html');
+        toast('Kundli page exported — open it and use Print → Save as PDF');
         break;
       }
       case 'share-chart': {

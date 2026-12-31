@@ -348,7 +348,7 @@
       lord: SIGNS[mod(ascSign + i, 12)].lord,
       planets: planets.filter(p => p.sign === mod(ascSign + i, 12)).map(p => p.name)
     }));
-    const dasha = vimshottari(pos.Moon, utcMs, 40);
+    const dasha = vimshottari(pos.Moon, utcMs, 120);   // full life span, not a 40-year stub
     const nak = nakshatraFor(pos.Moon);
 
     // Dignity (simplified: own / exalted / debilitated / neutral)

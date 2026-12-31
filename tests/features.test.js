@@ -270,3 +270,31 @@ test('yogini: 36-year cycle starts from the birth nakshatra and covers the prese
   for (const p of y.periods) assert.ok(p.end > now);
   assert.match(y.note, /36-year/);
 });
+
+/* ---------------- Printable kundli document ---------------- */
+const R = require('../www/js/report.js');
+
+test('report: the exported kundli page is self-contained and complete', () => {
+  const html = R.kundliDocument({
+    profile: BASE,
+    chart,
+    panchang: E.panchangForDate('1996-05-14', BASE.latitude, BASE.longitude, 330, 'Lahiri'),
+    yogas: Y.detect(chart, G),
+    ashtakavarga: B.sarvashtakavarga(chart),
+    vargas: G,
+    dasha: D.vimshottariAt(BASE, Date.UTC(2026, 11, 31)),
+    sensitivity: S.analyse(BASE)
+  });
+  assert.ok(html.startsWith('<!DOCTYPE html>'));
+  assert.ok(html.includes('<svg'), 'inline chart');
+  assert.ok(html.includes('@media print'), 'print styles');
+  // no external resources: the only http string allowed is the SVG namespace
+  const refs = (html.match(/https?:\/\/[^\s"']+/g) || []).filter(u => !u.includes('www.w3.org'));
+  assert.deepEqual(refs, []);
+  assert.doesNotMatch(html, /src=|<link|@import|<script/, 'no scripts or external links in an exported document');
+  for (const section of ['D1 chart', 'Divisional charts', 'Sarvashtakavarga', 'Yogas', 'Vimshottari', 'Birth-time sensitivity']) {
+    assert.ok(html.includes(section), 'missing section: ' + section);
+  }
+  assert.ok(html.includes('Saturn'), 'planet table present');
+  assert.ok(html.includes('337'), 'SAV total present');
+});

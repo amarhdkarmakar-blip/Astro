@@ -91,18 +91,25 @@ public class MainActivity extends Activity {
                 });
     }
 
-    /** Lets the in-app JSON export write to Downloads through a native bridge. */
+    /** Lets the in-app exports write to Downloads through a native bridge. */
     private class ExportBridge {
         @JavascriptInterface
         public void saveJson(String filename, String content) {
+            saveText(filename, content, "application/json");
+        }
+
+        /** Text export with an explicit extension — used for the PDF-ready kundli page. */
+        @JavascriptInterface
+        public void saveText(String filename, String content, String mime) {
             try {
-                String safeName = (filename == null || !filename.endsWith(".json"))
-                        ? "satya-export.json" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                String safeName = (filename == null || filename.trim().isEmpty())
+                        ? "satya-export.txt" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                String type = (mime == null || mime.isEmpty()) ? "text/plain" : mime;
                 byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    values.put(MediaStore.Downloads.MIME_TYPE, type);
                     values.put(MediaStore.Downloads.RELATIVE_PATH,
                             Environment.DIRECTORY_DOWNLOADS + File.separator + "Satya");
                     Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);

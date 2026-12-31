@@ -33,6 +33,7 @@ Two different products solving the same job. This document compares **your app (
 | **Offline** | Core charts offline, AI/paid features need network | 100% offline, installable PWA + APK | **Satya** |
 | **Languages** | 17 | English only | **AstroSage** |
 | **Human astrologers** | Yes — the core business | No | **AstroSage** |
+| **Kundli export** | Built-in PDF reports (paid tiers) | **Self-contained HTML kundli page** (inline SVG chart, all tables), one click, then Print → Save as PDF; writes to `Downloads/Satya/` through a native bridge, no server | **Tie — Satya free, AstroSage more polished** |
 | **Matching / muhurat / panchang depth** | Full 36-guna matching, muhurat, PDF, festivals, horoscope 2026 | **Full Ashtakoota with every koota's points, fact and note**, manglik for both charts, panchang (tithi, nakshatra, sunrise/sunset, Rahu Kaal), dasha to 5 levels; still no muhurat search or festival calendar | **AstroSage** (muhurat, PDF, festivals) |
 | **Navigation & density** | Very dense: dozens of sections, banners, wallets | 5 tabs, one job each | **Satya** |
 | **Track record / scale** | 50M+ installs, 15 years, 1.13M ratings | New, unproven, open source | **AstroSage** |
@@ -95,7 +96,7 @@ These are architectural, not cosmetic:
 | Priority | Item | Why |
 |---|---|---|
 | 1 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
-| 2 | Kundli PDF export (print-to-PDF page) + city atlas + DST auto-correction | Last table-stakes items AstroSage still wins on |
+| 2 | City atlas with DST auto-correction (PDF-ready kundli page shipped) | Last table-stakes item AstroSage still wins on |
 | 3 | Remaining vargas (D4, D5, D6, D8, D11, D16, D20, D24, D27, D30, D40, D45, D60) + Shadbala/Varshfal | Breadth parity; the machinery (varga engine, strength tables) already exists |
 | 4 | Prashna flow for unknown birth times | Large underserved segment |
 | 5 | Muhurat search + festival calendar | High-volume utility features |
