@@ -1328,11 +1328,15 @@
           dasha: dashaData().vimsottari,
           sensitivity: sensitivityData(),
           shadbala: shadbalaData(c),
-          vimshopaka: vimshopakaData(c)
+          vimshopaka: vimshopakaData(c),
+          kp: kpData(c),
+          udu: uduData(c),
+          gochar: gocharNow(c),
+          yogini: dashaData().yogini
         });
         const slug = String(state.profile.name || 'kundli').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kundli';
         download(`satya-kundli-${slug}-${(state.profile.birthDateTime || '').slice(0, 10)}.html`, html, 'text/html');
-        toast('Kundli page exported — open it and use Print → Save as PDF');
+        toast('Report exported — open it and use Print → Save as PDF (A4)');
         break;
       }
       case 'share-chart': {

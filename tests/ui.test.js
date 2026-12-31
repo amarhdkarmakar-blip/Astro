@@ -157,6 +157,11 @@ if (JSDOM) {
     const html = blobs[0].parts.join('');
     assert.ok(html.includes('<!DOCTYPE html>') && html.includes('<svg'), 'document has the chart');
     assert.equal(blobs[0].opts.type, 'text/html');
+    assert.match(html, /@page \{ size: A4/, 'paginated for print');
+    assert.ok((html.match(/<section class="page/g) || []).length >= 12, 'the whole report, not one long page');
+    assert.ok(html.includes('South Indian birth chart'), 'both chart styles');
+    assert.ok(html.includes('KP sub-lords'), 'the KP layer is in the document');
+    assert.ok(html.includes('Provenance'), 'the provenance page is in the document');
     assert.match(doc.getElementById('toast').textContent, /Save as PDF/);
     assert.deepEqual(errors, []);
   });
