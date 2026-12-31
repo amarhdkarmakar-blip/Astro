@@ -43,7 +43,8 @@ A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, g
 11. **Yogas & doshas** — Gaja Kesari, Budha-Aditya (with combustion check), Chandra-Mangala, Dharma-Karmadhipati Raja, Dhana, Vipreet Raja, Kemadruma, Sakata, Kuja dosha, vargottama; Kaal Sarp is included but explicitly labelled non-classical. Every line cites BPHS / Phaladeepika / Saravali.
 12. **Birth-time sensitivity** — recomputes the entire chart at ±5/15/30/60 minutes and tells you which conclusions survive, how many minutes until the Lagna changes sign, and which grahas change house. No other astrology app does this.
 13. **Kundli export** — one click writes a self-contained HTML kundli (inline SVG chart, planet table, vargas, Ashtakavarga, yogas, dasha, sensitivity note) to `Downloads/Satya/`; open it anywhere and Print → Save as PDF. No PDF library, no server, no watermark.
-14. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+14. **City atlas with real DST** — 123 cities (Odisha towns first), each with its IANA zone; the offset is computed *for the birth date* using the statutory rules, including the 1968–71 British permanent summer time and the 2007 change to the US rule. The profile screen shows the zone and whether daylight saving was applied, so a birth time entered abroad can't silently shift every graha.
+15. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
 
 ---
 
@@ -90,6 +91,7 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/match.js            # Ashtakoota (36 gunas) + manglik, with per-koota evidence
   js/yogas.js            # 11 classical yoga/dosha rules, each with a citation
   js/sensitivity.js      # Birth-time sensitivity: what flips at ±1 hour
+  js/places.js           # 123-city atlas with statutory DST rules per zone
   js/panchang-plus.js    # Full panchang, choghadiya, hora, Gulika/Yamaganda/Abhijit
   js/gochar.js           # Transits, Sade Sati windows, Varshphal (solar return)
   js/report.js           # Self-contained printable kundli document
@@ -104,6 +106,7 @@ android/                 # Native Android WebView host (Gradle project, Java 17)
 tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, validation
   tests/features.test.js   # vargas, ashtakavarga, matching, yogas, dasha depth, KP, sensitivity
   tests/panchang.test.js   # panchang limbs, weekday tables, choghadiya, hora, transits, varshphal
+  tests/places.test.js     # city atlas + daylight-saving rules (incl. 1968–71 British BST)
   tests/precision.test.js  # astronomy accuracy: Meeus examples + full VSOP87 comparison
   tests/ui.test.js         # UI tests: jsdom click-through of every tab and risky flow
   tools/build-ephemeris-data.js  # regenerates the coefficient tables (npm run data)

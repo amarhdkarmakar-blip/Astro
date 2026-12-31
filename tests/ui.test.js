@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -213,6 +213,36 @@ if (JSDOM) {
     assert.equal(Number(form.querySelector('[name="latitude"]').value), 20.2961);
     assert.equal(form.querySelector('[name="utcOffsetMinutes"]').value, '330');
     assert.equal(window.SatyaLedger.getPartner().name, 'Partner');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: choosing a city fills its time zone and applies daylight saving', () => {
+    const { doc, window, click, errors } = boot();
+    click('[data-action="edit-profile"]');
+    const form = doc.getElementById('profileForm');
+    assert.ok(form.querySelector('[name="zoneId"]'), 'zone field exists');
+    assert.ok(doc.getElementById('zoneId').value, 'default profile carries a zone');
+    // Find the London option and select it — Britain in June is UTC+1.
+    const select = doc.getElementById('placeSelect');
+    const london = [...select.options].find(o => o.value === 'London');
+    assert.ok(london, 'London is in the atlas');
+    select.value = 'London';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(doc.getElementById('zoneId').value, 'Europe/London');
+    form.querySelector('[name="date"]').value = '2026-06-15';
+    form.querySelector('[name="time"]').value = '10:00';
+    form.querySelector('[name="date"]').dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(Number(doc.getElementById('tz').value), 60, 'BST applied');
+    assert.match(doc.getElementById('tzHint').textContent, /daylight saving/);
+    // Winter in the same city is the standard offset
+    form.querySelector('[name="date"]').value = '2026-01-15';
+    form.querySelector('[name="date"]').dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(Number(doc.getElementById('tz').value), 0);
+    form.querySelector('[name="date"]').value = '1996-06-15';
+    form.querySelector('[name="date"]').dispatchEvent(new window.Event('change', { bubbles: true }));
+    form.requestSubmit();
+    assert.equal(window.SatyaLedger.getProfile().utcOffsetMinutes, 60);
+    assert.equal(window.SatyaLedger.getProfile().zoneId, 'Europe/London');
     assert.deepEqual(errors, []);
   });
 

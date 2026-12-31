@@ -14,24 +14,8 @@
   const PAN = window.SatyaPanchang;   // full panchang + choghadiya/hora/muhurta
   const GOCH = window.SatyaGochar;    // transits, Sade Sati, Varshphal
 
-  const PLACES = [
-    ['Bhubaneswar', 20.2961, 85.8245, 330],
-    ['Delhi', 28.6139, 77.2090, 330],
-    ['Mumbai', 19.0760, 72.8777, 330],
-    ['Bengaluru', 12.9716, 77.5946, 330],
-    ['Chennai', 13.0827, 80.2707, 330],
-    ['Kolkata', 22.5726, 88.3639, 330],
-    ['Hyderabad', 17.3850, 78.4867, 330],
-    ['Pune', 18.5204, 73.8567, 330],
-    ['Jaipur', 26.9124, 75.7873, 330],
-    ['Ahmedabad', 23.0225, 72.5714, 330],
-    ['Lucknow', 26.8467, 80.9462, 330],
-    ['London', 51.5074, -0.1278, 0],
-    ['Singapore', 1.3521, 103.8198, 480],
-    ['San Francisco', 37.7749, -122.4194, -480],
-    ['Toronto', 43.6532, -79.3832, -300],
-    ['Sydney', -33.8688, 151.2093, 600]
-  ];
+  const ATLAS = window.SatyaPlaces;
+  const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
 
   const DEFAULT_PROFILE = {
     name: 'Aarav',
@@ -40,6 +24,8 @@
     latitude: 20.2961,
     longitude: 85.8245,
     utcOffsetMinutes: 330,
+    zoneId: 'Asia/Kolkata',
+    autoDst: true,
     ayanamsa: 'Lahiri',
     birthTimeCertainty: 'Exact'
   };
@@ -179,6 +165,17 @@
       ascendantDegreeInSign: c.ascendantDegreeInSign
     });
     return { view, varga: v };
+  }
+
+  /** "Asia/Kolkata · UTC+05:30 · IST" for the sheet hint. */
+  function zoneLabel(zoneId, localDateTime) {
+    if (!zoneId) return 'No time zone known — enter the offset by hand.';
+    let offset = ATLAS.STANDARD[zoneId];
+    try { offset = ATLAS.offsetForLocal(zoneId, localDateTime || '2000-01-01T12:00'); } catch (err) { /* keep standard */ }
+    const sign = offset < 0 ? '-' : '+';
+    const abs = Math.abs(offset);
+    const dst = offset !== ATLAS.STANDARD[zoneId];
+    return `${zoneId} · UTC${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}${dst ? ' · daylight saving applied' : ''}`;
   }
 
   function safeChart() {
@@ -336,6 +333,7 @@
           <div class="kv" style="border:0;padding:2px 0"><span class="k">Time</span><span class="v num">${esc((p.birthDateTime || '').slice(11, 16))}</span></div>
           <div class="kv" style="border:0;padding:2px 0"><span class="k">Place</span><span class="v">${esc(p.place)}</span></div>
           <div class="kv" style="border:0;padding:2px 0"><span class="k">Ayanamsa</span><span class="v num">${esc(p.ayanamsa)} ${c.ayanamsa.toFixed(2)}°</span></div>
+          <div class="kv" style="border:0;padding:2px 0"><span class="k">Time zone</span><span class="v num">UTC${p.utcOffsetMinutes < 0 ? '-' : '+'}${String(Math.floor(Math.abs(p.utcOffsetMinutes) / 60)).padStart(2, '0')}:${String(Math.abs(p.utcOffsetMinutes) % 60).padStart(2, '0')}${p.zoneId ? ' · ' + esc(p.zoneId) : ''}</span></div>
         </div>
         <div class="row wrap" style="margin-top:10px">
           <span class="pill gold">लग्न ${esc(c.ascendantSignName)} ${c.ascendantDegreeInSign.toFixed(1)}°</span>
@@ -883,6 +881,9 @@
     const known = PLACES.some(([name]) => name === p.place);
     const placeOptions = PLACES.map(([name]) => `<option value="${esc(name)}" ${name === p.place ? 'selected' : ''}>${esc(name)}</option>`).join('')
       + `<option value="__custom" ${known ? '' : 'selected'}>Custom location…</option>`;
+    const preset = PLACES.find(([name]) => name === p.place);
+    const zoneId = p.zoneId || (preset ? preset[4] : '');
+    const dstOn = p.autoDst !== false;
     openSheet(`
       <div class="sheet-head"><h2>Birth profile</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
       <form id="profileForm">
@@ -891,13 +892,16 @@
           <label class="field"><span>Birth date</span><input name="date" type="date" value="${esc((p.birthDateTime || '').slice(0, 10))}" required></label>
           <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}"></label>
         </div>
-        <label class="field"><span>Place (preset)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <label class="field"><span>Place (${PLACES.length} cities)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <input type="hidden" name="zoneId" id="zoneId" value="${esc(zoneId)}">
         <label class="field"><span>Place name as you want it saved</span><input name="placeName" maxlength="60" value="${esc(known ? p.place : p.place || '')}" placeholder="e.g. Cuttack, Odisha"></label>
         <div class="grid3">
           <label class="field"><span>Latitude</span><input name="latitude" id="lat" type="number" step="0.0001" value="${p.latitude}" required></label>
           <label class="field"><span>Longitude</span><input name="longitude" id="lon" type="number" step="0.0001" value="${p.longitude}" required></label>
           <label class="field"><span>UTC offset (min)</span><input name="utcOffsetMinutes" id="tz" type="number" step="15" value="${p.utcOffsetMinutes}" required></label>
         </div>
+        <label class="field checkbox-row"><input type="checkbox" name="autoDst" ${dstOn ? 'checked' : ''}> <span>Apply daylight saving for this birth date automatically</span></label>
+        <p class="tiny muted" id="tzHint" style="margin-top:-4px;margin-bottom:8px">${zoneId ? esc(zoneLabel(zoneId, p.birthDateTime)) : 'Pick a preset to get its real time zone.'}</p>
         <div class="grid2">
           <label class="field"><span>Ayanamsa</span><select name="ayanamsa">
             ${['Lahiri', 'KP', 'Raman', 'Sayan'].map(a => `<option ${a === p.ayanamsa ? 'selected' : ''}>${a}</option>`).join('')}
@@ -1107,8 +1111,30 @@
       if (found) {
         document.getElementById('lat').value = found[1];
         document.getElementById('lon').value = found[2];
-        document.getElementById('tz').value = found[3];
+        const zoneField = document.getElementById('zoneId');
+        if (zoneField) zoneField.value = found[4];
+        const dateInput = ev.target.form.querySelector('[name="date"]');
+        const timeInput = ev.target.form.querySelector('[name="time"]');
+        const when = `${(dateInput && dateInput.value) || '2000-01-01'}T${(timeInput && timeInput.value) || '12:00'}`;
+        let offset = found[3];
+        try { offset = ATLAS.offsetForLocal(found[4], when); } catch (err) { /* keep standard */ }
+        document.getElementById('tz').value = offset;
+        const hint = document.getElementById('tzHint');
+        if (hint) hint.textContent = zoneLabel(found[4], when);
         if (nameInput) nameInput.value = found[0];
+      }
+    }
+    if (ev.target.id === 'profileForm' || (ev.target.form && ev.target.form.id === 'profileForm')) {
+      if (['date', 'time'].includes(ev.target.name)) {
+        const zoneField = document.getElementById('zoneId');
+        const hint = document.getElementById('tzHint');
+        const dateInput = ev.target.form.querySelector('[name="date"]');
+        const timeInput = ev.target.form.querySelector('[name="time"]');
+        const when = `${(dateInput && dateInput.value) || '2000-01-01'}T${(timeInput && timeInput.value) || '12:00'}`;
+        if (zoneField && zoneField.value) {
+          try { document.getElementById('tz').value = ATLAS.offsetForLocal(zoneField.value, when); } catch (err) { /* keep */ }
+          if (hint) hint.textContent = zoneLabel(zoneField.value, when);
+        }
       }
     }
   });
@@ -1156,7 +1182,12 @@
     if (!time) { time = '12:00'; certainty = 'Unknown'; }   // honest fallback, never a fake exact time
     const lat = Number(f.get('latitude'));
     const lon = Number(f.get('longitude'));
-    const off = Number(f.get('utcOffsetMinutes'));
+    const zoneId = String(f.get('zoneId') || '').trim();
+    const autoDst = f.get('autoDst') !== null;
+    let off = Number(f.get('utcOffsetMinutes'));
+    if (autoDst && zoneId && ATLAS.STANDARD[zoneId] !== undefined) {
+      try { off = ATLAS.offsetForLocal(zoneId, `${date}T${time}`); } catch (err) { /* fall back to typed offset */ }
+    }
     if (!isFinite(lat) || lat < -90 || lat > 90) { toast('Latitude must be between -90 and 90'); return; }
     if (!isFinite(lon) || lon < -180 || lon > 180) { toast('Longitude must be between -180 and 180'); return; }
     if (!isFinite(off) || off < -840 || off > 840) { toast('UTC offset must be between -840 and 840 minutes'); return; }
@@ -1171,6 +1202,8 @@
       latitude: lat,
       longitude: lon,
       utcOffsetMinutes: off,
+      zoneId: zoneId || undefined,
+      autoDst,
       ayanamsa: String(f.get('ayanamsa') || 'Lahiri'),
       birthTimeCertainty: certainty
     };
