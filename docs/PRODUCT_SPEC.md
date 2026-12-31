@@ -26,3 +26,20 @@
 - **North Star:** % of logged predictions resolved with a user-confirmed real-world outcome.
 - **Trust:** reading-audit shares, refund rate (target: ~0 because there is no meter), D30 retention.
 - **Quality:** rule-level accuracy distribution, determinism hash stability = 100%.
+
+## Current surface (December 2026)
+
+The principles above are unchanged; this is what actually ships against them.
+
+| Area | What exists |
+|---|---|
+| Chart | D1 (North + South, tap-to-rotate), full Shodashavarga, D9, 4 ayanamsas, whole-sign houses, KP Placidus cusps |
+| Strength | Shadbala in rupas vs the BPHS minimums with every sub-bala printed, Vimshopaka in all four Parashari schemes, Ashtakavarga (BAV + 337-bindu SAV) |
+| Time | Vimshottari to five levels, Yogini, Ashtottari + Shodashottari with each eligibility test shown, transits + Sade Sati, Varshphal |
+| Divination | Prashna with a ±5-minute stability check, muhurta search over 45 days, 30-festival calendar computed from tithi |
+| Reading | Rule-cited reading engine, Prediction Ledger with resolution, Reading Audit (0–100 manipulation score), birth-time sensitivity |
+| Interface | Six languages; paginated 14-page A4 report free with no paywall; keyboard/screen-reader support; offline cache with honest status |
+| Trust | No `INTERNET` permission, zero network calls in the app core, determinism hashes on every computed card, JSON export and one-tap erase |
+
+Not shipped, and deliberately so: a meter, a remedy shop, push notifications
+that manufacture urgency, and any claim the engine cannot re-derive.
