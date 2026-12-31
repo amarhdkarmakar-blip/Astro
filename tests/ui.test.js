@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/vedic.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -274,6 +274,32 @@ if (JSDOM) {
     text = screen();
     assert.match(text, /Six-fold strength/, 'English comes back');
     assert.equal(doc.documentElement.getAttribute('lang'), 'en');
+  });
+
+  test('ui: Tamil, Telugu and Bengali render with no Devanagari left behind', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const cases = [
+      ['ta', 'ஜாதகம்', 'ஷட்பலம்', 'ta'],
+      ['te', 'జాతకం', 'షడ్బలం', 'te'],
+      ['bn', 'জাতক', 'ষড়বল', 'bn']
+    ];
+    for (const [code, tabWord, shadbala, htmlLang] of cases) {
+      click(`[data-action="set-lang"][data-value="${code}"]`);
+      assert.equal(doc.documentElement.getAttribute('lang'), htmlLang, code + ' html lang');
+      assert.ok(doc.body.className.includes('lang-' + code));
+      assert.equal(doc.querySelector('[data-tab="chart"] .tab-label').childNodes[0].nodeValue, tabWord);
+      const text = screen();
+      assert.ok(text.includes(shadbala), code + ' shadbala title');
+      // the whole UI, all six tabs: not one Devanagari character may survive
+      let deva = 0;
+      for (const tab of ['chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
+        click(`[data-tab="${tab}"]`);
+        deva += (screen().match(/[\u0900-\u097F]/g) || []).length;
+      }
+      assert.equal(deva, 0, code + ' left no Devanagari in the interface');
+    }
+    assert.deepEqual(errors, []);
   });
 
   test('ui: muhurta search from the Panchang tab', () => {

@@ -17,19 +17,20 @@
  */
 (function (root, factory) {
   const isNode = typeof module === 'object' && module.exports;
-  const api = factory();
+  const data = isNode ? require('./i18n-data.js') : root.SatyaI18nData;
+  const api = factory(data);
   if (isNode) module.exports = api;
   else root.SatyaI18n = api;
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (DATA) {
   'use strict';
 
   const STORAGE_KEY = 'satya.lang';
 
   const LANGUAGES = [
-    { code: 'en', label: 'English', native: 'English', script: 'latin' },
-    { code: 'hi', label: 'हिन्दी', native: 'हिन्दी', script: 'deva' },
-    { code: 'od', label: 'ଓଡ଼ିଆ', native: 'ଓଡ଼ିଆ', script: 'odia' }
-  ];
+    { code: 'en', label: 'English', native: 'English', script: 'latin', htmlLang: 'en', tagline: 'The chart that keeps its receipts' },
+    { code: 'hi', label: 'हिन्दी', native: 'हिन्दी', script: 'deva', htmlLang: 'hi', tagline: 'कुंडली जो अपने प्रमाण रखती है' },
+    { code: 'od', label: 'ଓଡ଼ିଆ', native: 'ଓଡ଼ିଆ', script: 'odia', htmlLang: 'or', tagline: 'କୁଣ୍ଡଳୀ ଯିଏ ନିଜ ପ୍ରମାଣ ରଖେ' }
+  ].concat(DATA ? DATA.LANGS : []);
 
   /** Tab bar labels: the word that replaces the Devanagari heading. */
   const TABS = {
@@ -43,7 +44,7 @@
 
   /**
    * The dictionary. Keys are the exact strings the renderer emits; values are
-   * { hi, od }. Bilingual section titles drop their English half in Hindi and
+   * { hi, od } in this file and { ta, te, bn } in js/i18n-data.js, merged below. Bilingual section titles drop their English half in Hindi and
    * become Odia in Odia.
    */
   const DICT = {
@@ -306,6 +307,18 @@
   const LATIN_RE = new RegExp('\\b(' + LATIN_KEYS.join('|') + ')\\b', 'g');
 
   /** Strings that carry a number, translated by rule. */
+
+  /* ---- merge the three additional languages (js/i18n-data.js) ---- */
+  for (const [key, words] of Object.entries(DATA ? DATA.TABS : {})) {
+    TABS[key] = Object.assign({}, TABS[key], words);
+  }
+  for (const [key, words] of Object.entries(DATA ? DATA.DICT : {})) {
+    DICT[key] = Object.assign({}, DICT[key], words);
+  }
+  for (const [key, words] of Object.entries(DATA ? DATA.TOKENS : {})) {
+    LATIN_TOKENS[key] = Object.assign({}, LATIN_TOKENS[key], words);
+  }
+
   const PATTERNS = [
     { re: /^पर्व · Festivals (\d{4})$/, hi: m => `पर्व ${m[1]}`, od: m => `ପର୍ବ ${m[1]}` },
     { re: /^उडु दशा · Nakshatra dashas$/, hi: () => 'उडु दशा', od: () => 'ଉଡୁ ଦଶା' },
@@ -314,6 +327,21 @@
     { re: /^All (\d+) festivals in (\d{4})$/, hi: m => `सभी ${m[1]} पर्व · ${m[2]}`, od: m => `ସମସ୍ତ ${m[1]} ପର୍ବ · ${m[2]}` },
     { re: /^अष्टकूट · (.+)$/, hi: m => `अष्टकूट · ${m[1]}`, od: m => `ଅଷ୍ଟକୂଟ · ${m[1]}` }
   ];
+
+  /* Tamil, Telugu and Bengali share the same regexes with {1}/{2} placeholders. */
+  if (DATA) {
+    for (const row of DATA.PATTERNS) {
+      const re = new RegExp(row.re);
+      PATTERNS.push({
+        re,
+        ta: m => fill(row.ta, m), te: m => fill(row.te, m), bn: m => fill(row.bn, m)
+      });
+    }
+  }
+
+  function fill(template, m) {
+    return String(template).replace(/\{(\d)\}/g, (_, i) => (m[Number(i)] || ''));
+  }
 
   let lang = 'en';
 
@@ -326,6 +354,9 @@
     if (isSupported(c)) return c;
     if (c.startsWith('hi')) return 'hi';
     if (c.startsWith('or') || c.startsWith('od')) return 'od';
+    if (c.startsWith('ta')) return 'ta';
+    if (c.startsWith('te')) return 'te';
+    if (c.startsWith('bn')) return 'bn';
     return 'en';
   }
 
@@ -338,7 +369,7 @@
     if (hit && hit[target]) return hit[target];
     for (const p of PATTERNS) {
       const m = key.match(p.re);
-      if (m) return p[target](m);
+      if (m && typeof p[target] === 'function') return p[target](m);
     }
     return text;
   }
@@ -380,12 +411,39 @@
     return out;
   }
 
-  /** Devanagari → Odia, longest token first so गुरु never eats गुरुवार. */
+  /* Devanagari → target script, longest token first so गुरु never eats गुरुवार.
+   * Odia uses its own hand-built table; Tamil, Telugu and Bengali go through the
+   * Hindi column of the token table, so one term never needs translating twice. */
+  const DEVA_TO_KEY = {};
+  for (const [key, words] of Object.entries(LATIN_TOKENS)) {
+    if (words.hi && !DEVA_TO_KEY[words.hi]) DEVA_TO_KEY[words.hi] = key;
+  }
+  if (DATA) for (const deva of Object.keys(DATA.DEVA)) DEVA_TO_KEY[deva] = null;
+  const DEVA_KEYS = Object.keys(DEVA_TO_KEY).sort((a, b) => b.length - a.length);
+
+  function devaWord(deva, target) {
+    const key = DEVA_TO_KEY[deva];
+    if (key) {
+      const words = LATIN_TOKENS[key];
+      if (words && words[target]) return words[target];
+    }
+    if (DATA && DATA.DEVA[deva] && DATA.DEVA[deva][target]) return DATA.DEVA[deva][target];
+    if (DEVA_TO_ODIA[deva] && target === 'od') return DEVA_TO_ODIA[deva];
+    return null;
+  }
+
   function replaceDevanagari(raw, target) {
-    if (target !== 'od' || !/[\u0900-\u097F]/.test(raw)) return raw;
+    if (target === 'hi' || !/[\u0900-\u097F]/.test(raw)) return raw;
     let out = raw;
-    for (const deva of DEVA_ODIA_KEYS) {
-      if (out.includes(deva)) out = out.split(deva).join(DEVA_TO_ODIA[deva]);
+    for (const deva of DEVA_KEYS) {
+      if (!out.includes(deva)) continue;
+      const mapped = devaWord(deva, target);
+      if (mapped) out = out.split(deva).join(mapped);
+    }
+    if (target === 'od') {
+      for (const deva of DEVA_ODIA_KEYS) {
+        if (out.includes(deva)) out = out.split(deva).join(DEVA_TO_ODIA[deva]);
+      }
     }
     return out;
   }
@@ -416,12 +474,14 @@
       if (!parent || SKIP_TAGS.includes(parent.tagName)) return false;
       // the tab bar is written by applyChrome, not by the dictionary
       if (parent.closest && parent.closest('.tab-label')) return false;
-      return node.nodeValue.trim().length > 1;
+      // single-character nodes matter when the character is a digit or a letter
+      // in an Indic script; an isolated Latin letter does not
+      return node.nodeValue.trim().length > 1 || /[\u0900-\u097F\u0980-\u0DFF]/.test(node.nodeValue);
     });
 
-    // Pass 1 — Devanagari data tokens to Odia, so pass 2 can see the twin and
-    // refuse to print the same word twice in one row.
-    if (target === 'od') {
+    // Pass 1 — Devanagari data tokens into the target script, so pass 2 can see
+    // the twin and refuse to print the same word twice in one row.
+    if (target !== 'hi') {
       for (const node of usable) {
         const swapped = replaceDevanagari(node.nodeValue, target);
         if (swapped !== node.nodeValue) { node.nodeValue = swapped; changed++; }
@@ -441,6 +501,32 @@
       const out = replaceLatin(raw, target, context);
       if (out !== raw) { node.nodeValue = out; changed++; }
     }
+
+    // Devanagari is the target script in Hindi, so there is nothing to sweep.
+    if (target === 'hi') return changed;
+
+    // Pass 3 — nothing may be left in Devanagari. A term the tables do not know
+    // is dropped rather than shown, but only when the same row already carries
+    // it in Latin script; an isolated devanagari label is left alone rather than
+    // blanked out.
+    for (const node of usable) {
+      const raw = node.nodeValue;
+      if (!/[\u0900-\u097F]/.test(raw)) continue;
+      const cell = node.parentNode;
+      const row = (cell && cell.closest && cell.closest('.slot, .kv, .shad-row, .fest-row, .muhurat-row, tr, li')) || cell;
+      const context = row ? row.textContent : '';
+      const latinTwin = /[A-Za-z]{3,}/.test(context.replace(raw, ''));
+      // a stray danda or a lone combining mark carries no meaning either way
+      let out = raw.replace(/[\u0900-\u097F\u200c\u200d]+/g, latinTwin ? ' ' : '');
+      if (!latinTwin) {
+        const swept = out.replace(/[\u200c\u200d\u093E-\u094F\u0951-\u0957\u0962\u0963]+/g, '')
+          .replace(/[॥|]+/g, '').replace(/\s{2,}/g, ' ').trim();
+        if (swept !== raw.trim()) { node.nodeValue = swept; changed++; }
+        continue;
+      }
+      out = out.replace(/\s{2,}/g, ' ').replace(/^[\s·›,:/|]+/, '').replace(/[\s·›,:/|]+$/, '').trim();
+      if (out !== raw.trim()) { node.nodeValue = out; changed++; }
+    }
     return changed;
   }
 
@@ -448,10 +534,11 @@
   function applyChrome(doc) {
     if (!doc) return;
     const html = doc.documentElement;
-    if (html) html.setAttribute('lang', lang === 'od' ? 'or' : lang);
+    const meta = LANGUAGES.find(l => l.code === lang) || LANGUAGES[0];
+    if (html) html.setAttribute('lang', meta.htmlLang || lang);
     const body = doc.body;
     if (body) {
-      body.classList.remove('lang-en', 'lang-hi', 'lang-od');
+      body.classList.remove(...LANGUAGES.map(l => 'lang-' + l.code));
       body.classList.add('lang-' + lang);
     }
     for (const [key, words] of Object.entries(TABS)) {
@@ -461,11 +548,7 @@
       if (first) first.nodeValue = lang === 'en' ? first.nodeValue : words[lang];
     }
     const tagline = doc.querySelector('.brand-tag');
-    if (tagline) {
-      tagline.textContent = lang === 'hi' ? 'कुंडली जो अपने प्रमाण रखती है'
-        : lang === 'od' ? 'କୁଣ୍ଡଳୀ ଯିଏ ନିଜ ପ୍ରମାଣ ରଖେ'
-          : 'कुंडली जो अपने प्रमाण रखती है';
-    }
+    if (tagline) tagline.textContent = meta.tagline || meta.label;
   }
 
   /** Full pass: chrome + tree. Called after every render. */

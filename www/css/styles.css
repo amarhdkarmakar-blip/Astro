@@ -643,8 +643,13 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 
 .fest-row { padding: 8px 0; border-top: 1px dashed rgba(58, 22, 8, .2); }
 /* Language layer: the tab bar carries both scripts; pick one at a time. */
-.lang-hi .tab-label em, .lang-od .tab-label em { display: none; }
+.lang-hi .tab-label em, .lang-od .tab-label em,
+.lang-ta .tab-label em, .lang-te .tab-label em, .lang-bn .tab-label em { display: none; }
 .lang-od { font-family: "Noto Sans Oriya", "Kalinga", "Nirmala UI", "Segoe UI", sans-serif; }
+.lang-ta { font-family: "Noto Sans Tamil", "Latha", "Nirmala UI", "Segoe UI", sans-serif; }
+.lang-te { font-family: "Noto Sans Telugu", "Gautami", "Nirmala UI", "Segoe UI", sans-serif; }
+.lang-bn { font-family: "Noto Sans Bengali", "Vrinda", "Nirmala UI", "Segoe UI", sans-serif; }
+.lang-ta .tab-label, .lang-te .tab-label, .lang-bn .tab-label { font-size: 10px; letter-spacing: 0; }
 .lang-od .deva { font-family: "Noto Sans Oriya", "Kalinga", "Nirmala UI", serif; }
 .shad-row { padding: 8px 0; border-top: 1px solid rgba(201, 162, 74, .18); }
 .shad-row:first-of-type { border-top: 0; }

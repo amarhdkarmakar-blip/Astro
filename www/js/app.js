@@ -1376,7 +1376,8 @@
       case 'set-lang': {
         const code = I18N.setLanguage(el.dataset.value, document);
         render();
-        toast(code === 'en' ? 'Language: English' : code === 'hi' ? 'भाषा: हिन्दी' : 'ଭାଷା: ଓଡ଼ିଆ');
+        const chosen = I18N.LANGUAGES.find(l => l.code === code) || I18N.LANGUAGES[0];
+        toast(`${chosen.native} · ${code === 'en' ? 'interface language' : 'language set'}`);
         break;
       }
       case 'find-muhurat': {
