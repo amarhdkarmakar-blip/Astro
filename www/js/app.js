@@ -251,7 +251,7 @@
         </div>
       </div>
 
-      <div class="notice"><strong>Why this chart is different:</strong> computed locally from astronomical longitudes with a visible ayanamsa (${c.ayanamsa.toFixed(2)}°), deterministic house system, and zero network calls. Precision is approximate (see README); it is a transparent interpretive tool, not a scientific predictor.</div>
+      <div class="notice"><strong>Why this chart is different:</strong> computed locally from VSOP87 planetary theory, the ELP-2000/82 lunar theory and IAU nutation — apparent positions good to a few arcseconds — with a visible ayanamsa (${c.ayanamsa.toFixed(2)}°), a stated house system, and zero network calls. It is a transparent interpretive tool, not a scientific predictor.</div>
     `;
   }
 
@@ -422,7 +422,7 @@
         </div>
       </div>
 
-      <div class="notice"><strong>Satya</strong> is an open-source interpretive astrology prototype, not science or medical/financial/legal advice. Astronomical longitudes are computed locally with documented approximations; for ritual or legal decisions, consult qualified professionals. If you are in distress, please reach out to a real human helpline.</div>
+      <div class="notice"><strong>Satya</strong> is an open-source interpretive astrology prototype, not science or medical/financial/legal advice. Astronomical positions are computed locally from VSOP87/ELP-2000 theory (apparent positions accurate to a few arcseconds, Lahiri ayanamsa, Whole Sign houses) with no network calls; for ritual or legal decisions, consult qualified professionals. If you are in distress, please reach out to a real human helpline.</div>
     `;
   }
 
