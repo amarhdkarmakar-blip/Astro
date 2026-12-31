@@ -624,3 +624,13 @@ h2 { font-size: 14.5px; color: var(--text); }
 .sav-points.strong { color: #4f8f5f; }
 .sav-points.average { color: var(--gold-deep); }
 .sav-points.weak { color: var(--vermilion); }
+
+/* ---------------- Choghadiya / hora / transit rows ---------------- */
+.slot { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center;
+        padding: 5px 0; border-bottom: 1px dashed rgba(58, 22, 8, .18); font-size: 11.5px; }
+.slot:last-of-type { border-bottom: 0; }
+.slot-name { font-weight: 700; }
+.slot-name em { font-style: normal; font-weight: 500; opacity: .75; }
+.slot-time { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.slot.is-now { background: linear-gradient(90deg, rgba(228, 176, 74, .18), transparent 70%); border-radius: 6px; }
+details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }

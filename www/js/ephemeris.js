@@ -382,8 +382,10 @@
     const nak = nakshatraFor(moon);
     const times = sunTimes(jd, latitude, longitudeEast, utcOffsetMinutes);
     const weekday = new Date(noonUtc).getUTCDay();
-    // Rahu Kaal: weekday -> 1-indexed daytime segment (Sun 7, Mon 2, Tue 6, Wed 5, Thu 4, Fri 3, Sat 8)
-    const rahuSegment = [7, 2, 6, 5, 4, 3, 8][weekday];
+    // Rahu Kaal: weekday -> 1-indexed eighth of the daylight (Sun 8, Mon 2, Tue 7,
+    // Wed 5, Thu 6, Fri 4, Sat 3 — Muhurta Chintamani). The old table here was
+    // shifted for five weekdays; caught by tests/panchang.test.js.
+    const rahuSegment = [8, 2, 7, 5, 6, 4, 3][weekday];
     const toClock = mins => {
       if (mins == null || !isFinite(mins)) return null;
       const m = Math.round(mod(mins, 1440));

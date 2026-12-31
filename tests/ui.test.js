@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -158,6 +158,24 @@ if (JSDOM) {
     assert.ok(html.includes('<!DOCTYPE html>') && html.includes('<svg'), 'document has the chart');
     assert.equal(blobs[0].opts.type, 'text/html');
     assert.match(doc.getElementById('toast').textContent, /Save as PDF/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: full panchang, choghadiya, hora, transits and varshphal render', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    assert.match(screen(), /Choghadiya/);
+    assert.match(screen(), /Planetary hours/);
+    assert.match(screen(), /Abhijit \(auspicious\)/);
+    assert.match(screen(), /Rahu Kaal/);
+    assert.equal(doc.querySelectorAll('.slot').length >= 8, true);
+    assert.match(screen(), /Transits & Sade Sati/);
+    assert.match(screen(), /Where the grahas are now/);
+    assert.match(screen(), /Annual chart/);
+    assert.match(screen(), /Muntha/);
+    click('[data-action="varshphal-year"][data-value="20"]');
+    assert.match(screen(), /Annual chart \(year 20\)/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
 

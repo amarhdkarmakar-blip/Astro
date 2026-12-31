@@ -11,6 +11,8 @@
   const DSH = window.SatyaDasha;      // dasha depth + KP sub-lords
   const BAL = window.SatyaBala;       // ashtakavarga
   const REP = window.SatyaReport;     // printable kundli document
+  const PAN = window.SatyaPanchang;   // full panchang + choghadiya/hora/muhurta
+  const GOCH = window.SatyaGochar;    // transits, Sade Sati, Varshphal
 
   const PLACES = [
     ['Bhubaneswar', 20.2961, 85.8245, 330],
@@ -75,7 +77,10 @@
     yogas: null,
     sensitivity: null,
     bala: null,
-    dashaDepth: null
+    dashaDepth: null,
+    gochar: null,
+    varshphal: null,
+    varshphalYear: null
   };
 
   function esc(s) {
@@ -94,6 +99,33 @@
       state.yogas = { key, data: YOGA.detect(c, G) };
     }
     return state.yogas.data;
+  }
+
+  /** Today's full panchang for the profile's place, recomputed when the date changes. */
+  function panchangToday() {
+    const key = [todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa].join('|');
+    if (!state.panchang || state.panchang.key !== key) {
+      state.panchang = { key, data: PAN.panchangDay(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa, Date.now()) };
+    }
+    return state.panchang.data;
+  }
+
+  /** Transits for the current chart, cached per day. */
+  function gocharNow(c) {
+    const key = profileKey(state.profile) + '|' + Math.floor(Date.now() / 86400000);
+    if (!state.gochar || state.gochar.key !== key) {
+      state.gochar = { key, data: GOCH.transits(c, Date.now()) };
+    }
+    return state.gochar.data;
+  }
+
+  /** Annual (Varshphal) chart for a chosen year number. */
+  function varshphalFor(c, yearNumber) {
+    const key = profileKey(state.profile) + '|' + yearNumber;
+    if (!state.varshphal || state.varshphal.key !== key) {
+      state.varshphal = { key, data: GOCH.varshphal(c, yearNumber, state.profile) };
+    }
+    return state.varshphal.data;
   }
 
   /** Sarvashtakavarga for the current chart, computed once per profile. */
@@ -646,27 +678,137 @@
     `;
   }
 
+  /* ---------------- Panchang, transits, annual chart ---------------- */
+  function qualityClass(q) {
+    return q === 'best' ? 'teal' : q === 'good' ? 'gold' : q === 'neutral' ? '' : 'danger';
+  }
+
+  function panchangCard(p) {
+    if (!p.choghadiya) {
+      return `<div class="section-title">पंचांग · ${esc(p.date)}</div>
+        <div class="card"><div class="card-head"><h2>${esc(p.weekday)}</h2><span class="pill">${esc(p.weekdayDeva)}</span></div>
+        <p class="small muted">${esc(p.note)}</p>
+        <div class="kv"><span class="k">Tithi</span><span class="v">${esc(p.tithi)}</span></div>
+        <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(p.nakshatra)} · ${esc(p.yoga.name)} yoga</span></div>
+        <div class="kv"><span class="k">Karana</span><span class="v">${esc(p.karana.name)}</span></div></div>`;
+    }
+    const cur = p.choghadiya.current;
+    return `<div class="section-title">पंचांग · ${esc(p.date)}</div>
+      <div class="card">
+        <div class="row between wrap"><h2>${esc(p.weekdayDeva)} · ${esc(p.weekday)}</h2><span class="pill gold">${esc(p.weekdayLord)} vara</span></div>
+        <div class="grid2" style="margin-top:9px">
+          <div class="kv"><span class="k">Tithi</span><span class="v">${esc(p.tithi)} <span class="tiny muted">${p.tithiPercent}%</span></span></div>
+          <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(p.nakshatra)} ${p.nakshatraPada} · ${esc(p.nakshatraLord)}</span></div>
+          <div class="kv"><span class="k">Nitya yoga</span><span class="v">${esc(p.yoga.deva)} ${esc(p.yoga.name)}</span></div>
+          <div class="kv"><span class="k">Karana</span><span class="v">${esc(p.karana.name)}</span></div>
+          <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${esc(p.sunrise)} / ${esc(p.sunset)}</span></div>
+          <div class="kv"><span class="k">Day length</span><span class="v num">${Math.floor(p.dayLengthMinutes / 60)}h ${p.dayLengthMinutes % 60}m</span></div>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Five limbs at local sunrise for ${esc(state.profile.place || 'this place')}. Everything free — no "unlock the muhurat" step.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>चौघड़िया · Choghadiya</h2>
+          <span class="pill ${cur ? qualityClass(cur.quality) : ''}">${cur ? 'now: ' + esc(cur.deva) + ' ' + esc(cur.name) : 'day &amp; night'}</span></div>
+        ${p.choghadiya.day.map(w => `<div class="slot ${cur && cur.name === w.name && cur.start === w.start ? 'is-now' : ''}">
+          <span class="slot-name">${esc(w.deva)} <em>${esc(w.name)}</em></span>
+          <span class="slot-lord tiny muted">${esc(w.lord)}</span>
+          <span class="slot-time num">${esc(w.start)} – ${esc(w.end)}</span>
+          <span class="pill ${qualityClass(w.quality)}">${esc(w.quality)}</span>
+        </div>`).join('')}
+        ${p.choghadiya.night ? `<details style="margin-top:8px"><summary class="small">Night choghadiya (8 slots)</summary>
+          ${p.choghadiya.night.map(w => `<div class="slot">
+            <span class="slot-name">${esc(w.deva)} <em>${esc(w.name)}</em></span>
+            <span class="slot-lord tiny muted">${esc(w.lord)}</span>
+            <span class="slot-time num">${esc(w.start)} – ${esc(w.end)}</span>
+            <span class="pill ${qualityClass(w.quality)}">${esc(w.quality)}</span>
+          </div>`).join('')}</details>` : ''}
+        <p class="tiny muted" style="margin-top:8px">Amrit, Shubh and Labh are the favourable slots; Char is neutral; Udveg, Kaal and Rog are traditionally avoided for beginnings. Slots are eighths of <em>this</em> day's daylight, so they shift with the season and the city.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>होरा · Planetary hours</h2>
+          <span class="pill ${p.hora.current ? 'gold' : ''}">${p.hora.current ? 'now: ' + esc(p.hora.current.lord) : '24 horas'}</span></div>
+        ${p.hora.list.slice(0, 6).map(h => `<div class="slot ${p.hora.current && p.hora.current.n === h.n ? 'is-now' : ''}">
+          <span class="slot-name">${esc(h.lord)}</span>
+          <span class="slot-lord tiny muted">${h.day ? 'day' : 'night'}</span>
+          <span class="slot-time num">${esc(h.start)} – ${esc(h.end)}</span>
+        </div>`).join('')}
+        ${p.hora.list.length > 6 ? `<details style="margin-top:6px"><summary class="small">All 24 horas</summary>
+          ${p.hora.list.map(h => `<div class="slot"><span class="slot-name">${esc(h.lord)}</span><span class="slot-lord tiny muted">${h.day ? 'day' : 'night'}</span><span class="slot-time num">${esc(h.start)} – ${esc(h.end)}</span></div>`).join('')}</details>` : ''}
+        <p class="tiny muted" style="margin-top:8px">The first hora of the day belongs to the weekday lord, then the Chaldean order (Saturn → Jupiter → Mars → Sun → Venus → Mercury → Moon) repeats.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>काल विभाग · Avoid / prefer</h2><span class="pill">today</span></div>
+        <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(p.kaal.rahu.start)} – ${esc(p.kaal.rahu.end)}</span></div>
+        <div class="kv"><span class="k">Gulika Kaal</span><span class="v num">${esc(p.kaal.gulika.start)} – ${esc(p.kaal.gulika.end)}</span></div>
+        <div class="kv"><span class="k">Yamaganda</span><span class="v num">${esc(p.kaal.yamaganda.start)} – ${esc(p.kaal.yamaganda.end)}</span></div>
+        <div class="kv"><span class="k">Abhijit (auspicious)</span><span class="v num">${esc(p.kaal.abhijit.start)} – ${esc(p.kaal.abhijit.end)}</span></div>
+        <p class="tiny muted" style="margin-top:8px">${esc(p.note)}</p>
+      </div>`;
+  }
+
+  function gocharCard(g, c) {
+    const tone = t => t === 'good' ? 'teal' : t === 'watch' ? 'danger' : '';
+    const sade = g.sadeSati;
+    const seg = sade.current;
+    const today = g.atLocalDate;
+    const phase = seg ? (seg.phases.find(ph => ph.from <= today && today <= ph.to) || seg.phases[seg.phases.length - 1]) : null;
+    const phaseName = phase ? phase.phase : null;
+    return `<div class="section-title">गोचर · Transits &amp; Sade Sati</div>
+      <div class="card">
+        <div class="card-head"><h2>Where the grahas are now</h2><span class="pill">${esc(g.atLocalDate)}</span></div>
+        ${g.labels.length ? `<div class="row wrap" style="margin-bottom:8px">${g.labels.map(l => `<span class="pill ${tone(l.tone)}">${esc(l.name)}</span>`).join('')}</div>` : '<p class="small muted">No special Saturn or Jupiter transit is running over your Moon sign today.</p>'}
+        ${g.rows.map(r => `<div class="kv"><span class="k">${esc(r.graha)}${r.retrograde ? ' ℞' : ''} <span class="tiny muted">${esc(r.signName)} ${r.degreeInSign.toFixed(1)}°</span></span>
+          <span class="v num">H${r.houseFromLagna} <span class="tiny muted">· Moon ${r.houseFromMoon}</span></span></div>`).join('')}
+        <p class="tiny muted" style="margin-top:8px">H = house from your Lagna · Moon = house from your Moon sign. Transits only mean something through the houses and lords of <em>your</em> chart.</p>
+      </div>
+
+      <div class="card ${sade.active ? 'danger' : 'teal'}">
+        <div class="card-head"><h2>Sade Sati</h2>
+          <span class="pill ${sade.active ? 'danger' : 'teal'}">${sade.active ? 'active · ' + esc(phaseName || 'phase') : 'not running'}</span></div>
+        ${sade.active && seg ? `<p class="small">Saturn is at present travelling through the ${esc(phaseName || 'active')} phase of Sade Sati for your Moon (${esc(sade.natalMoonSign)}). Window: <strong class="num">${esc(seg.start)} → ${esc(seg.end)}</strong>.</p>
+          ${seg.phases.map(ph => `<div class="kv"><span class="k">${esc(ph.phase)} phase</span><span class="v num">${esc(ph.from)} → ${esc(ph.to)}</span></div>`).join('')}`
+          : `<p class="small">Sade Sati is not running now. ${sade.segments.length ? 'Next windows: ' + sade.segments.slice(0, 2).map(x => x.start + ' → ' + x.end).join(', ') + '.' : ''}</p>`}
+        <p class="tiny muted" style="margin-top:8px">${esc(sade.note)} Sade Sati is a Saturn cycle, not a punishment: nobody here will sell you a remedy for it.</p>
+      </div>`;
+  }
+
+  function varshphalCard(v) {
+    return `<div class="section-title">वर्षफल · Annual chart (year ${v.yearNumber})</div>
+      <div class="card">
+        <div class="card-head"><h2>${esc(v.year)} solar return</h2><span class="pill gold">${esc(v.localDateTime)}</span></div>
+        <div class="grid2" style="margin-top:6px">
+          <div class="kv"><span class="k">Sun return error</span><span class="v num">${v.errorArcsec.toFixed(2)}″</span></div>
+          <div class="kv"><span class="k">Varsha Lagna</span><span class="v">${esc(v.chart.ascendantSignName)}</span></div>
+          <div class="kv"><span class="k">Muntha</span><span class="v">${esc(v.muntha.signName)} · H${v.muntha.house}</span></div>
+          <div class="kv"><span class="k">Year lord</span><span class="v">${esc(v.varsheshwara)}</span></div>
+        </div>
+        <div class="row wrap" style="margin-top:10px">
+          ${[1, 5, 10, 20, 30, 40, 50, 60].map(n => `<button class="btn sm ${n === v.yearNumber ? 'primary' : ''}" data-action="varshphal-year" data-value="${n}">Year ${n}</button>`).join('')}
+        </div>
+        <div class="chart-wrap" style="margin-top:12px">${chartSvg(v.chart)}</div>
+        <p class="tiny muted" style="margin-top:8px">${esc(v.note)}</p>
+      </div>`;
+  }
+
   function viewMore() {
     const c = safeChart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
     const now = Date.now();
     const cur = E.dashaAt(c.dasha, now);
     const dd = dashaData();
+    const day = panchangToday();
+    const go = gocharNow(c);
+    const age = Math.max(1, Math.floor((Date.now() - c.utcMs) / (365.25 * 86400000)) + 1);
+    const vp = varshphalFor(c, state.varshphalYear || (isFinite(age) ? age : 1));
     const upcoming = c.dasha.major.filter(m => m.end > now).slice(0, 6).map(m =>
       `<div class="kv"><span class="k">${esc(m.lord)} mahadasha</span><span class="v num">${new Date(m.start).toISOString().slice(0, 10)} → ${new Date(m.end).toISOString().slice(0, 10)}</span></div>`).join('');
     const s = L.scorecard();
     return `
-      <div class="section-title">पंचांग · ${esc(panch.date)}</div>
-      <div class="card">
-        <div class="row between"><h2>${esc(panch.weekday)}</h2><span class="pill teal">All timings free</span></div>
-        <div style="margin-top:9px">
-          <div class="kv"><span class="k">Tithi</span><span class="v">${esc(panch.tithi)}</span></div>
-          <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(panch.nakshatra)} · ${esc(panch.nakshatraLord)}</span></div>
-          <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${panch.sunrise && panch.sunset ? esc(panch.sunrise) + ' / ' + esc(panch.sunset) : (panch.polar === 'day' ? 'Sun does not set' : 'Sun does not rise')}</span></div>
-          <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${panch.rahuKaal ? esc(panch.rahuKaal) : 'Not applicable (polar day/night)'}</span></div>
-          <div class="kv"><span class="k">Moon sign</span><span class="v">${esc(panch.moonSign)}</span></div>
-        </div>
-        <p class="tiny muted" style="margin-top:8px">Computed from solar/lunar longitudes at the birth location in your profile (${esc(state.profile.place || 'custom')}). No paid muhurat unlock, no "auspicious" upsell.</p>
-      </div>
+      ${panchangCard(day)}
+      ${gocharCard(go, c)}
+      ${varshphalCard(vp)}
 
       <div class="section-title">विंशोत्तरी दशा · Vimshottari, five levels</div>
       <div class="card">
@@ -801,6 +943,11 @@
       case 'edit-profile': profileSheet(); break;
       case 'close-sheet': closeSheet(); break;
       case 'style': state.chartStyle = el.dataset.value; render(); break;
+      case 'varshphal-year':
+        state.varshphalYear = Number(el.dataset.value) || 1;
+        state.tab = 'more';
+        render();
+        break;
       case 'varga':
         state.varga = el.dataset.value;
         state.rotate = 1; state.selectedHouse = 1;

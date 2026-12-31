@@ -34,14 +34,16 @@ A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, g
 2. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
 3. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall and per-topic accuracy, add notes, export/import JSON, or wipe everything.
 4. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, unsupported certainty and vagueness, and cross-checks named planets against your real chart placements.
-5. **Free Panchang & Dasha** — tithi, nakshatra, sunrise/sunset, Rahu Kaal, Vimshottari to **five levels** (maha › antar › pratyantar › sookshma › prana), **Yogini dasha**, and **KP star → sub → sub-sub → sub-sub-sub** lords — no paid "advanced report" unlock.
-6. **Divisional charts — the full Shodashavarga** — D1, D2, D3, D4, D7, D9, D10, D12, D16, D20, D24, D27, D30, D40, D45, D60, each drawn with the same North/South renderer, plus every varga's Lagna in one table. Parashari start rules (kendra step, movable/fixed/dual, odd/even, element, the five unequal Trimsamsa bands) are encoded once in `js/vargas.js`, and the engine's own D9 delegates to them. D5/D6/D8/D11 are deliberately omitted — BPHS has no rule for them and published schemes disagree, so Satya says so instead of printing a confident wrong chart.
-7. **Ashtakavarga** — Bhinnashtakavarga for the seven grahas and the 337-bindu Sarvashtakavarga, house by house with classical strong/average/weak bands. Tables are asserted against their classical totals at load, so a typo breaks the build instead of a reading.
-8. **Ashtakoota matching (36 gunas)** — Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot, Nadi, each with its points, the fact that produced them and a note; manglik for both charts; classical exceptions are named but **not** silently applied.
-9. **Yogas & doshas** — Gaja Kesari, Budha-Aditya (with combustion check), Chandra-Mangala, Dharma-Karmadhipati Raja, Dhana, Vipreet Raja, Kemadruma, Sakata, Kuja dosha, vargottama; Kaal Sarp is included but explicitly labelled non-classical. Every line cites BPHS / Phaladeepika / Saravali.
-10. **Birth-time sensitivity** — recomputes the entire chart at ±5/15/30/60 minutes and tells you which conclusions survive, how many minutes until the Lagna changes sign, and which grahas change house. No other astrology app does this.
-11. **Kundli export** — one click writes a self-contained HTML kundli (inline SVG chart, planet table, vargas, Ashtakavarga, yogas, dasha, sensitivity note) to `Downloads/Satya/`; open it anywhere and Print → Save as PDF. No PDF library, no server, no watermark.
-12. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+5. **Full panchang & muhurta** — the five limbs (tithi with %, vara, nakshatra + pada, nitya yoga, karana) at local sunrise, then the day's usable timing: **Choghadiya day and night** with the current slot highlighted, **planetary Hora** (24), **Rahu Kaal / Gulika / Yamaganda** and **Abhijit** — all derived from *this place's* sunrise and sunset, all free.
+6. **Transits, Sade Sati and the annual chart** — every graha's transit house from your Lagna and from your Moon, Saturn/Jupiter special phases, **Sade Sati windows with the actual ingress dates** (computed, bisected to the day), and **Varshphal**: the solar return chart with Muntha and year lord, reproducible to under an arcsecond.
+7. **Dasha depth** — Vimshottari to **five levels** (maha › antar › pratyantar › sookshma › prana), **Yogini dasha**, and **KP star → sub → sub-sub → sub-sub-sub** lords — no paid "advanced report" unlock.
+8. **Divisional charts — the full Shodashavarga** — D1, D2, D3, D4, D7, D9, D10, D12, D16, D20, D24, D27, D30, D40, D45, D60, each drawn with the same North/South renderer, plus every varga's Lagna in one table. Parashari start rules (kendra step, movable/fixed/dual, odd/even, element, the five unequal Trimsamsa bands) are encoded once in `js/vargas.js`, and the engine's own D9 delegates to them. D5/D6/D8/D11 are deliberately omitted — BPHS has no rule for them and published schemes disagree, so Satya says so instead of printing a confident wrong chart.
+9. **Ashtakavarga** — Bhinnashtakavarga for the seven grahas and the 337-bindu Sarvashtakavarga, house by house with classical strong/average/weak bands. Tables are asserted against their classical totals at load, so a typo breaks the build instead of a reading.
+10. **Ashtakoota matching (36 gunas)** — Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot, Nadi, each with its points, the fact that produced them and a note; manglik for both charts; classical exceptions are named but **not** silently applied.
+11. **Yogas & doshas** — Gaja Kesari, Budha-Aditya (with combustion check), Chandra-Mangala, Dharma-Karmadhipati Raja, Dhana, Vipreet Raja, Kemadruma, Sakata, Kuja dosha, vargottama; Kaal Sarp is included but explicitly labelled non-classical. Every line cites BPHS / Phaladeepika / Saravali.
+12. **Birth-time sensitivity** — recomputes the entire chart at ±5/15/30/60 minutes and tells you which conclusions survive, how many minutes until the Lagna changes sign, and which grahas change house. No other astrology app does this.
+13. **Kundli export** — one click writes a self-contained HTML kundli (inline SVG chart, planet table, vargas, Ashtakavarga, yogas, dasha, sensitivity note) to `Downloads/Satya/`; open it anywhere and Print → Save as PDF. No PDF library, no server, no watermark.
+14. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
 
 ---
 
@@ -88,6 +90,9 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/match.js            # Ashtakoota (36 gunas) + manglik, with per-koota evidence
   js/yogas.js            # 11 classical yoga/dosha rules, each with a citation
   js/sensitivity.js      # Birth-time sensitivity: what flips at ±1 hour
+  js/panchang-plus.js    # Full panchang, choghadiya, hora, Gulika/Yamaganda/Abhijit
+  js/gochar.js           # Transits, Sade Sati windows, Varshphal (solar return)
+  js/report.js           # Self-contained printable kundli document
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
                          # Reading Audit heuristics + determinism hash
   js/ledger.js           # Local-first prediction ledger & scorecard
@@ -98,6 +103,7 @@ android/                 # Native Android WebView host (Gradle project, Java 17)
 .github/workflows/android.yml   # CI: runs tests, builds & uploads app-debug.apk
 tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, validation
   tests/features.test.js   # vargas, ashtakavarga, matching, yogas, dasha depth, KP, sensitivity
+  tests/panchang.test.js   # panchang limbs, weekday tables, choghadiya, hora, transits, varshphal
   tests/precision.test.js  # astronomy accuracy: Meeus examples + full VSOP87 comparison
   tests/ui.test.js         # UI tests: jsdom click-through of every tab and risky flow
   tools/build-ephemeris-data.js  # regenerates the coefficient tables (npm run data)

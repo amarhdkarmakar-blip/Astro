@@ -33,6 +33,8 @@ Two different products solving the same job. This document compares **your app (
 | **Offline** | Core charts offline, AI/paid features need network | 100% offline, installable PWA + APK | **Satya** |
 | **Languages** | 17 | English only | **AstroSage** |
 | **Human astrologers** | Yes — the core business | No | **AstroSage** |
+| **Panchang & muhurta** | Full panchang, Choghadiya, Hora, Rahu Kaal, Gulika, Abhijit, muhurat search, festival calendar | Five limbs + **Choghadiya day/night, 24 horas, Rahu Kaal/Yamaganda/Gulika, Abhijit**, computed from your own city's sunrise; no muhurat *search* or festival calendar yet | **Close — AstroSage still has muhurat search & festivals** |
+| **Transits & annual chart** | Gochar, Sade Sati, Varshphal (paid reports) | **Every graha's transit house from Lagna and Moon, Sade Sati windows with real ingress dates, Varshphal solar-return chart with Muntha**, all free and reproducible | **Satya** |
 | **Kundli export** | Built-in PDF reports (paid tiers) | **Self-contained HTML kundli page** (inline SVG chart, all tables), one click, then Print → Save as PDF; writes to `Downloads/Satya/` through a native bridge, no server | **Tie — Satya free, AstroSage more polished** |
 | **Matching / muhurat / panchang depth** | Full 36-guna matching, muhurat, PDF, festivals, horoscope 2026 | **Full Ashtakoota with every koota's points, fact and note**, manglik for both charts, panchang (tithi, nakshatra, sunrise/sunset, Rahu Kaal), dasha to 5 levels; still no muhurat search or festival calendar | **AstroSage** (muhurat, PDF, festivals) |
 | **Navigation & density** | Very dense: dozens of sections, banners, wallets | 5 tabs, one job each | **Satya** |
@@ -97,12 +99,12 @@ These are architectural, not cosmetic:
 |---|---|---|
 | 1 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
 | 2 | City atlas with DST auto-correction (PDF-ready kundli page shipped) | Last table-stakes item AstroSage still wins on |
-| 3 | Shadbala, Vimshopaka Bala, Varshphal, Udu dasha | The last breadth items AstroSage has and Satya does not |
+| 3 | Shadbala, Vimshopaka Bala, Udu dasha, muhurat search, festival calendar | The last breadth items AstroSage has and Satya does not |
 | 3b | D5/D6/D8/D11 | Only if a defensible recension is chosen — the sources genuinely conflict, so Satya leaves them out and says why |
 | 4 | Prashna flow for unknown birth times | Large underserved segment |
 | 5 | Muhurat search + festival calendar | High-volume utility features |
 
-Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**.
+Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**, **full panchang + choghadiya/hora**, **transits + Sade Sati**, **Varshphal**.
 
 ---
 
