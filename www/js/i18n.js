@@ -1,0 +1,482 @@
+/* Satya · भाषा · interface languages (English, हिन्दी, ଓଡ଼ିଆ) — UMD, pure
+ *
+ * A small translation layer rather than a rewrite: the UI is rendered in
+ * English, then this module walks the DOM once and swaps the chrome — section
+ * titles, card headings, buttons, table labels, weekdays, planet names, grades.
+ *
+ * Two things are deliberate.
+ *
+ * 1. It translates *labels*, never the explanatory notes. Satya's long notes
+ *    are the argument the app makes; machine-ish translations of them would be
+ *    worse than English. The app says so in the language card instead of
+ *    pretending the whole interface is translated.
+ *
+ * 2. Odia and Hindi get the technical vocabulary, not a transliteration of the
+ *    English: ଷଡବଳ, ବିଂଶୋପକ ବଳ, ଅଷ୍ଟକୂଟ, ଗୋଚର, ପ୍ରଶ୍ନ. If a term is untranslated it
+ *    shows in English, which is honest; a wrong one would not be.
+ */
+(function (root, factory) {
+  const isNode = typeof module === 'object' && module.exports;
+  const api = factory();
+  if (isNode) module.exports = api;
+  else root.SatyaI18n = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const STORAGE_KEY = 'satya.lang';
+
+  const LANGUAGES = [
+    { code: 'en', label: 'English', native: 'English', script: 'latin' },
+    { code: 'hi', label: 'हिन्दी', native: 'हिन्दी', script: 'deva' },
+    { code: 'od', label: 'ଓଡ଼ିଆ', native: 'ଓଡ଼ିଆ', script: 'odia' }
+  ];
+
+  /** Tab bar labels: the word that replaces the Devanagari heading. */
+  const TABS = {
+    chart: { hi: 'कुंडली', od: 'କୁଣ୍ଡଳୀ' },
+    match: { hi: 'मिलान', od: 'ମିଳାନ' },
+    ask: { hi: 'प्रश्न', od: 'ପ୍ରଶ୍ନ' },
+    ledger: { hi: 'पंजी', od: 'ପଞ୍ଜି' },
+    audit: { hi: 'परीक्षा', od: 'ପରୀକ୍ଷା' },
+    more: { hi: 'अधिक', od: 'ଅଧିକ' }
+  };
+
+  /**
+   * The dictionary. Keys are the exact strings the renderer emits; values are
+   * { hi, od }. Bilingual section titles drop their English half in Hindi and
+   * become Odia in Odia.
+   */
+  const DICT = {
+    /* ---- section titles */
+    'अष्टकवर्ग · Ashtakavarga': { hi: 'अष्टकवर्ग', od: 'ଅଷ୍ଟକବର୍ଗ' },
+    'आपका डेटा · Your data': { hi: 'आपका डेटा', od: 'ଆପଣଙ୍କ ତଥ୍ୟ' },
+    'उडु दशा · Nakshatra dashas': { hi: 'उडु दशा', od: 'ଉଡୁ ଦଶା' },
+    'गोचर · Transits & Sade Sati': { hi: 'गोचर', od: 'ଗୋଚର' },
+    'जन्म विवरण · Birth profile': { hi: 'जन्म विवरण', od: 'ଜନ୍ମ ବିବରଣୀ' },
+    'जन्म समय संवेदनशीलता · Birth-time sensitivity': { hi: 'जन्म समय संवेदनशीलता', od: 'ଜନ୍ମ ସମୟ ସମ୍ବେଦନଶୀଳତା' },
+    'पंजी · Prediction Ledger': { hi: 'पंजी', od: 'ପଞ୍ଜି' },
+    'परीक्षा · Reading Audit': { hi: 'परीक्षा', od: 'ପରୀକ୍ଷା' },
+    'प्रश्न · Ask your chart': { hi: 'प्रश्न', od: 'ପ୍ରଶ୍ନ' },
+    'प्रश्न कुंडली · Prashna chart': { hi: 'प्रश्न कुंडली', od: 'ପ୍ରଶ୍ନ କୁଣ୍ଡଳୀ' },
+    'फलादेश · Your evidence-backed reading': { hi: 'फलादेश', od: 'ଫଳାଦେଶ' },
+    'मिलान · Compatibility (Ashtakoota)': { hi: 'मिलान', od: 'ମିଳାନ' },
+    'मुहूर्त · Find a time': { hi: 'मुहूर्त', od: 'ମୁହୂର୍ତ୍ତ' },
+    'योग एवं दोष · Yogas & doshas': { hi: 'योग एवं दोष', od: 'ଯୋଗ ଓ ଦୋଷ' },
+    'विंशोत्तरी दशा · Vimshottari, five levels': { hi: 'विंशोत्तरी दशा', od: 'ବିଂଶୋତ୍ତରୀ ଦଶା' },
+    'विंशोपक बल · Twenty-point strength': { hi: 'विंशोपक बल', od: 'ବିଂଶୋପକ ବଳ' },
+    'षड्बल · Six-fold strength': { hi: 'षड्बल', od: 'ଷଡବଳ' },
+    'षड्बल विवरण · The six heads': { hi: 'षड्बल विवरण', od: 'ଷଡବଳ ବିବରଣୀ' },
+    'वर्ग विश्व · Where the points came from': { hi: 'वर्ग विश्व', od: 'ବର୍ଗ ବିଶ୍ୱ' },
+    'हमारा संकल्प · Our promise': { hi: 'हमारा संकल्प', od: 'ଆମର ସଂକଳ୍ପ' },
+    'काल विभाग · Avoid / prefer': { hi: 'काल विभाग', od: 'କାଳ ବିଭାଗ' },
+    'चौघड़िया · Choghadiya': { hi: 'चौघड़िया', od: 'ଚୌଘଡ଼ିଆ' },
+    'जन्म पंचांग · Panchang at birth': { hi: 'जन्म पंचांग', od: 'ଜନ୍ମ ପଞ୍ଚାଙ୍ଗ' },
+    'महादशा क्रम · Mahadasha sequence': { hi: 'महादशा क्रम', od: 'ମହାଦଶା କ୍ରମ' },
+    'योगिनी दशा · Yogini': { hi: 'योगिनी दशा', od: 'ଯୋଗିନୀ ଦଶା' },
+    'षोडशवर्ग · Divisional charts': { hi: 'षोडशवर्ग', od: 'ଷୋଡଶବର୍ଗ' },
+    'होरा · Planetary hours': { hi: 'होरा', od: 'ହୋରା' },
+    'Day choghadiya (8 slots)': { hi: 'दिन चौघड़िया (8 खंड)', od: 'ଦିନ ଚୌଘଡ଼ିଆ (8 ଖଣ୍ଡ)' },
+    'Night choghadiya (8 slots)': { hi: 'रात्रि चौघड़िया (8 खंड)', od: 'ରାତ୍ରି ଚୌଘଡ଼ିଆ (8 ଖଣ୍ଡ)' },
+    'All 24 horas': { hi: 'सभी 24 होरा', od: 'ସମସ୍ତ 24 ହୋରା' },
+    'Sunrise': { hi: 'सूर्योदय', od: 'ସୂର୍ଯ୍ୟୋଦୟ' },
+    'Sunset': { hi: 'सूर्यास्त', od: 'ସୂର୍ଯ୍ୟାସ୍ତ' },
+    'अष्टकूट · The eight kootas': { hi: 'अष्टकूट', od: 'ଅଷ୍ଟକୂଟ' },
+    'Logged claims': { hi: 'दर्ज दावे', od: 'ଦର୍ଜ ଦାବି' },
+    'Manipulation signals': { hi: 'हेरफेर के संकेत', od: 'ହେରଫେର ସଙ୍କେତ' },
+
+    /* ---- the language card itself */
+    'भाषा · Language': { hi: 'भाषा', od: 'ଭାଷା' },
+    'इंटरफ़ेस की भाषा': { hi: 'इंटरफ़ेस की भाषा', od: 'ଇଣ୍ଟରଫେସ ଭାଷା' },
+
+    /* ---- card headings */
+    'Which graha actually has strength': { hi: 'कौन सा ग्रह बलवान है', od: 'କେଉଁ ଗ୍ରହ ବଳବାନ' },
+    'Does the dignity survive the vargas?': { hi: 'क्या गरिमा वर्गों में टिकती है?', od: 'ବର୍ଗରେ ମର୍ଯ୍ୟାଦା ରହିଥାଏ କି?' },
+    'Time factors that moved the numbers': { hi: 'जिन समय-कारकों ने संख्या बदली', od: 'ଯେଉଁ ସମୟ ଉପାଦାନ ସଂଖ୍ୟା ବଦଳାଇଲା' },
+    'How this was computed': { hi: 'यह कैसे निकाला गया', od: 'ଏହା କିପରି ଗଣନା ହେଲା' },
+    'How these were cast': { hi: 'ये कैसे बने', od: 'ଏଗୁଡ଼ିକ କିପରି ଗଣନା ହେଲା' },
+    'Apply to this chart?': { hi: 'इस कुंडली पर लागू?', od: 'ଏହି କୁଣ୍ଡଳୀରେ ଲାଗୁ?' },
+    'Next festivals': { hi: 'आगामी पर्व', od: 'ଆଗାମୀ ପର୍ବ' },
+    'What is the occasion?': { hi: 'अवसर क्या है?', od: 'ଅବସର କଣ?' },
+    'Where the grahas are now': { hi: 'ग्रह अब कहाँ हैं', od: 'ଗ୍ରହମାନେ ଏବେ କେଉଁଠି' },
+    'Graha positions': { hi: 'ग्रह स्थिति', od: 'ଗ୍ରହ ସ୍ଥିତି' },
+    'What the chart shows': { hi: 'कुंडली क्या दिखाती है', od: 'କୁଣ୍ଡଳୀ କଣ ଦେଖାଏ' },
+    'What your chart actually says': { hi: 'आपकी कुंडली वास्तव में क्या कहती है', od: 'ଆପଣଙ୍କ କୁଣ୍ଡଳୀ ପ୍ରକୃତରେ କଣ କହେ' },
+    'Stability check': { hi: 'स्थिरता जाँच', od: 'ସ୍ଥିରତା ଯାଞ୍ଚ' },
+    'Accuracy by topic': { hi: 'विषय-वार शुद्धता', od: 'ବିଷୟ ଅନୁସାରେ ଶୁଦ୍ଧତା' },
+    'Import ledger': { hi: 'पंजी आयात', od: 'ପଞ୍ଜି ଆମଦାନୀ' },
+    'Birth profile': { hi: 'जन्म विवरण', od: 'ଜନ୍ମ ବିବରଣୀ' },
+    "Partner's birth details": { hi: 'साथी का जन्म विवरण', od: 'ସାଥୀଙ୍କ ଜନ୍ମ ବିବରଣୀ' },
+    'Resolution note': { hi: 'संकल्प टिप्पणी', od: 'ସଂକଳ୍ପ ଟିପ୍ପଣୀ' },
+    'Sarvashtakavarga by house': { hi: 'भाव-वार सर्वाष्टकवर्ग', od: 'ଭାବ ଅନୁସାରେ ସର୍ବାଷ୍ଟକବର୍ଗ' },
+    'Sade Sati': { hi: 'साढ़े साती', od: 'ସାଢ଼େ ସାତୀ' },
+
+    /* ---- buttons and switch labels */
+    'Edit birth profile': { hi: 'जन्म विवरण बदलें', od: 'ଜନ୍ମ ବିବରଣୀ ବଦଳାନ୍ତୁ' },
+    'Export all data': { hi: 'सारा डेटा निर्यात करें', od: 'ସମସ୍ତ ତଥ୍ୟ ରପ୍ତାନି କରନ୍ତୁ' },
+    'Erase everything': { hi: 'सब कुछ मिटाएँ', od: 'ସବୁ କିଛି ଲିଭାନ୍ତୁ' },
+    'Kundli page (PDF-ready)': { hi: 'कुंडली पृष्ठ (PDF)', od: 'କୁଣ୍ଡଳୀ ପୃଷ୍ଠା (PDF)' },
+    'Search the next 45 days': { hi: 'अगले 45 दिन खोजें', od: 'ଆଗାମୀ ୪୫ ଦିନ ଖୋଜନ୍ତୁ' },
+    'Chart': { hi: 'कुंडली', od: 'କୁଣ୍ଡଳୀ' },
+    'Match': { hi: 'मिलान', od: 'ମିଳାନ' },
+    'Ask': { hi: 'प्रश्न', od: 'ପ୍ରଶ୍ନ' },
+    'Ledger': { hi: 'पंजी', od: 'ପଞ୍ଜି' },
+    'Audit': { hi: 'परीक्षा', od: 'ପରୀକ୍ଷା' },
+    'More': { hi: 'अधिक', od: 'ଅଧିକ' },
+
+    /* ---- common labels */
+    'Sunrise / Sunset': { hi: 'सूर्योदय / सूर्यास्त', od: 'ସୂର୍ଯ୍ୟୋଦୟ / ସୂର୍ଯ୍ୟାସ୍ତ' },
+    'Moon sign': { hi: 'चंद्र राशि', od: 'ଚନ୍ଦ୍ର ରାଶି' },
+    'Nakshatra': { hi: 'नक्षत्र', od: 'ନକ୍ଷତ୍ର' },
+    'Lagna': { hi: 'लग्न', od: 'ଲଗ୍ନ' },
+    'Lagna lord': { hi: 'लग्नेश', od: 'ଲଗ୍ନେଶ' },
+    'Ayanamsa': { hi: 'अयनांश', od: 'ଅୟନାଂଶ' },
+    'Tithi': { hi: 'तिथि', od: 'ତିଥି' },
+    'Nitya yoga': { hi: 'नित्य योग', od: 'ନିତ୍ୟ ଯୋଗ' },
+    'Karana': { hi: 'करण', od: 'କରଣ' },
+    'Rahu Kaal': { hi: 'राहु काल', od: 'ରାହୁ କାଳ' },
+    'Gulika Kaal': { hi: 'गुलिक काल', od: 'ଗୁଲିକ କାଳ' },
+    'Yamaganda': { hi: 'यमगंड', od: 'ଯମଗଣ୍ଡ' },
+    'Abhijit (auspicious)': { hi: 'अभिजित (शुभ)', od: 'ଅଭିଜିତ (ଶୁଭ)' },
+    'Day length': { hi: 'दिनमान', od: 'ଦିନମାନ' },
+    'Claims logged': { hi: 'दर्ज दावे', od: 'ଦର୍ଜ ଦାବି' },
+    'Storage': { hi: 'भंडारण', od: 'ଭଣ୍ଡାରଣ' },
+    'Network calls': { hi: 'नेटवर्क कॉल', od: 'ନେଟୱର୍କ କଲ' },
+    'Hash': { hi: 'हैश', od: 'ହ୍ୟାସ୍' },
+    'Opens with': { hi: 'आरंभ', od: 'ଆରମ୍ଭ' },
+    'Running now': { hi: 'अभी चल रहा', od: 'ବର୍ତ୍ତମାନ ଚାଲିଛି' },
+    'balance': { hi: 'शेष', od: 'ଅବଶିଷ୍ଟ' },
+    'past': { hi: 'बीता', od: 'ଗତ' },
+    'day': { hi: 'दिन', od: 'ଦିନ' },
+    'night': { hi: 'रात', od: 'ରାତି' },
+    'Default udu dasha': { hi: 'मूल उडु दशा', od: 'ମୂଳ ଉଡୁ ଦଶା' },
+    'Conditional dashas that apply': { hi: 'लागू सशर्त दशाएँ', od: 'ଲାଗୁ ଶର୍ତ୍ତୀୟ ଦଶା' },
+    'Shodashavarga': { hi: 'षोडशवर्ग', od: 'ଷୋଡଶବର୍ଗ' },
+    'Shadvarga': { hi: 'षड्वर्ग', od: 'ଷଡବର୍ଗ' },
+    'Saptavarga': { hi: 'सप्तवर्ग', od: 'ସପ୍ତବର୍ଗ' },
+    'Dashavarga': { hi: 'दशवर्ग', od: 'ଦଶବର୍ଗ' },
+
+    /* ---- grades and qualities */
+    'full results': { hi: 'पूर्ण फल', od: 'ପୂର୍ଣ୍ଣ ଫଳ' },
+    'middling results': { hi: 'मध्यम फल', od: 'ମଧ୍ୟମ ଫଳ' },
+    'some results': { hi: 'अल्प फल', od: 'ଅଳ୍ପ ଫଳ' },
+    'cannot deliver': { hi: 'निष्फल', od: 'ନିଷ୍ଫଳ' },
+    'best': { hi: 'उत्तम', od: 'ଉତ୍ତମ' },
+    'good': { hi: 'शुभ', od: 'ଶୁଭ' },
+    'neutral': { hi: 'सामान्य', od: 'ସାଧାରଣ' },
+    'avoid': { hi: 'टालें', od: 'ଏଡ଼ାନ୍ତୁ' },
+    'applies': { hi: 'लागू', od: 'ଲାଗୁ' },
+    'partly applies': { hi: 'आंशिक लागू', od: 'ଆଂଶିକ ଲାଗୁ' },
+    'does not apply': { hi: 'लागू नहीं', od: 'ଲାଗୁ ନାହିଁ' },
+    'Shukla': { hi: 'शुक्ल', od: 'ଶୁକ୍ଳ' },
+    'Krishna': { hi: 'कृष्ण', od: 'କୃଷ୍ଣ' },
+
+    /* ---- weekdays */
+    'Sunday': { hi: 'रविवार', od: 'ରବିବାର' },
+    'Monday': { hi: 'सोमवार', od: 'ସୋମବାର' },
+    'Tuesday': { hi: 'मंगलवार', od: 'ମଙ୍ଗଳବାର' },
+    'Wednesday': { hi: 'बुधवार', od: 'ବୁଧବାର' },
+    'Thursday': { hi: 'गुरुवार', od: 'ଗୁରୁବାର' },
+    'Friday': { hi: 'शुक्रवार', od: 'ଶୁକ୍ରବାର' },
+    'Saturday': { hi: 'शनिवार', od: 'ଶନିବାର' },
+
+    /* ---- grahas and their sign names */
+    'Sun': { hi: 'सूर्य', od: 'ସୂର୍ଯ୍ୟ' },
+    'Moon': { hi: 'चंद्र', od: 'ଚନ୍ଦ୍ର' },
+    'Mars': { hi: 'मंगल', od: 'ମଙ୍ଗଳ' },
+    'Mercury': { hi: 'बुध', od: 'ବୁଧ' },
+    'Jupiter': { hi: 'गुरु', od: 'ଗୁରୁ' },
+    'Venus': { hi: 'शुक्र', od: 'ଶୁକ୍ର' },
+    'Saturn': { hi: 'शनि', od: 'ଶନି' },
+    'Rahu': { hi: 'राहु', od: 'ରାହୁ' },
+    'Ketu': { hi: 'केतु', od: 'କେତୁ' },
+    'Aries': { hi: 'मेष', od: 'ମେଷ' },
+    'Taurus': { hi: 'वृष', od: 'ବୃଷ' },
+    'Gemini': { hi: 'मिथुन', od: 'ମିଥୁନ' },
+    'Cancer': { hi: 'कर्क', od: 'କର୍କଟ' },
+    'Leo': { hi: 'सिंह', od: 'ସିଂହ' },
+    'Virgo': { hi: 'कन्या', od: 'କନ୍ୟା' },
+    'Libra': { hi: 'तुला', od: 'ତୁଳା' },
+    'Scorpio': { hi: 'वृश्चिक', od: 'ବିଛା' },
+    'Sagittarius': { hi: 'धनु', od: 'ଧନୁ' },
+    'Capricorn': { hi: 'मकर', od: 'ମକର' },
+    'Aquarius': { hi: 'कुंभ', od: 'କୁମ୍ଭ' },
+    'Pisces': { hi: 'मीन', od: 'ମୀନ' }
+  };
+
+  /**
+   * Word-level tables, for the data strings the engine emits inside a sentence:
+   * "Krishna Ashtami 74%", "Hasta 3 · Moon", "बुध Mercury". Whole words only,
+   * longest first, so गुरु never eats the start of गुरुवार.
+   */
+  const LATIN_TOKENS = {
+    /* grahas */
+    Sun: { hi: 'सूर्य', od: 'ସୂର୍ଯ୍ୟ' }, Moon: { hi: 'चंद्र', od: 'ଚନ୍ଦ୍ର' },
+    Mars: { hi: 'मंगल', od: 'ମଙ୍ଗଳ' }, Mercury: { hi: 'बुध', od: 'ବୁଧ' },
+    Jupiter: { hi: 'गुरु', od: 'ଗୁରୁ' }, Venus: { hi: 'शुक्र', od: 'ଶୁକ୍ର' },
+    Saturn: { hi: 'शनि', od: 'ଶନି' }, Rahu: { hi: 'राहु', od: 'ରାହୁ' }, Ketu: { hi: 'केतु', od: 'କେତୁ' },
+    /* signs */
+    Aries: { hi: 'मेष', od: 'ମେଷ' }, Taurus: { hi: 'वृष', od: 'ବୃଷ' },
+    Gemini: { hi: 'मिथुन', od: 'ମିଥୁନ' }, Cancer: { hi: 'कर्क', od: 'କର୍କଟ' },
+    Leo: { hi: 'सिंह', od: 'ସିଂହ' }, Virgo: { hi: 'कन्या', od: 'କନ୍ୟା' },
+    Libra: { hi: 'तुला', od: 'ତୁଳା' }, Scorpio: { hi: 'वृश्चिक', od: 'ବିଛା' },
+    Sagittarius: { hi: 'धनु', od: 'ଧନୁ' }, Capricorn: { hi: 'मकर', od: 'ମକର' },
+    Aquarius: { hi: 'कुंभ', od: 'କୁମ୍ଭ' }, Pisces: { hi: 'मीन', od: 'ମୀନ' },
+    /* weekdays */
+    Sunday: { hi: 'रविवार', od: 'ରବିବାର' }, Monday: { hi: 'सोमवार', od: 'ସୋମବାର' },
+    Tuesday: { hi: 'मंगलवार', od: 'ମଙ୍ଗଳବାର' }, Wednesday: { hi: 'बुधवार', od: 'ବୁଧବାର' },
+    Thursday: { hi: 'गुरुवार', od: 'ଗୁରୁବାର' }, Friday: { hi: 'शुक्रवार', od: 'ଶୁକ୍ରବାର' },
+    Saturday: { hi: 'शनिवार', od: 'ଶନିବାର' },
+    /* paksha and tithi */
+    Shukla: { hi: 'शुक्ल', od: 'ଶୁକ୍ଳ' }, Krishna: { hi: 'कृष्ण', od: 'କୃଷ୍ଣ' },
+    Pratipada: { hi: 'प्रतिपदा', od: 'ପ୍ରତିପଦା' }, Dwitiya: { hi: 'द्वितीया', od: 'ଦ୍ୱିତୀୟା' },
+    Tritiya: { hi: 'तृतीया', od: 'ତୃତୀୟା' }, Chaturthi: { hi: 'चतुर्थी', od: 'ଚତୁର୍ଥୀ' },
+    Panchami: { hi: 'पंचमी', od: 'ପଞ୍ଚମୀ' }, Shashthi: { hi: 'षष्ठी', od: 'ଷଷ୍ଠୀ' },
+    Saptami: { hi: 'सप्तमी', od: 'ସପ୍ତମୀ' }, Ashtami: { hi: 'अष्टमी', od: 'ଅଷ୍ଟମୀ' },
+    Navami: { hi: 'नवमी', od: 'ନବମୀ' }, Dashami: { hi: 'दशमी', od: 'ଦଶମୀ' },
+    Ekadashi: { hi: 'एकादशी', od: 'ଏକାଦଶୀ' }, Dwadashi: { hi: 'द्वादशी', od: 'ଦ୍ୱାଦଶୀ' },
+    Trayodashi: { hi: 'त्रयोदशी', od: 'ତ୍ରୟୋଦଶୀ' }, Chaturdashi: { hi: 'चतुर्दशी', od: 'ଚତୁର୍ଦ୍ଦଶୀ' },
+    Purnima: { hi: 'पूर्णिमा', od: 'ପୂର୍ଣ୍ଣିମା' }, Amavasya: { hi: 'अमावस्या', od: 'ଅମାବାସ୍ୟା' },
+    /* nakshatra */
+    Ashwini: { hi: 'अश्विनी', od: 'ଅଶ୍ୱିନୀ' }, Bharani: { hi: 'भरणी', od: 'ଭରଣୀ' },
+    Krittika: { hi: 'कृत्तिका', od: 'କୃତ୍ତିକା' }, Rohini: { hi: 'रोहिणी', od: 'ରୋହିଣୀ' },
+    Mrigashira: { hi: 'मृगशिरा', od: 'ମୃଗଶିରା' }, Ardra: { hi: 'आर्द्रा', od: 'ଆର୍ଦ୍ରା' },
+    Punarvasu: { hi: 'पुनर्वसु', od: 'ପୁନର୍ବସୁ' }, Pushya: { hi: 'पुष्य', od: 'ପୁଷ୍ୟା' },
+    Ashlesha: { hi: 'आश्लेषा', od: 'ଆଶ୍ଲେଷା' }, Magha: { hi: 'मघा', od: 'ମଘା' },
+    Hasta: { hi: 'हस्त', od: 'ହସ୍ତା' }, Chitra: { hi: 'चित्रा', od: 'ଚିତ୍ରା' },
+    Swati: { hi: 'स्वाति', od: 'ସ୍ୱାତୀ' }, Vishakha: { hi: 'विशाखा', od: 'ବିଶାଖା' },
+    Anuradha: { hi: 'अनुराधा', od: 'ଅନୁରାଧା' }, Jyeshtha: { hi: 'ज्येष्ठा', od: 'ଜ୍ୟେଷ୍ଠା' },
+    Mula: { hi: 'मूल', od: 'ମୂଳା' }, Shravana: { hi: 'श्रवण', od: 'ଶ୍ରବଣା' },
+    Dhanishta: { hi: 'धनिष्ठा', od: 'ଧନିଷ୍ଠା' }, Shatabhisha: { hi: 'शतभिषा', od: 'ଶତଭିଷା' },
+    Revati: { hi: 'रेवती', od: 'ରେବତୀ' },
+    /* choghadiya */
+    Udveg: { hi: 'उद्वेग', od: 'ଉଦ୍ବେଗ' }, Char: { hi: 'चर', od: 'ଚର' },
+    Labh: { hi: 'लाभ', od: 'ଲାଭ' }, Amrit: { hi: 'अमृत', od: 'ଅମୃତ' },
+    Kaal: { hi: 'काल', od: 'କାଳ' }, Shubh: { hi: 'शुभ', od: 'ଶୁଭ' }, Rog: { hi: 'रोग', od: 'ରୋଗ' },
+    /* karana */
+    Kimstughna: { hi: 'किंस्तुघ्न', od: 'କିଂସ୍ତୁଘ୍ନ' }, Bava: { hi: 'बव', od: 'ବବ' },
+    Balava: { hi: 'बालव', od: 'ବାଲବ' }, Kaulava: { hi: 'कौलव', od: 'କୌଳବ' },
+    Taitila: { hi: 'तैतिल', od: 'ତୈତିଳ' }, Gara: { hi: 'गर', od: 'ଗର' },
+    Vanija: { hi: 'वणिज', od: 'ବଣିଜ' }, Vishti: { hi: 'विष्टि', od: 'ବିଷ୍ଟି' },
+    Shakuni: { hi: 'शकुनि', od: 'ଶକୁନି' }, Chatushpada: { hi: 'चतुष्पद', od: 'ଚତୁଷ୍ପଦ' },
+    Naga: { hi: 'नाग', od: 'ନାଗ' },
+    now: { hi: 'अभी', od: 'ବର୍ତ୍ତମାନ' }, vara: { hi: 'वार', od: 'ବାର' },
+    paksha: { hi: 'पक्ष', od: 'ପକ୍ଷ' }, hora: { hi: 'होरा', od: 'ହୋରା' },
+    Mahadasha: { hi: 'महादशा', od: 'ମହାଦଶା' }, Antara: { hi: 'अंतर', od: 'ଅନ୍ତର' },
+    antara: { hi: 'अंतर', od: 'ଅନ୍ତର' }, mahadasha: { hi: 'महादशा', od: 'ମହାଦଶା' }
+  };
+
+  /** Devanagari data tokens, mapped to Odia in Odia mode only. */
+  const DEVA_TO_ODIA = {
+    'सूर्य': 'ସୂର୍ଯ୍ୟ', 'चंद्र': 'ଚନ୍ଦ୍ର', 'चन्द्र': 'ଚନ୍ଦ୍ର', 'मंगल': 'ମଙ୍ଗଳ', 'बुध': 'ବୁଧ',
+    'गुरु': 'ଗୁରୁ', 'शुक्र': 'ଶୁକ୍ର', 'शनि': 'ଶନି', 'राहु': 'ରାହୁ', 'केतु': 'କେତୁ',
+    'मेष': 'ମେଷ', 'वृष': 'ବୃଷ', 'मिथुन': 'ମିଥୁନ', 'कर्क': 'କର୍କଟ', 'सिंह': 'ସିଂହ',
+    'कन्या': 'କନ୍ୟା', 'तुला': 'ତୁଳା', 'वृश्चिक': 'ବିଛା', 'धनु': 'ଧନୁ', 'मकर': 'ମକର',
+    'कुंभ': 'କୁମ୍ଭ', 'मीन': 'ମୀନ',
+    'रविवार': 'ରବିବାର', 'सोमवार': 'ସୋମବାର', 'मंगलवार': 'ମଙ୍ଗଳବାର', 'बुधवार': 'ବୁଧବାର',
+    'गुरुवार': 'ଗୁରୁବାର', 'शुक्रवार': 'ଶୁକ୍ରବାର', 'शनिवार': 'ଶନିବାର',
+    'उद्वेग': 'ଉଦ୍ବେଗ', 'चर': 'ଚର', 'लाभ': 'ଲାଭ', 'अमृत': 'ଅମୃତ', 'काल': 'କାଳ',
+    'शुभ': 'ଶୁଭ', 'रोग': 'ରୋଗ', 'साढ़े साती': 'ସାଢ଼େ ସାତୀ',
+    'पंचांग': 'ପଞ୍ଚାଙ୍ଗ', 'पर्व': 'ପର୍ବ',
+    'अष्टोत्तरी': 'ଅଷ୍ଟୋତ୍ତରୀ', 'षोडशोत्तरी': 'ଷୋଡଶୋତ୍ତରୀ',
+    'विंशोत्तरी': 'ବିଂଶୋତ୍ତରୀ', 'योगिनी': 'ଯୋଗିନୀ',
+    'विष्कुम्भ': 'ବିଷ୍କୁମ୍ଭ', 'प्रीति': 'ପ୍ରୀତି', 'आयुष्मान': 'ଆୟୁଷ୍ମାନ', 'सौभाग्य': 'ସୌଭାଗ୍ୟ',
+    'शोभन': 'ଶୋଭନ', 'अतिगण्ड': 'ଅତିଗଣ୍ଡ', 'सुकर्मा': 'ସୁକର୍ମା', 'धृति': 'ଧୃତି',
+    'शूल': 'ଶୂଳ', 'गण्ड': 'ଗଣ୍ଡ', 'वृद्धि': 'ବୃଦ୍ଧି', 'ध्रुव': 'ଧ୍ରୁବ',
+    'व्याघात': 'ବ୍ୟାଘାତ', 'हर्षण': 'ହର୍ଷଣ', 'वज्र': 'ବଜ୍ର', 'सिद्धि': 'ସିଦ୍ଧି',
+    'व्यतीपात': 'ବ୍ୟତିପାତ', 'वरीयान': 'ବରୀୟାନ', 'परिघ': 'ପରିଘ', 'शिव': 'ଶିବ',
+    'सिद्ध': 'ସିଦ୍ଧ', 'साध्य': 'ସାଧ୍ୟ', 'ब्रह्म': 'ବ୍ରହ୍ମା', 'इन्द्र': 'ଇନ୍ଦ୍ର',
+    'वैधृति': 'ବୈଧୃତି'
+  };
+
+  const DEVA_ODIA_KEYS = Object.keys(DEVA_TO_ODIA).sort((a, b) => b.length - a.length);
+  const LATIN_KEYS = Object.keys(LATIN_TOKENS).sort((a, b) => b.length - a.length);
+  const LATIN_RE = new RegExp('\\b(' + LATIN_KEYS.join('|') + ')\\b', 'g');
+
+  /** Strings that carry a number, translated by rule. */
+  const PATTERNS = [
+    { re: /^पर्व · Festivals (\d{4})$/, hi: m => `पर्व ${m[1]}`, od: m => `ପର୍ବ ${m[1]}` },
+    { re: /^उडु दशा · Nakshatra dashas$/, hi: () => 'उडु दशा', od: () => 'ଉଡୁ ଦଶା' },
+    { re: /^पंचांग · (.+)$/, hi: m => `पंचांग · ${m[1]}`, od: m => `ପଞ୍ଚାଙ୍ଗ · ${m[1]}` },
+    { re: /^मिलान · (.+) × (.+)$/, hi: m => `मिलान · ${m[1]} × ${m[2]}`, od: m => `ମିଳାନ · ${m[1]} × ${m[2]}` },
+    { re: /^All (\d+) festivals in (\d{4})$/, hi: m => `सभी ${m[1]} पर्व · ${m[2]}`, od: m => `ସମସ୍ତ ${m[1]} ପର୍ବ · ${m[2]}` },
+    { re: /^अष्टकूट · (.+)$/, hi: m => `अष्टकूट · ${m[1]}`, od: m => `ଅଷ୍ଟକୂଟ · ${m[1]}` }
+  ];
+
+  let lang = 'en';
+
+  function codes() { return LANGUAGES.map(l => l.code); }
+
+  function isSupported(code) { return codes().includes(code); }
+
+  function normalise(code) {
+    const c = String(code || '').trim().toLowerCase();
+    if (isSupported(c)) return c;
+    if (c.startsWith('hi')) return 'hi';
+    if (c.startsWith('or') || c.startsWith('od')) return 'od';
+    return 'en';
+  }
+
+  /** Translate one string; returns it unchanged when there is no translation. */
+  function t(text, code) {
+    const target = normalise(code || lang);
+    if (target === 'en') return text;
+    const key = String(text == null ? '' : text).trim();
+    const hit = DICT[key];
+    if (hit && hit[target]) return hit[target];
+    for (const p of PATTERNS) {
+      const m = key.match(p.re);
+      if (m) return p[target](m);
+    }
+    return text;
+  }
+
+  function load() {
+    try {
+      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
+      lang = normalise(stored || 'en');
+    } catch (e) {
+      lang = 'en';
+    }
+    return lang;
+  }
+
+  function save(code) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, code);
+    } catch (e) { /* private mode: the choice simply does not survive a reload */ }
+  }
+
+  const SKIP_TAGS = ['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT'];
+
+  /** Latin words, skipped when the row already carries the same word in script. */
+  function replaceLatin(raw, target, context) {
+    let out = '';
+    let last = 0;
+    LATIN_RE.lastIndex = 0;
+    let m;
+    while ((m = LATIN_RE.exec(raw))) {
+      const word = m[1];
+      const hit = LATIN_TOKENS[word];
+      const mapped = hit && hit[target];
+      out += raw.slice(last, m.index);
+      const seen = mapped && (raw.includes(mapped) || out.includes(mapped) || (context && context.includes(mapped)));
+      out += (mapped && !seen) ? mapped : word;
+      last = m.index + word.length;
+    }
+    out += raw.slice(last);
+    return out;
+  }
+
+  /** Devanagari → Odia, longest token first so गुरु never eats गुरुवार. */
+  function replaceDevanagari(raw, target) {
+    if (target !== 'od' || !/[\u0900-\u097F]/.test(raw)) return raw;
+    let out = raw;
+    for (const deva of DEVA_ODIA_KEYS) {
+      if (out.includes(deva)) out = out.split(deva).join(DEVA_TO_ODIA[deva]);
+    }
+    return out;
+  }
+
+  function replaceTokens(raw, target, context) {
+    return replaceLatin(replaceDevanagari(raw, target), target, context);
+  }
+
+  /** One text node: exact dictionary hit first, then a pattern, then word tokens. */
+  function translateSegment(raw, target) {
+    const key = raw.trim();
+    const whole = t(key, target);
+    if (whole !== key) return raw.replace(key, whole);
+    return replaceTokens(raw, target);
+  }
+
+  /** Swap every matching text node under `root`. Safe to run on every render. */
+  function translateTree(root, doc) {
+    const target = lang;
+    if (!root || !doc) return 0;
+    if (target === 'en') return 0;
+    let changed = 0;
+    const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    const usable = nodes.filter(node => {
+      const parent = node.parentNode;
+      if (!parent || SKIP_TAGS.includes(parent.tagName)) return false;
+      // the tab bar is written by applyChrome, not by the dictionary
+      if (parent.closest && parent.closest('.tab-label')) return false;
+      return node.nodeValue.trim().length > 1;
+    });
+
+    // Pass 1 — Devanagari data tokens to Odia, so pass 2 can see the twin and
+    // refuse to print the same word twice in one row.
+    if (target === 'od') {
+      for (const node of usable) {
+        const swapped = replaceDevanagari(node.nodeValue, target);
+        if (swapped !== node.nodeValue) { node.nodeValue = swapped; changed++; }
+      }
+    }
+
+    // Pass 2 — dictionary, patterns, then whole-word Latin tokens.
+    for (const node of usable) {
+      const raw = node.nodeValue;
+      const key = raw.trim();
+      if (!key) continue;
+      const whole = t(key, target);
+      if (whole !== key) { node.nodeValue = raw.replace(key, whole); changed++; continue; }
+      const cell = node.parentNode;
+      const row = (cell && cell.closest && cell.closest('.slot, .kv, .shad-row, .fest-row, .muhurat-row, tr, li')) || cell;
+      const context = row ? row.textContent : '';
+      const out = replaceLatin(raw, target, context);
+      if (out !== raw) { node.nodeValue = out; changed++; }
+    }
+    return changed;
+  }
+
+  /** Set the tab bar words and the document language. */
+  function applyChrome(doc) {
+    if (!doc) return;
+    const html = doc.documentElement;
+    if (html) html.setAttribute('lang', lang === 'od' ? 'or' : lang);
+    const body = doc.body;
+    if (body) {
+      body.classList.remove('lang-en', 'lang-hi', 'lang-od');
+      body.classList.add('lang-' + lang);
+    }
+    for (const [key, words] of Object.entries(TABS)) {
+      const label = doc.querySelector(`[data-tab="${key}"] .tab-label`);
+      if (!label) continue;
+      const first = Array.from(label.childNodes).find(n => n.nodeType === 3 && n.nodeValue.trim());
+      if (first) first.nodeValue = lang === 'en' ? first.nodeValue : words[lang];
+    }
+    const tagline = doc.querySelector('.brand-tag');
+    if (tagline) {
+      tagline.textContent = lang === 'hi' ? 'कुंडली जो अपने प्रमाण रखती है'
+        : lang === 'od' ? 'କୁଣ୍ଡଳୀ ଯିଏ ନିଜ ପ୍ରମାଣ ରଖେ'
+          : 'कुंडली जो अपने प्रमाण रखती है';
+    }
+  }
+
+  /** Full pass: chrome + tree. Called after every render. */
+  function apply(doc) {
+    const d = doc || (typeof document !== 'undefined' ? document : null);
+    if (!d) return 0;
+    load();
+    applyChrome(d);
+    return lang === 'en' ? 0 : translateTree(d.body || d, d);
+  }
+
+  function setLanguage(code, doc) {
+    lang = normalise(code);
+    save(lang);
+    if (doc) { applyChrome(doc); translateTree(doc.body, doc); }
+    return lang;
+  }
+
+  function current() { return lang; }
+
+  return {
+    STORAGE_KEY, LANGUAGES, TABS, DICT, PATTERNS, DEVA_TO_ODIA,
+    LATIN_TOKENS, codes, isSupported, normalise, t, load, save, current, setLanguage,
+    translateSegment, replaceTokens,
+    translateTree, applyChrome, apply
+  };
+});

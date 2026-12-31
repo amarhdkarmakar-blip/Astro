@@ -19,6 +19,7 @@
   const SHAD = window.SatyaShadbala;  // six-fold strength (Sthana/Dig/Kala/Cheshta/Naisargika/Drik)
   const VIMP = window.SatyaVimshopaka; // twenty-point varga strength
   const UDU = window.SatyaUdu;         // conditional nakshatra dashas (Ashtottari, Shodashottari)
+  const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -938,6 +939,19 @@
       </div>`;
   }
 
+  function languageCard() {
+    const current = I18N.current();
+    const buttons = I18N.LANGUAGES.map(l =>
+      `<button class="btn sm ${l.code === current ? 'primary' : ''}" data-action="set-lang" data-value="${l.code}">${esc(l.native)}</button>`).join('');
+    return `<div class="section-title">भाषा · Language</div>
+      <div class="card">
+        <div class="card-head"><h2>इंटरफ़ेस की भाषा</h2><span class="pill gold">${esc(I18N.LANGUAGES.find(l => l.code === current).native)}</span></div>
+        <div class="row wrap" style="margin-bottom:8px">${buttons}</div>
+        <p class="tiny muted">Headings, buttons, table labels, weekday and graha names are translated. The long explanatory notes stay in English on purpose: they are the argument this app makes, and a machine-flat translation of an argument is worse than the original. Saying so is cheaper than pretending the whole interface is localised.</p>
+        <p class="tiny muted" style="margin-top:6px">The technical vocabulary is not transliterated — Odia reads ଷଡବଳ, ବିଂଶୋପକ ବଳ, ଅଷ୍ଟକୂଟ, ଗୋଚର, ପ୍ରଶ୍ନ. If a term has no agreed translation it stays in English until it has one.</p>
+      </div>`;
+  }
+
   function vimshopakaCard() {
     const c = safeChart();
     const v = vimshopakaData(c);
@@ -1065,6 +1079,7 @@
       `<div class="kv"><span class="k">${esc(m.lord)} mahadasha</span><span class="v num">${new Date(m.start).toISOString().slice(0, 10)} → ${new Date(m.end).toISOString().slice(0, 10)}</span></div>`).join('');
     const s = L.scorecard();
     return `
+      ${languageCard()}
       ${panchangCard(day)}
       ${muhuratCard(state.muhuratResult)}
       ${festivalCard()}
@@ -1139,6 +1154,9 @@
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
     const c = safeChart();
     document.getElementById('profileChip').textContent = `${state.profile.name} · ${E.SIGNS[c.ascendantSign].short}`;
+    // The screen is rebuilt in English every time; the language layer swaps the
+    // chrome afterwards, so a new card is translated the moment it appears.
+    I18N.apply(document);
   }
 
   /* ---------------- Profile sheet ---------------- */
@@ -1289,6 +1307,12 @@
         state.muhuratResult = null;
         render();
         break;
+      case 'set-lang': {
+        const code = I18N.setLanguage(el.dataset.value, document);
+        render();
+        toast(code === 'en' ? 'Language: English' : code === 'hi' ? 'भाषा: हिन्दी' : 'ଭାଷା: ଓଡ଼ିଆ');
+        break;
+      }
       case 'find-muhurat': {
         try {
           state.muhuratResult = MUM.find({

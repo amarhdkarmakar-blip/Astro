@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/vedic.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -222,6 +222,35 @@ if (JSDOM) {
     assert.match(text, /Running now/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
+  });
+
+  test('ui: the language switch re-renders the chrome in Hindi and Odia', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    click('[data-action="set-lang"][data-value="hi"]');
+    let text = screen();
+    assert.match(text, /षड्बल/);
+    assert.match(text, /इंटरफ़ेस की भाषा/);
+    assert.match(text, /जन्म विवरण बदलें/, 'buttons are translated');
+    assert.equal(doc.body.className.includes('lang-hi'), true);
+    assert.equal(doc.documentElement.getAttribute('lang'), 'hi');
+    const tab = doc.querySelector('[data-tab="chart"] .tab-label').childNodes[0].nodeValue;
+    assert.equal(tab, 'कुंडली');
+
+    click('[data-action="set-lang"][data-value="od"]');
+    text = screen();
+    assert.match(text, /ଷଡବଳ/);
+    assert.match(text, /ବିଂଶୋପକ ବଳ/);
+    assert.match(text, /ଇଣ୍ଟରଫେସ ଭାଷା/);
+    assert.equal(doc.documentElement.getAttribute('lang'), 'or');
+    assert.equal(doc.querySelector('[data-tab="chart"] .tab-label').childNodes[0].nodeValue, 'କୁଣ୍ଡଳୀ');
+    assert.match(doc.getElementById('screen').innerHTML, /lang/, 'sanity');
+    assert.deepEqual(errors, []);
+
+    click('[data-action="set-lang"][data-value="en"]');
+    text = screen();
+    assert.match(text, /Six-fold strength/, 'English comes back');
+    assert.equal(doc.documentElement.getAttribute('lang'), 'en');
   });
 
   test('ui: muhurta search from the Panchang tab', () => {

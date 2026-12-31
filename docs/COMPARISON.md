@@ -32,7 +32,7 @@ Two different products solving the same job. This document compares **your app (
 | **Second opinion on other apps** | — | **Reading Audit**: paste any competitor's reading, get a 0–100 manipulation score + your real chart placements | **Satya only** |
 | **Privacy** | Ads + cloud account + broad permissions | **No `INTERNET` permission in the manifest** — the app physically cannot upload your birth data; one-tap erase and JSON export | **Satya** |
 | **Offline** | Core charts offline, AI/paid features need network | 100% offline, installable PWA + APK | **Satya** |
-| **Languages** | 17 | English only | **AstroSage** |
+| **Languages** | 17 (all of them nominal — one switch, machine-tuned strings) | 3 — English, हिन्दी, ଓଡ଼ିଆ, with labels and data vocabulary translated and notes deliberately left in English | **AstroSage** on count; Satya on honesty about what is *not* translated |
 | **Human astrologers** | Yes — the core business | No | **AstroSage** |
 | **Place & time-zone handling** | Large city atlas, DST auto-correction | **123-city atlas, offset computed per birth date from statutory DST rules** (EU, US pre/post-2007, AU, NZ, 1968–71 British BST), shown in the profile; not thousands of cities yet | **Close — AstroSage has the bigger atlas** |
 | **Panchang & muhurta** | Full panchang, Choghadiya, Hora, Rahu Kaal, Gulika, Abhijit, muhurat search, festival calendar | Five limbs + **Choghadiya day/night, 24 horas, Rahu Kaal/Yamaganda/Gulika, Abhijit**, computed from your own city's sunrise; a **muhurta search** over 45 days for six occasions; and a **30-festival calendar computed from tithi and solar ingress** — each date printed with the rule and check-time that produced it | **Satya** (AstroSage's list is longer; Satya shows the derivation) |
@@ -76,7 +76,7 @@ Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · 
 
 1. **Astronomical accuracy.** Swiss Ephemeris' JPL-backed mode is still finer than our VSOP87/ELP implementation (sub-arcsecond vs our ~0.05″), and AstroSage adds automatic DST plus a real city atlas. Our engine is now in the same league but the last mile is theirs.
 2. **Astrological depth.** Nothing on their list is missing any more: 16 vargas, KP sub-lords, Ashtakavarga, Shadbala, Vimshopaka, Yogini, Udu (Ashtottari and Shodashottari), Varshphal — Satya computes all of it and prints the arithmetic and the recension choices, which a screen of numbers does not. What AstroSage still has is the presentation polish and the paid PDF report.
-3. **Language reach.** 17 languages vs English. For most Indian users this alone decides the download.
+3. **Language reach.** 17 languages vs 3 — Hindi and Odia are the two that matter most for this app's users, and both are now real: tabs, headings, buttons and the data vocabulary (grahas, nakshatras, tithis, choghadiya, grades) all translate, and the untranslated notes are labelled as English rather than left to look finished. The remaining 14 are a quantity advantage, not a quality one — and every extra language is a set of strings nobody on this project can proofread.
 4. **Kundli matching & muhurat.** Marriage matching and muhurat are the highest-intent use cases; Satya has neither.
 5. **Human supply.** When someone wants a person, AstroSage has 20,000+ of them. Satya has none, by design.
 6. **Scale and brand.** 15 years, 50M installs. A new app starts at zero trust.
@@ -101,7 +101,7 @@ These are architectural, not cosmetic:
 |---|---|---|
 | 1 | Hindi + Odia UI (then Tamil/Telugu/Bengali) | Unlocks the actual market; Odia first is a defensible wedge in your region |
 | 2 | Expand the atlas beyond 123 cities (DST auto-correction shipped) | Convenience, not correctness — the rules are already there |
-| 3 | ~~Vimshopaka Bala and Udu dasha~~ | Done. The engine's breadth gap against AstroSage is closed; what remains is language reach and polish |
+| 3 | ~~Vimshopaka Bala and Udu dasha~~ · ~~interface languages~~ | Done — engine breadth closed, and the UI ships in English, Hindi and Odia. What remains is presentation polish, a printable PDF and human astrologers |
 | 3b | D5/D6/D8/D11 | Only if a defensible recension is chosen — the sources genuinely conflict, so Satya leaves them out and says why |
 | 4 | Prashna flow for unknown birth times | Large underserved segment |
 | 5 | Muhurat search + festival calendar | High-volume utility features |
