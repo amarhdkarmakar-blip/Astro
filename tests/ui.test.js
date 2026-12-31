@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/vedic.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -175,6 +175,18 @@ if (JSDOM) {
     assert.match(screen(), /Muntha/);
     click('[data-action="varshphal-year"][data-value="20"]');
     assert.match(screen(), /Annual chart \(year 20\)/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: festival calendar renders computed dates for the year', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    assert.match(screen(), /Festivals \d{4}/);
+    assert.match(screen(), /Next festivals/);
+    assert.match(screen(), /computed, not copied/);
+    const details = [...doc.querySelectorAll('details')].map(d => d.textContent).join(' ');
+    assert.match(details, /Diwali|Holi|Janmashtami/);
     assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });

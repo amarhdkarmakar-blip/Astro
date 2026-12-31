@@ -15,6 +15,7 @@
   const GOCH = window.SatyaGochar;    // transits, Sade Sati, Varshphal
   const PRE = window.SatyaPrashna;    // horary chart for "I don't know my birth time"
   const MUM = window.SatyaMuhurat;    // muhurta search
+  const FEST = window.SatyaFestival;  // festival calendar (computed from tithi)
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -70,6 +71,7 @@
     prashna: null,
     muhuratPurpose: 'marriage',
     muhuratResult: null,
+    festivals: null,
     varshphal: null,
     varshphalYear: null
   };
@@ -90,6 +92,21 @@
       state.yogas = { key, data: YOGA.detect(c, G) };
     }
     return state.yogas.data;
+  }
+
+  /** This year's festival calendar for the profile's place, computed once per year. */
+  function festivalsThisYear() {
+    const opts = { latitude: state.profile.latitude, longitude: state.profile.longitude, utcOffsetMinutes: state.profile.utcOffsetMinutes, ayanamsa: state.profile.ayanamsa };
+    const key = JSON.stringify(opts) + '|' + todayLocal().slice(0, 4);
+    if (!state.festivals || state.festivals.key !== key) {
+      const year = Number(todayLocal().slice(0, 4));
+      state.festivals = {
+        key,
+        year: FEST.festivalsForYear(year, opts),
+        upcoming: FEST.upcoming(todayLocal(), opts, 6)
+      };
+    }
+    return state.festivals;
   }
 
   /** Today's full panchang for the profile's place, recomputed when the date changes. */
@@ -818,6 +835,24 @@
       </div>` : ''}`;
   }
 
+  function festivalCard() {
+    const f = festivalsThisYear();
+    const next = f.upcoming;
+    return `<div class="section-title">पर्व · Festivals ${f.year.year}</div>
+      <div class="card">
+        <div class="card-head"><h2>Next festivals</h2><span class="pill gold">computed, not copied</span></div>
+        ${next.length ? next.map(e => `<div class="fest-row">
+          <div class="row between"><strong>${esc(e.deva)} ${esc(e.name)}</strong><span class="pill ${e.daysAway <= 7 ? 'teal' : ''} num">${e.daysAway === 0 ? 'today' : 'in ' + e.daysAway + 'd'}</span></div>
+          <div class="tiny muted"><span class="num">${esc(e.date)}</span> · <span class="deva">${esc(e.odia)}</span> · ${esc(e.tithi)}</div>
+          <div class="tiny" style="margin-top:2px">${esc(e.rule)} — ${esc(e.note)}</div>
+        </div>`).join('') : '<p class="small muted">No festival in the remaining days of this year — the list rolls into the next year automatically.</p>'}
+        <details style="margin-top:8px"><summary class="small">All ${f.year.count} festivals in ${f.year.year}</summary>
+          ${f.year.events.map(e => `<div class="kv"><span class="k">${esc(e.deva)} ${esc(e.name)}</span><span class="v num">${esc(e.date)}</span></div>`).join('')}
+        </details>
+        <p class="tiny muted" style="margin-top:8px">${esc(f.year.note)} Hash <code>${f.year.determinismHash}</code>.</p>
+      </div>`;
+  }
+
   function gocharCard(g, c) {
     const tone = t => t === 'good' ? 'teal' : t === 'watch' ? 'danger' : '';
     const sade = g.sadeSati;
@@ -877,6 +912,7 @@
     return `
       ${panchangCard(day)}
       ${muhuratCard(state.muhuratResult)}
+      ${festivalCard()}
       ${gocharCard(go, c)}
       ${varshphalCard(vp)}
 

@@ -46,7 +46,8 @@ A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, g
 14. **City atlas with real DST** — 123 cities (Odisha towns first), each with its IANA zone; the offset is computed *for the birth date* using the statutory rules, including the 1968–71 British permanent summer time and the 2007 change to the US rule. The profile screen shows the zone and whether daylight saving was applied, so a birth time entered abroad can't silently shift every graha.
 15. **Prashna (horary) for unknown birth times** — cast the chart of the moment you ask, at your place: Lagna lord, Moon's phase and house, the significator of the matter, benefics/malefics on the Lagna, combustion and retrogression, each with a Prashna Marga / Shatpanchashika citation and a weight. A **stability check** re-casts at ±1 and ±5 minutes and says whether the answer is a snapshot or holds.
 16. **Muhurta search** — pick an occasion (marriage, house entry, business, travel, study, property), and Satya scans the next 45 days for days that satisfy the classical nakshatra list, a non-Rikta tithi and an allowed weekday, then hands you a Choghadiya window that does **not** overlap Rahu Kaal, Gulika or Yamaganda. If nothing qualifies it says so.
-17. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+17. **Festival calendar — computed, not copied** — 30 festivals for any year, from any city: Makar Sankranti, Vasant Panchami, Maha Shivratri, Holi, Gudi Padwa, Pana Sankranti, Ram Navami, Akshaya Tritiya, Raja Parba, Guru Purnima, Nag Panchami, Raksha Bandhan, Janmashtami, Hartalika Teej, Ganesh Chaturthi, Anant Chaturdashi, Kanya Sankranti, Durga Ashtami, Vijayadashami, Kumar Purnima, Karva Chauth, Dhanteras, Narak Chaturdashi, Diwali, Govardhan, Bhai Dooj, Chhath, Dev Uthani Ekadashi, Kartik Purnima, Prathamashtami — each with its Devanagari and Odia name, the **tithi and month rule that produced the date**, and the time of day the tradition actually checks it (sunrise, madhyahna, pradosh, nishita). The Odia festivals (Raja, Kumar Purnima, Prathamashtami) are in because this app is built in Odisha. Published calendars disagree with each other by a day; Satya shows its work instead of picking a table.
+18. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
 
 ---
 
@@ -97,6 +98,7 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/prashna.js          # Horary chart: weighted, cited findings + stability check
   js/muhurat.js          # Muhurta search over panchang rules, with usable windows
   js/panchang-plus.js    # Full panchang, choghadiya, hora, Gulika/Yamaganda/Abhijit
+  js/festival.js         # 30-festival calendar computed from tithi + solar ingress
   js/gochar.js           # Transits, Sade Sati windows, Varshphal (solar return)
   js/report.js           # Self-contained printable kundli document
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
