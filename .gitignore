@@ -1,0 +1,11 @@
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+node_modules/
+*.iml
+.idea/
+.DS_Store
+
+# generated preview of the printable report (never committed)
+sample-report.html

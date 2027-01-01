@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Satya" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#240A10</item>
+        <item name="android:statusBarColor">#2A0B12</item>
+        <item name="android:navigationBarColor">#1A070C</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <color name="ic_launcher_background">#240A10</color>
+</resources>

@@ -1,0 +1,834 @@
+/**
+ * UI smoke tests: boots index.html in jsdom, drives every tab and the risky flows
+ * (profile validation, ledger resolve/import, audit, wipe) and fails on any
+ * uncaught error or leaked HTML entity.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+let JSDOM, VirtualConsole;
+try {
+  ({ JSDOM, VirtualConsole } = require('jsdom'));
+} catch {
+  test('UI tests (skipped: jsdom not installed)', () => {});
+}
+
+const ROOT = path.join(__dirname, '..', 'www');
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+
+function boot(opts) {
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', e => errors.push(e.message));
+  vc.on('error', (...a) => errors.push(a.join(' ')));
+  const dom = new JSDOM(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), {
+    url: 'http://localhost:8080/', runScripts: 'outside-only', virtualConsole: vc
+  });
+  const { window } = dom;
+  window.confirm = () => true;
+  if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
+  if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
+  for (const f of ASSETS) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const doc = window.document;
+  const click = sel => {
+    const el = typeof sel === 'string' ? doc.querySelector(sel) : sel;
+    assert.ok(el, 'missing element: ' + sel);
+    el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  };
+  // the app lands on Today; most tests want the chart tab, so open it unless
+  // the test is specifically about the landing screen
+  const startTab = (opts && opts.tab) || 'chart';
+  if (startTab !== 'today') click(`[data-tab="${startTab}"]`);
+  return { window, doc, click, errors, screen: () => doc.getElementById('screen').textContent };
+}
+
+if (JSDOM) {
+  test('ui: every tab renders without throwing', () => {
+    const { doc, click, errors, screen } = boot();
+    assert.match(screen(), /Birth profile/);
+    assert.match(screen(), /Graha positions/);
+    for (const tab of ['match', 'ask', 'ledger', 'audit', 'more', 'today', 'chart']) click(`[data-tab="${tab}"]`);
+    assert.match(screen(), /Birth profile/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the app lands on Today, and Today shows a real panchang and sky', () => {
+    const { doc, screen, errors } = boot({ tab: 'today' });
+    assert.equal(doc.querySelector('.tab.active').dataset.tab, 'today');
+    const text = screen();
+    assert.match(text, /Today/);
+    assert.match(text, /Panchang today/);
+    assert.match(text, /\d{4}-\d{2}-\d{2}/, 'a dated brief');
+    // the panchang limbs are present and are not placeholders
+    assert.match(text, /Tithi(Shukla|Krishna)/);
+    assert.match(text, /Sunrise \/ Sunset\d{2}:\d{2} \/ \d{2}:\d{2}/);
+    assert.match(text, /Rahu Kaal\d{2}:\d{2} – \d{2}:\d{2}/);
+    // nine grahas, each with its two house numbers
+    assert.equal((text.match(/[ml]\b/g) || []).length >= 9, true);
+    for (const g of ['सूर्य Sun', 'चंद्र Moon', 'मंगल Mars', 'बुध Mercury', 'गुरु Jupiter', 'शुक्र Venus', 'शनि Saturn', 'राहु Rahu', 'केतु Ketu']) {
+      assert.ok(text.includes(g), 'today lists ' + g);
+    }
+    assert.match(text, /The sky now/);
+    assert.match(text, /What changed since yesterday/);
+    assert.match(text, /Transit flags/);
+    assert.match(text, /Next exact dates/);
+    assert.match(text, /Hash [0-9a-f]{8}/);
+    assert.match(text, /no daily prediction/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the marriage muhurta card lists windows and the rules behind them', () => {
+    const { doc, click, screen, errors } = boot({ tab: 'match' });
+    const text = screen();
+    assert.match(text, /Marriage muhurta/);
+    assert.match(text, /When the sky actually allows it/);
+    assert.match(text, /\d+ days? in 3 months/);
+    // a window is a clock range with a lagna and the benefic standing in it
+    const windows = [...text.matchAll(/(\d{2}:\d{2})\s*–\s*(\d{2}:\d{2})\s+(\d+)\s+min\s+(\w+)\s+lagna/g)];
+    assert.ok(windows.length >= 1, 'at least one window is offered');
+    for (const m of windows) assert.ok(Number(m[3]) >= 15, 'a window is a real interval');
+    // the rules, with their sources, are on the card
+    assert.match(text, /What was checked, and where it comes from/);
+    assert.match(text, /Muhurta Chintamani/);
+    assert.match(text, /computed here/);
+    // widening the search changes the answer
+    click('[data-action="vivaha-months"][data-value="6"]');
+    assert.match(screen(), /days? in 6 months/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the numerology card shows the working and then the chart', () => {
+    const { doc, screen, errors } = boot({ tab: 'chart' });
+    const text = screen();
+    assert.match(text, /Numerology/);
+    assert.match(text, /Janma \(birth\) number/);
+    assert.match(text, /Bhagya \(destiny\) number/);
+    // the reduction is printed, not just its result
+    assert.match(text, /\d+ \u2192 \d+/);
+    // and every number's graha is looked up in the real chart
+    const lines = [...text.matchAll(/Number (\d+) \u2192 (\w+)/g)];
+    assert.ok(lines.length >= 2, 'a graha per number');
+    for (const m of lines) {
+      assert.match(text, new RegExp(m[2] + ' is in the \\d+(st|nd|rd|th) house from your Lagna'), m[2] + ' is placed');
+    }
+    assert.match(text, /arithmetic, not astronomy/);
+    assert.doesNotMatch(text, /lucky|you will/i);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: every script the page loads is cached by the service worker', () => {
+    // The app promises to work offline. A module added to index.html but not to
+    // the service worker breaks that promise silently, so check the two lists.
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(scripts.length > 20, 'the page loads its modules: ' + scripts.length);
+    const missing = scripts.filter(src => !sw.includes("'./" + src + "'"));
+    assert.deepEqual(missing, [], 'these scripts are not in the offline cache');
+    // and the cache name must change when the asset list does, or old clients keep the old files
+    const cached = [...sw.matchAll(/'(\.\/js\/[^']+)'/g)].map(m => m[1].replace('./', ''));
+    for (const src of scripts) assert.ok(cached.includes(src) || sw.includes("'./" + src + "'"), src + ' is cached');
+    assert.match(sw, /const CACHE = 'satya-v\d+';/);
+  });
+
+  test('ui: the panchang calendar pages months and opens any day', () => {
+    const { doc, click, screen, errors } = boot({ tab: 'today' });
+    assert.match(screen(), /Panchang calendar/);
+    const heads = doc.querySelectorAll('.cal-head');
+    assert.equal(heads.length, 7, 'seven weekday columns');
+    const cells = [...doc.querySelectorAll('[data-action="cal-day"]')];
+    assert.ok(cells.length >= 28 && cells.length <= 31, 'a month of cells: ' + cells.length);
+    // the first cell of the month is the 1st, and today is marked
+    const firstDay = cells.map(c => Number(c.dataset.value.slice(8))).sort((a, b) => a - b)[0];
+    assert.equal(firstDay, 1);
+    assert.equal(doc.querySelectorAll('.cal-cell.today').length, 1, 'today is marked once');
+    // a month back and forward again returns the same label
+    const label = () => doc.querySelector('.cal').previousElementSibling.textContent.trim();
+    const start = label();
+    click('[data-action="cal-prev"]');
+    const prev = label();
+    assert.notEqual(prev, start);
+    click('[data-action="cal-next"]');
+    assert.equal(label(), start, 'next undoes prev');
+    // opening a day shows its panchang, and the day is marked selected
+    const cell = doc.querySelector('[data-action="cal-day"]');
+    const date = cell.dataset.value;
+    click(cell);
+    assert.equal(doc.querySelector('.cal-cell.sel').dataset.value, date);
+    const text = screen();
+    assert.ok(text.includes(date), 'the detail names the date');
+    assert.match(text, /Tithi|Rahu Kaal/);
+    assert.match(text, /Hash [0-9a-f]{8}/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the rashifal card pages through all twelve Moon signs', () => {
+    const { doc, click, screen, errors } = boot({ tab: 'today' });
+    assert.match(screen(), /All twelve Moon signs/);
+    const buttons = doc.querySelectorAll('[data-action="rashi"]');
+    assert.equal(buttons.length, 12, 'one button per sign');
+    // the app opens on your own Moon sign and says so
+    assert.match(screen(), /your Moon/);
+    let seen = new Set();
+    for (let s = 0; s < 12; s++) {
+      click(`[data-action="rashi"][data-value="${s}"]`);
+      const text = screen();
+      const tally = /(\d) of 9 transits in the classically favourable houses/.exec(text);
+      assert.ok(tally, 'sign ' + s + ' has a tally');
+      seen.add(tally[1] + '|' + s);
+      assert.match(text, /favourable/);
+      assert.match(text, /Phaladeepika 26/);
+      assert.match(text, /disputed/);
+      const pressed = [...doc.querySelectorAll('[data-action="rashi"]')].filter(b => b.classList.contains('primary'));
+      assert.equal(pressed.length, 1);
+      assert.equal(pressed[0].dataset.value, String(s));
+      assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    }
+    assert.equal(seen.size, 12, 'every sign produced its own line');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: chart interactions (style, degrees, all 12 houses, reset)', () => {
+    const { doc, click, errors, screen } = boot();
+    click('[data-action="style"][data-value="south"]');
+    assert.match(screen(), /South Indian/);
+    click('[data-action="toggle-degrees"]');
+    for (let h = 1; h <= 12; h++) {
+      const el = doc.querySelector(`[data-action="select-house"][data-house="${h}"]`);
+      assert.ok(el, 'house slot ' + h);
+      click(el);
+      assert.match(screen(), new RegExp(`House ${h} `));
+    }
+    click('[data-action="reset-rotate"]');
+    assert.match(screen(), /House 1 /);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: all four chart styles draw the same chart', () => {
+    const { doc, click, errors } = boot();
+    const grahas = ['Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa', 'Ra', 'Ke'];
+    const seen = {};
+    for (const style of ['north', 'south', 'east', 'wheel']) {
+      click(`[data-action="style"][data-value="${style}"]`);
+      const svg = doc.querySelector('.chart-wrap svg');
+      assert.ok(svg, style + ' renders an svg');
+      assert.match(svg.getAttribute('aria-label'), /chart|wheel/, style + ' is labelled for screen readers');
+      assert.doesNotMatch(svg.outerHTML, /NaN|undefined/);
+      // the twelve houses are always selectable, whichever cells they live in
+      for (let h = 1; h <= 12; h++) {
+        assert.ok(doc.querySelector(`[data-action="select-house"][data-house="${h}"]`), `${style}: house ${h} reachable`);
+      }
+      const text = svg.textContent;
+      // every graha is drawn somewhere, exactly once as a label
+      const drawn = grahas.filter(g => new RegExp('(^|[^A-Za-z])' + g + '([^A-Za-z]|$)').test(text));
+      assert.deepEqual(drawn.sort(), grahas.slice().sort(), style + ' draws all nine grahas');
+      seen[style] = text.replace(/\s+/g, ' ').trim();
+      // the active style is the one the reader pressed, and it says so
+      const pressed = [...doc.querySelectorAll('[data-action="style"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
+      assert.equal(pressed.length, 1);
+      assert.equal(pressed[0].dataset.value, style);
+    }
+    // the sign-fixed layouts carry the same sign vocabulary as each other
+    for (const style of ['south', 'east']) assert.match(seen[style], /Ar|Ta|Ge|Cn/);
+    // the wheel is the only style with aspect chords
+    assert.equal(doc.querySelectorAll('.aspect').length > 0, true);
+    click('[data-action="style"][data-value="north"]');
+    assert.equal(doc.querySelectorAll('.aspect').length, 0);
+    // and the caption tells the reader what the chosen style holds fixed
+    assert.match(doc.querySelector('.varga-note').textContent, /Houses are fixed/);
+    click('[data-action="style"][data-value="east"]');
+    assert.match(doc.querySelector('.varga-note').textContent, /corner cells split diagonally/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the relationship chart switches between overlay, composite and Davison', () => {
+    const { doc, click, window, screen, errors } = boot();
+    click('[data-tab="match"]');
+    const form = doc.getElementById('matchForm');
+    form.querySelector('[name="name"]').value = 'Priya';
+    form.querySelector('[name="date"]').value = '1998-11-02';
+    form.querySelector('[name="time"]').value = '14:20';
+    form.querySelector('[name="latitude"]').value = '20.4625';
+    form.querySelector('[name="longitude"]').value = '85.8830';
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.match(screen(), /Relationship chart/);
+    const text = screen();
+    assert.match(text, /side by side/);
+    click('[data-action="overlay-kind"][data-value="composite"]');
+    assert.match(screen(), /midpoints/);
+    assert.match(screen(), /Hash [0-9a-f]{8}/);
+    assert.match(screen(), /The midpoint of every pair of grahas/);
+    click('[data-action="overlay-kind"][data-value="davison"]');
+    assert.match(screen(), /a real sky/);
+    assert.match(screen(), /Cast for \d{4}-\d{2}-\d{2} \d{2}:\d{2} UT/);
+    assert.match(screen(), /computed in UT so no local-time convention is invented/);
+    const pressed = [...doc.querySelectorAll('[data-action="overlay-kind"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
+    assert.equal(pressed.length, 1);
+    assert.equal(pressed[0].dataset.value, 'davison');
+    // relationship charts are pictures: no house taps added by them
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the derived-chart card switches views and never claims to be natal', () => {
+    const { doc, click, screen, errors } = boot();
+    assert.match(screen(), /Derived charts/);
+    const natalHouses = doc.querySelectorAll('[data-action="select-house"]').length;
+    assert.equal(natalHouses, 12, 'the natal chart stays interactive');
+    for (const kind of ['harmonic', 'draconic', 'progressed', 'solararc']) {
+      click(`[data-action="derived"][data-value="${kind}"]`);
+      const text = screen();
+      assert.match(text, /Derived charts/);
+      assert.match(text, /Hash [0-9a-f]{8}/, kind + ' prints its hash');
+      assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+      // the derived chart is a picture, not a second interactive chart
+      assert.equal(doc.querySelectorAll('[data-action="select-house"]').length, 12, kind + ' adds no house taps');
+      // what the view is, is stated on the card
+      const pill = /One sky, five ways of looking at it([\s\S]{0,40})/.exec(text);
+      assert.ok(pill, kind + ': card head present');
+      const pressed = [...doc.querySelectorAll('[data-action="derived"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
+      assert.equal(pressed.length, 1);
+      assert.equal(pressed[0].dataset.value, kind);
+    }
+    click('[data-action="derived"][data-value="natal"]');
+    assert.match(screen(), /Birth chart, unmodified/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the Matching tab overlays the two charts after Ashtakoota', () => {
+    const { doc, click, window, screen, errors } = boot();
+    click('[data-tab="match"]');
+    const form = doc.getElementById('matchForm');
+    form.querySelector('[name="name"]').value = 'Priya';
+    form.querySelector('[name="date"]').value = '1998-11-02';
+    form.querySelector('[name="time"]').value = '14:20';
+    form.querySelector('[name="placeName"]').value = 'Cuttack';
+    form.querySelector('[name="latitude"]').value = '20.4625';
+    form.querySelector('[name="longitude"]').value = '85.8830';
+    form.querySelector('[name="utcOffsetMinutes"]').value = '330';
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    const text = screen();
+    assert.match(text, /Chart overlay/);
+    assert.match(text, /\d+ cross-contacts/);
+    for (const need of ['House overlay', 'Your grahas in their houses', 'Their grahas in your houses',
+      'The shared clock', 'shared days', 'What this does not say', 'No total is printed on purpose']) {
+      assert.ok(text.includes(need), 'missing: ' + need);
+    }
+    // both people's charts are drawn, side by side, and neither is tappable
+    const svgs = doc.querySelectorAll('.chart-wrap svg, .card svg');
+    assert.ok(svgs.length >= 2, 'two charts drawn');
+    // the overlay charts must not steal the house-selection interaction
+    const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
+    assert.equal(selector.length, 0, 'no house taps inside the overlay');
+    // and the card prints a hash, with no literal escapes leaking through
+    assert.match(text, /Hash [0-9a-f]{8}/);
+    assert.doesNotMatch(text, /\\u[0-9a-f]{4}/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: profile names with markup are escaped, never rendered as HTML', () => {
+    const { doc, window, click, screen } = boot();
+    click('[data-action="edit-profile"]');
+    const form = doc.getElementById('profileForm');
+    form.querySelector('[name="name"]').value = '<img src=x onerror=alert(1)>A & B';
+    form.querySelector('[name="date"]').value = '2000-02-29';
+    form.querySelector('[name="time"]').value = '23:59';
+    form.requestSubmit();
+    assert.match(screen(), /2000-02-29/);
+    const chip = doc.getElementById('profileChip');
+    assert.ok(!chip.textContent.includes('&amp;'), 'chip must not show HTML entities');
+    assert.equal(doc.querySelectorAll('#screen img').length, 0, 'markup must not become DOM');
+    assert.deepEqual(window.SatyaLedger.getProfile().name.includes('<img'), true);
+  });
+
+  test('ui: unknown birth time falls back to 12:00 and stays labelled Unknown', () => {
+    const { doc, window, click } = boot();
+    click('[data-action="edit-profile"]');
+    const form = doc.getElementById('profileForm');
+    form.querySelector('[name="date"]').value = '1988-11-02';
+    form.querySelector('[name="time"]').value = '';
+    form.requestSubmit();
+    const saved = window.SatyaLedger.getProfile();
+    assert.equal(saved.birthDateTime, '1988-11-02T12:00');
+    assert.equal(saved.birthTimeCertainty, 'Unknown');
+  });
+
+  test('ui: invalid coordinates are rejected and the old chart survives', () => {
+    const { doc, window, click } = boot();
+    const before = window.SatyaLedger.getProfile();
+    click('[data-action="edit-profile"]');
+    const form = doc.getElementById('profileForm');
+    form.querySelector('[name="latitude"]').value = '999';
+    form.requestSubmit();
+    assert.equal(window.SatyaLedger.getProfile(), before, 'profile must not change');
+    assert.match(doc.getElementById('toast').textContent, /Latitude/);
+  });
+
+
+  test('ui: divisional chart selector redraws the kundli for every varga', () => {
+    const { doc, click, screen, errors } = boot();
+    assert.match(screen(), /D1 Rashi chart/);
+    for (const key of ['D9', 'D10', 'D7', 'D4', 'D3', 'D12', 'D2', 'D16', 'D20', 'D24', 'D27', 'D30', 'D40', 'D45', 'D60', 'D1']) {
+      click(`[data-action="varga"][data-value="${key}"]`);
+      assert.ok(doc.querySelector('.chart-wrap svg'), key + ' chart rendered');
+    }
+    click('[data-action="varga"][data-value="D9"]');
+    assert.match(screen(), /D9 Navamsa chart/);
+    assert.match(screen(), /Lagna Cancer/);
+    // the varga chart itself: twelve houses (the derived card below draws its own)
+    assert.equal(doc.querySelector('.chart-wrap').querySelectorAll('.chart-house').length, 12);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: yogas, varga table and birth-time sensitivity are on the chart screen', () => {
+    const { click, screen, errors } = boot();
+    assert.match(screen(), /Yogas & doshas/);
+    assert.match(screen(), /Gaja Kesari Yoga/);
+    assert.match(screen(), /classical source|BPHS|Phaladeepika/);
+    assert.match(screen(), /Divisional charts/);
+    assert.match(screen(), /16 vargas/);
+    assert.match(screen(), /Birth-time sensitivity/);
+    assert.match(screen(), /Lagna changes in/);
+    assert.doesNotMatch(screen(), /undefined|NaN|null/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: ashtakavarga card, KP sub-lords and five-level dasha render', () => {
+    const { doc, click, screen, errors } = boot();
+    assert.match(screen(), /Sarvashtakavarga by house/);
+    assert.match(screen(), /337 bindus/);
+    assert.equal(doc.querySelectorAll('.sav-row').length, 12);
+    assert.match(screen(), /KP /);
+    click('[data-tab="more"]');
+    assert.match(screen(), /Vimshottari, five levels/);
+    assert.match(screen(), /महादशा|Mahadasha|pratyantar/i);
+    assert.match(screen(), /Yogini/);
+    assert.match(screen(), /KP star-lords/);
+    assert.doesNotMatch(screen(), /NaN|undefined/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: kundli page export produces a printable document', () => {
+    const { doc, click, window, errors } = boot();
+    const blobs = [];
+    const realBlob = window.Blob;
+    window.Blob = function (parts, opts) { blobs.push({ parts, opts }); return new realBlob(parts, opts); };
+    click('[data-action="export-kundli"]');
+    assert.equal(blobs.length, 1, 'one document created');
+    const html = blobs[0].parts.join('');
+    assert.ok(html.includes('<!DOCTYPE html>') && html.includes('<svg'), 'document has the chart');
+    assert.equal(blobs[0].opts.type, 'text/html');
+    assert.match(html, /@page \{ size: A4/, 'paginated for print');
+    assert.ok((html.match(/<section class="page/g) || []).length >= 12, 'the whole report, not one long page');
+    assert.ok(html.includes('South Indian birth chart'), 'both chart styles');
+    assert.ok(html.includes('KP sub-lords'), 'the KP layer is in the document');
+    assert.ok(html.includes('Provenance'), 'the provenance page is in the document');
+    assert.match(doc.getElementById('toast').textContent, /Save as PDF/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: full panchang, choghadiya, hora, transits and varshphal render', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    assert.match(screen(), /Choghadiya/);
+    assert.match(screen(), /Planetary hours/);
+    assert.match(screen(), /Abhijit \(auspicious\)/);
+    assert.match(screen(), /Rahu Kaal/);
+    assert.equal(doc.querySelectorAll('.slot').length >= 8, true);
+    assert.match(screen(), /Transits & Sade Sati/);
+    assert.match(screen(), /Where the grahas are now/);
+    assert.match(screen(), /Annual chart/);
+    assert.match(screen(), /Muntha/);
+    click('[data-action="varshphal-year"][data-value="20"]');
+    assert.match(screen(), /Annual chart \(year 20\)/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: festival calendar renders computed dates for the year', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    assert.match(screen(), /Festivals \d{4}/);
+    assert.match(screen(), /Next festivals/);
+    assert.match(screen(), /computed, not copied/);
+    const details = [...doc.querySelectorAll('details')].map(d => d.textContent).join(' ');
+    assert.match(details, /Diwali|Holi|Janmashtami/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: shadbala shows all seven grahas against their minimums', () => {
+    const { click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const text = screen();
+    assert.match(text, /Six-fold strength/);
+    assert.match(text, /Which graha actually has strength/);
+    assert.match(text, /Time factors that moved the numbers/);
+    assert.match(text, /60 = 1 rupa/);
+    for (const n of ['सूर्य', 'चन्द्र', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि']) assert.ok(text.includes(n), n);
+    assert.match(text, /\d+\.\d\d r · /);
+    assert.match(text, /Dina lord/);
+    assert.match(text, /Hora lord/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: vimshopaka and the nakshatra dashas render', () => {
+    const { click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const text = screen();
+    assert.match(text, /Twenty-point strength/);
+    assert.match(text, /Does the dignity survive the vargas/);
+    assert.match(text, /\d+\.\d\d \/ 20/);
+    for (const scheme of ['Shadvarga', 'Saptavarga', 'Dashavarga', 'Shodashavarga']) assert.ok(text.includes(scheme), scheme);
+    assert.match(text, /Nakshatra dashas/);
+    assert.match(text, /Ashtottari/);
+    assert.match(text, /Shodashottari/);
+    assert.match(text, /Opens with/);
+    assert.match(text, /Running now/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the year-ahead card lists exact contacts, not prose', () => {
+    const { click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const text = screen();
+    assert.match(text, /The year ahead/);
+    assert.match(text, /The next 12 months, to the day/);
+    assert.match(text, /\d+ contacts · \d+ ingresses/);
+    // dated rows, in the future, with a graha and an aspect word
+    const dates = text.match(/20\d\d-\d\d-\d\d/g) || [];
+    assert.ok(dates.length >= 8, 'dated rows: ' + dates.length);
+    assert.match(text, /(conjunct|opposite|square) (Lagna|Moon|Sun|Saturn return|Jupiter return)/);
+    assert.match(text, /sign ingress/);
+    assert.match(text, /not copied from an almanac/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the year-ahead card exports a real .ics calendar, not a placeholder', async () => {
+    const { window, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const html = window.document.getElementById('screen').innerHTML;
+    // the year-ahead card states its own hash; other cards state theirs, so
+    // read the one inside this card rather than the first on the page
+    const cardHtml = html.slice(html.indexOf('The next 12 months, to the day'));
+    const hashOnCard = /Hash <code>([0-9a-f]{8})<\/code>/.exec(cardHtml);
+    assert.ok(hashOnCard, 'the card prints its hash');
+    const blobs = [];
+    window.URL.createObjectURL = b => { blobs.push(b); return 'blob:test'; };
+    click('[data-action="year-ics"]');
+    assert.equal(blobs.length, 1, 'one file offered');
+    assert.match(blobs[0].type, /text\/calendar/);
+    const text = await blobs[0].text();
+    assert.ok(text.startsWith('BEGIN:VCALENDAR\r\n'), 'valid header');
+    assert.ok(text.trimEnd().endsWith('END:VCALENDAR'), 'valid footer');
+    assert.match(text, new RegExp('X-SATYA-HASH:' + hashOnCard[1]));
+    const events = text.match(/BEGIN:VEVENT/g) || [];
+    assert.ok(events.length >= 8, 'events for the dated rows: ' + events.length);
+    for (const line of text.split('\r\n')) {
+      assert.ok(Buffer.byteLength(line, 'utf8') <= 75, 'line over 75 octets: ' + line);
+    }
+    const toastEl = window.document.getElementById('toast') || window.document.querySelector('[role="status"]');
+    assert.ok(toastEl, 'there is a status region');
+    assert.match(toastEl.textContent, /Calendar exported/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the KP card shows cusps, sub-lords, significators and ruling planets', () => {
+    const { click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const text = screen();
+    assert.match(text, /केपी · उप-स्वामी \(KP\)/);
+    assert.match(text, /Placidus cusps/);
+    assert.match(text, /Planetary sub-lords/);
+    assert.match(text, /Significators/);
+    assert.match(text, /Ruling planets, now/);
+    // twelve cusps, each with a star › sub › sub-sub chain
+    const cusps = text.match(/\b(?:[1-9]|1[0-2]) (?:Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces) \d\d°\d\d′/g) || [];
+    assert.ok(cusps.length >= 12, 'twelve cusps with degrees: ' + cusps.length);
+    assert.match(text, /Day lord/);
+    assert.match(text, /Lagna star lord/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the language switch re-renders the chrome in Hindi and Odia', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    click('[data-action="set-lang"][data-value="hi"]');
+    let text = screen();
+    assert.match(text, /षड्बल/);
+    assert.match(text, /इंटरफ़ेस की भाषा/);
+    assert.match(text, /जन्म विवरण बदलें/, 'buttons are translated');
+    assert.equal(doc.body.className.includes('lang-hi'), true);
+    assert.equal(doc.documentElement.getAttribute('lang'), 'hi');
+    const tab = doc.querySelector('[data-tab="chart"] .tab-label').childNodes[0].nodeValue;
+    assert.equal(tab, 'कुंडली');
+
+    click('[data-action="set-lang"][data-value="od"]');
+    text = screen();
+    assert.match(text, /ଷଡବଳ/);
+    assert.match(text, /ବିଂଶୋପକ ବଳ/);
+    assert.match(text, /ଇଣ୍ଟରଫେସ ଭାଷା/);
+    assert.equal(doc.documentElement.getAttribute('lang'), 'or');
+    assert.equal(doc.querySelector('[data-tab="chart"] .tab-label').childNodes[0].nodeValue, 'କୁଣ୍ଡଳୀ');
+    assert.match(doc.getElementById('screen').innerHTML, /lang/, 'sanity');
+    assert.deepEqual(errors, []);
+
+    click('[data-action="set-lang"][data-value="en"]');
+    text = screen();
+    assert.match(text, /Six-fold strength/, 'English comes back');
+    assert.equal(doc.documentElement.getAttribute('lang'), 'en');
+  });
+
+  test('ui: Tamil, Telugu and Bengali render with no Devanagari left behind', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    const cases = [
+      ['ta', 'ஜாதகம்', 'ஷட்பலம்', 'ta'],
+      ['te', 'జాతకం', 'షడ్బలం', 'te'],
+      ['bn', 'জাতক', 'ষড়বল', 'bn']
+    ];
+    for (const [code, tabWord, shadbala, htmlLang] of cases) {
+      click(`[data-action="set-lang"][data-value="${code}"]`);
+      assert.equal(doc.documentElement.getAttribute('lang'), htmlLang, code + ' html lang');
+      assert.ok(doc.body.className.includes('lang-' + code));
+      assert.equal(doc.querySelector('[data-tab="chart"] .tab-label').childNodes[0].nodeValue, tabWord);
+      const text = screen();
+      assert.ok(text.includes(shadbala), code + ' shadbala title');
+      // the whole UI, all six tabs: not one Devanagari character may survive
+      let deva = 0;
+      for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
+        click(`[data-tab="${tab}"]`);
+        deva += (screen().match(/[\u0900-\u097F]/g) || []).length;
+      }
+      assert.equal(deva, 0, code + ' left no Devanagari in the interface');
+    }
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: muhurta search from the Panchang tab', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="more"]');
+    assert.match(screen(), /Find a time/);
+    assert.match(screen(), /Search the next 45 days/);
+    click('[data-action="muhurat-purpose"][data-value="travel"]');
+    click('[data-action="find-muhurat"]');
+    assert.match(screen(), /45 days|days found/);
+    assert.match(screen(), /Rahu Kaal/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: ashtakoota matching form computes a full 36-guna table', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="match"]');
+    assert.match(screen(), /Compatibility \(Ashtakoota\)/);
+    assert.match(screen(), /Enter two birth details/);
+    const form = doc.getElementById('matchForm');
+    form.querySelector('[name="name"]').value = 'Test Partner';
+    form.querySelector('[name="date"]').value = '1994-11-02';
+    form.querySelector('[name="time"]').value = '14:20';
+    form.requestSubmit();
+    assert.match(screen(), /\/36 gunas/);
+    assert.match(screen(), /22\/36/);
+    assert.match(screen(), /The eight kootas/);
+    assert.equal(doc.querySelectorAll('.koota').length, 8);
+    assert.match(screen(), /not a verdict/);
+    assert.ok(window.localStorage.getItem('satya.partner.v1'), 'partner saved locally');
+    // invalid date is refused without touching state
+    const form2 = doc.getElementById('matchForm');
+    form2.querySelector('[name="date"]').value = '';
+    form2.requestSubmit();
+    assert.match(screen(), /The eight kootas/, 'previous result survives a bad submission');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: copy-my-details prefills the partner form with the saved profile', () => {
+    const { doc, click, window, errors } = boot();
+    click('[data-tab="match"]');
+    click('[data-action="copy-my-details"]');
+    const form = doc.getElementById('matchForm');
+    // "Copy mine" mirrors the active profile; the default sample birthplace is Bhubaneswar
+    assert.equal(form.querySelector('[name="name"]').value, 'Partner');
+    assert.equal(Number(form.querySelector('[name="latitude"]').value), 20.2961);
+    assert.equal(form.querySelector('[name="utcOffsetMinutes"]').value, '330');
+    assert.equal(window.SatyaLedger.getPartner().name, 'Partner');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: choosing a city fills its time zone and applies daylight saving', () => {
+    const { doc, window, click, errors } = boot();
+    click('[data-action="edit-profile"]');
+    const form = doc.getElementById('profileForm');
+    assert.ok(form.querySelector('[name="zoneId"]'), 'zone field exists');
+    assert.ok(doc.getElementById('zoneId').value, 'default profile carries a zone');
+    // Find the London option and select it — Britain in June is UTC+1.
+    const select = doc.getElementById('placeSelect');
+    const london = [...select.options].find(o => o.value === 'London');
+    assert.ok(london, 'London is in the atlas');
+    select.value = 'London';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(doc.getElementById('zoneId').value, 'Europe/London');
+    form.querySelector('[name="date"]').value = '2026-06-15';
+    form.querySelector('[name="time"]').value = '10:00';
+    form.querySelector('[name="date"]').dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(Number(doc.getElementById('tz').value), 60, 'BST applied');
+    assert.match(doc.getElementById('tzHint').textContent, /daylight saving/);
+    // Winter in the same city is the standard offset
+    form.querySelector('[name="date"]').value = '2026-01-15';
+    form.querySelector('[name="date"]').dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(Number(doc.getElementById('tz').value), 0);
+    form.querySelector('[name="date"]').value = '1996-06-15';
+    form.querySelector('[name="date"]').dispatchEvent(new window.Event('change', { bubbles: true }));
+    form.requestSubmit();
+    assert.equal(window.SatyaLedger.getProfile().utcOffsetMinutes, 60);
+    assert.equal(window.SatyaLedger.getProfile().zoneId, 'Europe/London');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: prashna casts a horary chart from the Ask tab', () => {
+    const { doc, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    assert.match(screen(), /Cast a Prashna/);
+    click('[data-action="cast-prashna"]');
+    assert.match(screen(), /Prashna chart/);
+    assert.match(screen(), /Prashna Marga|Shatpanchashika/);
+    assert.match(screen(), /Stability check/);
+    assert.match(screen(), /separate tradition/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    click('[data-action="clear-prashna"]');
+    assert.doesNotMatch(screen(), /Stability check/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: reading, determinism check, ledger resolve and audit flow', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    click('[data-action="generate"]');
+    assert.match(screen(), /evidence-backed reading/);
+    assert.match(screen(), /BPHS-/);
+    click('[data-action="verify-determinism"]');
+    assert.match(screen(), /identical output hash/);
+    click('[data-action="save-claims"]');
+    assert.match(screen(), /Prediction Ledger/);
+    const entries = window.SatyaLedger.getEntries();
+    assert.ok(entries.length >= 3);
+    click(`[data-action="resolve"][data-id="${entries[0].id}"][data-status="confirmed"]`);
+    assert.equal(window.SatyaLedger.getEntries()[0].status, 'confirmed');
+    click('[data-tab="audit"]');
+    click('[data-action="sample-audit"]');
+    click('[data-action="run-audit"]');
+    assert.match(screen(), /Manipulation signals/);
+    click('[data-tab="ledger"]');
+    click('[data-action="export-ledger"]');   // must not throw without a real download
+    click('[data-action="clear-ledger"]');
+    assert.equal(window.SatyaLedger.getEntries().length, 0);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: bad import JSON is refused, good import is accepted', () => {
+    const { doc, window, click, screen } = boot();
+    click('[data-tab="ledger"]');
+    click('[data-action="import-ledger"]');
+    doc.getElementById('importForm').querySelector('[name="json"]').value = 'not json';
+    doc.getElementById('importForm').requestSubmit();
+    assert.equal(window.SatyaLedger.getEntries().length, 0);
+    click('[data-action="import-ledger"]');
+    doc.getElementById('importForm').querySelector('[name="json"]').value = JSON.stringify({
+      app: 'Satya', entries: [{ id: 'imp-1', topic: 'career', statement: 'imported claim', evidence: [{ ruleId: 'BPHS-1', fact: 'f' }], window: { start: '2026-01-01', end: '2027-01-01' }, status: 'pending' }]
+    });
+    doc.getElementById('importForm').requestSubmit();
+    assert.equal(window.SatyaLedger.getEntries().length, 1);
+    assert.match(screen(), /imported claim/);
+  });
+
+  test('ui: erase everything resets profile and ledger', () => {
+    const { doc, window, click } = boot();
+    click('[data-tab="more"]');
+    click('[data-action="wipe-all"]');
+    assert.equal(window.SatyaLedger.getEntries().length, 0);
+    assert.equal(window.localStorage.getItem('satya.profile.v1'), null);
+  });
+}
+
+/* ---------------- finish & accessibility pass ---------------- */
+const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
+
+test('ui: the app is reachable by keyboard, and says so', () => {
+  const { doc, window, click } = boot();
+
+  // a skip link is the first thing in the tab order
+  const skip = doc.querySelector('.skip-link');
+  assert.ok(skip, 'skip link present');
+  assert.equal(skip.getAttribute('href'), '#screen');
+  assert.equal(doc.getElementById('screen').getAttribute('tabindex'), '-1', 'main is focusable as a target');
+
+  // the tab bar is a tablist, and the active view is announced
+  assert.equal(doc.querySelector('.tabbar').getAttribute('role'), 'tablist');
+  const tabs = [...doc.querySelectorAll('.tab')];
+  assert.equal(tabs.length, 7);
+  for (const t of tabs) assert.equal(t.getAttribute('role'), 'tab');
+  assert.equal(doc.querySelector('.tab.active').getAttribute('aria-current'), 'page');
+
+  // arrow keys walk the tab bar
+  const first = doc.querySelector('.tab[data-tab="chart"]');
+  first.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'match');
+  assert.equal(doc.querySelector('.tab[data-tab="match"]').getAttribute('aria-current'), 'page');
+  const back = doc.querySelector('.tab[data-tab="match"]');
+  back.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'chart');
+
+  // segmented controls report their state
+  const styleBtns = [...doc.querySelectorAll('[data-action="style"]')];
+  assert.ok(styleBtns.length >= 2);
+  for (const b of styleBtns) assert.ok(['true', 'false'].includes(b.getAttribute('aria-pressed')));
+  assert.equal(styleBtns.find(b => b.classList.contains('active')).getAttribute('aria-pressed'), 'true');
+
+  // the toast is a live region so a screen reader hears it
+  const toast = doc.getElementById('toast');
+  assert.equal(toast.getAttribute('role'), 'status');
+  assert.equal(toast.getAttribute('aria-live'), 'polite');
+});
+
+test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', () => {
+  const { doc, window, click } = boot();
+  const chip = doc.getElementById('profileChip');
+  chip.focus();
+  click('#profileChip');
+  const sheet = doc.getElementById('sheet');
+  assert.equal(sheet.classList.contains('hidden'), false, 'sheet opened');
+  assert.ok(sheet.contains(doc.activeElement), 'focus moved into the dialog');
+
+  // Tab from the last element wraps to the first
+  const items = [...sheet.querySelectorAll('button, input, select, a[href]')];
+  assert.ok(items.length > 2);
+  items[items.length - 1].focus();
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  assert.equal(doc.activeElement, items[0], 'Tab wraps inside the dialog');
+
+  // Escape closes it and returns the reader to the chip
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(sheet.classList.contains('hidden'), true);
+  assert.equal(doc.activeElement, chip, 'focus returned to the control that opened it');
+});
+
+test('ui: the stylesheet ships focus rings, motion that respects preferences and contrast support', () => {
+  assert.match(CSS, /:focus-visible/, 'keyboard focus ring');
+  assert.match(CSS, /prefers-reduced-motion:\s*no-preference/, 'animation is opt-in by preference');
+  assert.match(CSS, /prefers-reduced-motion:\s*reduce/, 'and switched off when the reader asks');
+  assert.match(CSS, /prefers-contrast:\s*more/, 'high-contrast support');
+  assert.match(CSS, /\.skip-link/, 'skip link styling');
+  assert.match(CSS, /--tap:\s*44px/, 'touch targets sized for a thumb');
+  assert.doesNotMatch(CSS, /url\(http/, 'still no remote assets in the stylesheet');
+});

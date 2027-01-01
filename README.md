@@ -1,0 +1,250 @@
+# Satya — Astrology that keeps its receipts
+
+An open-source **Android app** that rebuilds the Vedic-astrology experience around *evidence, determinism, and accountability* instead of per-minute meters, wallets, fear-based remedies, and ads.
+
+> **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
+
+---
+
+## Why this exists
+
+A teardown of the dominant Indian astrology app (AstroSage Kundli: AI Astrology — 50M+ downloads, 4.3★ / 1.13M reviews) shows a powerful free chart tool used as a funnel into metered consultations. Google's own AI review summary on its Play listing flags *"unexpected price increases"* and *"minimum balance rules and unexpected fees"*. Reviews describe advertised ₹1/min rates jumping to ₹15–₹16/min, minimum wallet balances that trap unused money, AI that asks extra questions to extend billable time, contradictory answers from different personas, and AI/human guru listings that are not clearly distinguished.
+
+**Satya inverts every one of those incentives.**
+
+| | Typical incumbent | Satya |
+|---|---|---|
+| Answers | LLM persona, varies across chats | Deterministic rule engine; same input → same output (hash verified in-app) |
+| Evidence | Hidden | Every claim cites a chart fact + classical rule ID (BPHS) |
+| Pricing | Per-minute meter, wallet, minimum balance | No meter, no wallet, no lock-in, no remedy shop, no ads |
+| Prediction quality | Unfalsifiable | Timestamped **Prediction Ledger** with user-confirmed outcomes and accuracy score |
+| Birth time | Exact time demanded | Explicit confidence levels + uncertainty notes |
+| Trust | "Trust the guru" | **Reading Audit**: paste any other app's reading and see fear/upsell flags vs. your actual chart |
+| Data | Account, cloud, ad data types | 100% on-device, exportable, one-tap erase, zero network calls |
+
+---
+
+## Design
+
+A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, gold-leaf hairlines, ivory parchment chart paper, Devanagari labels over English (कुंडली / Chart, प्रश्न / Ask, पंजी / Ledger, परीक्षा / Audit), house numbers in Devanagari, an eight-pointed yantra launcher icon, and das-rule "receipt paper" for ledger entries. Everything is CSS + inline SVG — no web fonts, no image assets, no network.
+
+## Features
+
+1. **Today — the daily screen, with no fortune-telling in it** — the app now opens on the question people actually open an astrology app for, and answers only the parts that have answers: the **panchang at your own place** (tithi, nakshatra, yoga, karana, sunrise, sunset, Rahu Kaal, all computed from the sky), **where every graha is right now** with its whole-sign house from your natal Moon *and* from your Lagna, **what actually changed since yesterday** (a sign change or a retrograde flip — and nothing when nothing did, which is most days), the **classical transit flags** named with their rules (Sade Sati is Saturn in the 12th/1st/2nd from the Moon, not a mood), and the **next exact dated contacts**. What it will not do is tell you the day will be good: that needs a rule the tradition does not agree on, so the screen says so in as many words. The same screen carries the **राशिफल for all twelve Moon signs** — not a paragraph per sign, but the classical table itself: which graha transits which house from that sign, whether Phaladeepika 26 calls that house favourable, a count, and the Sade Sati phase if one applies. Rahu and Ketu are marked **disputed** rather than folded into the count, because the classical texts genuinely disagree about them. Below it sits the **panchang calendar**: a real month grid, computed for your coordinates rather than copied from an almanac — the tithi at sunrise (S/K plus the number within the fortnight), the nakshatra, a dot on every festival day, ‹ › to page months, and any day openable for its full panchang, sunrise and Rahu Kaal. The card says why it can differ from a printed panchang by a day (a tithi can span two sunrises) instead of pretending that cannot happen. The Chart tab carries **numerology** the same way: the janma, bhagya and name numbers with every reduction printed, both the Pythagorean and the Chaldean spellings (they disagree — that is normal, so both are kept), and then the part no numerology app does: the number's classical graha is looked up **in your actual chart**, so "5 → Mercury" is followed by where Mercury really sits. The card says out loud that this is arithmetic, not astronomy. The Match tab adds the **marriage muhurta**: it searches the next three, six or twelve months for days that pass the four classical screens (vivaha nakshatra, non-Riktā tithi, Monday/Wednesday/Thursday/Friday, and — the one no calendar app does — a **benefic actually rising in the lagna**, computed minute by minute for your latitude), never inside Rahu Kaal, and then prints the rule list with its sources. Disputed rules (Mula, Magha, Purnima, Saturday) are carried with the reason and only demote a day, never silently delete it.
+2. **Deterministic birth chart (D1) in four regional layouts** — **North Indian** (houses fixed, house 1 top centre, tap any house to rotate it into Lagna), **South Indian** (signs fixed, Pisces top-left, the order running clockwise — the convention, not an approximation of it), **East Indian** (the Bengali and Odia frame: a 3&times;3 grid whose four corner cells split diagonally, Aries at the top centre, anticlockwise) and a **sidereal wheel** with the ascendant on the left and the major aspects drawn as chords inside it. All four carry the same twelve houses, the same nine grahas and the same degrees, because they are drawn from one geometry module — the tests check that the cells tile the page without overlap and that every graha lands in the cell of its own sign in every sign-fixed style. Toggle degrees, full graha table with nakshatra, dignity, retrogrades, ayanamsa (Lahiri / KP / Raman / Sayan), and Whole Sign houses.
+3. **Derived charts — one sky, five ways of looking at it** — the birth chart plus the four classical derivations, each shown as a formula on the card rather than a mood: **the 9th harmonic** (every longitude × 9 — which *is* the navamsa, and the test proves it against the varga engine, two different roads to the same sign), **draconic** (measured from the true node, so Rahu sits exactly on 0° Aries and every separation is preserved), **secondary progressions** (a day for a year — the chart cast for birth + one day per year lived, ascendant included instead of frozen) and **solar arc** (the progressed Sun's actual advance applied to every graha, not a flat 1°/year guess). Each view recomputes dignity, houses, nakshatras and retrogrades from the transformed longitudes and prints its own hash, so a derived chart can never quietly pretend to be the natal one.
+
+4. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
+5. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall and per-topic accuracy, add notes, export/import JSON, or wipe everything.
+6. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, unsupported certainty and vagueness, and cross-checks named planets against your real chart placements.
+7. **Full panchang & muhurta** — the five limbs (tithi with %, vara, nakshatra + pada, nitya yoga, karana) at local sunrise, then the day's usable timing: **Choghadiya day and night** with the current slot highlighted, **planetary Hora** (24), **Rahu Kaal / Gulika / Yamaganda** and **Abhijit** — all derived from *this place's* sunrise and sunset, all free.
+8. **Transits, Sade Sati and the annual chart** — every graha's transit house from your Lagna and from your Moon, Saturn/Jupiter special phases, **Sade Sati windows with the actual ingress dates** (computed, bisected to the day), and **Varshphal**: the solar return chart with Muntha and year lord, reproducible to under an arcsecond.
+9. **Dasha depth** — Vimshottari to **five levels** (maha › antar › pratyantar › sookshma › prana), **Yogini dasha**, and **KP star → sub → sub-sub → sub-sub-sub** lords — no paid "advanced report" unlock.
+10. **Divisional charts — the full Shodashavarga** — D1, D2, D3, D4, D7, D9, D10, D12, D16, D20, D24, D27, D30, D40, D45, D60, each drawn with the same North/South renderer, plus every varga's Lagna in one table. Parashari start rules (kendra step, movable/fixed/dual, odd/even, element, the five unequal Trimsamsa bands) are encoded once in `js/vargas.js`, and the engine's own D9 delegates to them. D5/D6/D8/D11 are deliberately omitted — BPHS has no rule for them and published schemes disagree, so Satya says so instead of printing a confident wrong chart.
+11. **Ashtakavarga** — Bhinnashtakavarga for the seven grahas and the 337-bindu Sarvashtakavarga, house by house with classical strong/average/weak bands. Tables are asserted against their classical totals at load, so a typo breaks the build instead of a reading.
+12. **Ashtakoota matching (36 gunas)** — Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot, Nadi, each with its points, the fact that produced them and a note; manglik for both charts; classical exceptions are named but **not** silently applied.
+13. **Chart overlay — the two whole charts, read against each other, plus the two relationship charts** — Ashtakoota only ever looks at the two Moons, so matching ends with it in most apps. Satya draws **both charts side by side** and then reads them against each other: **every graha of one against every graha of the other** with the same settled orbs the wheel uses (and the tightest 14 printed with their exact separation, so an argument can start from the number), **house overlays** in both directions — where your grahas land in their houses and theirs in yours, counted from each person's own ascendant — and **the shared clock**: the mahadasha years both charts run at once, which is the only Vimshottari level two people can be said to share. There is deliberately **no total, no percentage and no verdict**: classical synastry has no agreed scoring rule, so a number there would be invention rather than calculation. The card ends by saying exactly that, and carries a hash. It also offers the two classical relationship charts: the **composite** (the midpoint of every pair of grahas, taken the short way round, with the nodes averaged once because Rahu and Ketu are a single axis — a picture of the relationship rather than of either person) and the **Davison** (a *real* chart cast for the midpoint in time and place between the two births, computed in UT so no local-time convention is invented). The composite is arithmetic on two charts; the Davison is an actual sky, and the card says which is which.
+14. **Yogas & doshas** — Gaja Kesari, Budha-Aditya (with combustion check), Chandra-Mangala, Dharma-Karmadhipati Raja, Dhana, Vipreet Raja, Kemadruma, Sakata, Kuja dosha, vargottama; Kaal Sarp is included but explicitly labelled non-classical. Every line cites BPHS / Phaladeepika / Saravali.
+15. **Birth-time sensitivity** — recomputes the entire chart at ±5/15/30/60 minutes and tells you which conclusions survive, how many minutes until the Lagna changes sign, and which grahas change house. No other astrology app does this.
+16. **Kundli export** — one click writes a self-contained HTML kundli (inline SVG chart, planet table, vargas, Ashtakavarga, yogas, dasha, sensitivity note) to `Downloads/Satya/`; open it anywhere and Print → Save as PDF. No PDF library, no server, no watermark.
+17. **City atlas with real DST** — 123 cities (Odisha towns first), each with its IANA zone; the offset is computed *for the birth date* using the statutory rules, including the 1968–71 British permanent summer time and the 2007 change to the US rule. The profile screen shows the zone and whether daylight saving was applied, so a birth time entered abroad can't silently shift every graha.
+18. **Prashna (horary) for unknown birth times** — cast the chart of the moment you ask, at your place: Lagna lord, Moon's phase and house, the significator of the matter, benefics/malefics on the Lagna, combustion and retrogression, each with a Prashna Marga / Shatpanchashika citation and a weight. A **stability check** re-casts at ±1 and ±5 minutes and says whether the answer is a snapshot or holds.
+19. **Muhurta search** — pick an occasion (marriage, house entry, business, travel, study, property), and Satya scans the next 45 days for days that satisfy the classical nakshatra list, a non-Rikta tithi and an allowed weekday, then hands you a Choghadiya window that does **not** overlap Rahu Kaal, Gulika or Yamaganda. If nothing qualifies it says so.
+20. **Festival calendar — computed, not copied** — 30 festivals for any year, from any city: Makar Sankranti, Vasant Panchami, Maha Shivratri, Holi, Gudi Padwa, Pana Sankranti, Ram Navami, Akshaya Tritiya, Raja Parba, Guru Purnima, Nag Panchami, Raksha Bandhan, Janmashtami, Hartalika Teej, Ganesh Chaturthi, Anant Chaturdashi, Kanya Sankranti, Durga Ashtami, Vijayadashami, Kumar Purnima, Karva Chauth, Dhanteras, Narak Chaturdashi, Diwali, Govardhan, Bhai Dooj, Chhath, Dev Uthani Ekadashi, Kartik Purnima, Prathamashtami — each with its Devanagari and Odia name, the **tithi and month rule that produced the date**, and the time of day the tradition actually checks it (sunrise, madhyahna, pradosh, nishita). The Odia festivals (Raja, Kumar Purnima, Prathamashtami) are in because this app is built in Odisha. Published calendars disagree with each other by a day; Satya shows its work instead of picking a table.
+21. **Shadbala — the six-fold strength, with the arithmetic showing** — every graha's Sthana (uchcha, dignity across seven vargas, odd/even, kendra, drekkana), Dig (direction), Kala (day/night, paksha, tribhaga, the year/month/weekday/hora lords, ayana and declination), Cheshta (motion), Naisargika and Drik (aspects) in virupas, totalled into rupas and measured against **the minimum BPHS itself sets** for that graha — Sun 6.5, Moon 6, Mars 5, Mercury 7, Jupiter 6.5, Venus 5.5, Saturn 5. The ratio, not the raw total, is what ranks a chart, so a small-minimum graha can beat a big one. Everything is computed from your own sunrise, planetary hour and solar month. Where the printed recensions genuinely disagree — the drik double-count of Mercury and Jupiter in 27.19, the winner of a graha yuddha, Sun-and-Moon cheshta already living inside Kala Bala — Satya names the choice instead of silently picking one.
+22. **Vimshopaka Bala — does the dignity survive the vargas?** — the twenty-point measure across **all four Parashari schemes**: Shadvarga (6 charts), Saptavarga (7), Dashavarga (10) and Shodashavarga (16). Each chart is weighted (D1 6 · D9 5 · D60 5 in Dashavarga and 4 in Shodashavarga …), scored by the graha's five-fold friendship with the sign's lord (own 20, great friend 18, friend 15, neutral 10, enemy 7, great enemy 5), multiplied and divided by 20 — and every one of those multiplications is printed, so a score of 16.30 is arithmetic you can check rather than a number from a menu. Shadbala and Vimshopaka disagree on purpose: one measures the rasi chart, the other asks whether the dignity holds when the zodiac is divided.
+23. **Udu dasha — the conditional nakshatra dashas** — Vimshottari is the udu dasha every chart gets; this adds the two the texts pair with it: **Ashtottari** (108 years, eight grahas, no Ketu) and **Shodashottari** (116 years, counted from Pushya). Both cast in full — balance at birth from the unexpired part of the Moon's nakshatra, the whole mahadasha sequence, and the running mahadasha › antardasha. Eligibility is *disputed* in the tradition, so Satya tests it item by item and prints a ✓ or ✗ against each: Rahu in a kendra or trikona from the lagna lord, day birth in Krishna paksha, the lagna in the Moon's or Sun's hora. Where other software silently picks one reading, this shows you the reading.
+24. **Six interface languages — English, हिन्दी, ଓଡ଼ିଆ, தமிழ், తెలుగు, বাংলা** — the language card in **More** switches every label the app owns: tab names, section titles, card headings, buttons, and the data vocabulary itself (grahas, signs, nakshatras, tithis, weekdays, choghadiya slots, karana and nitya-yoga names, strength grades). The choice is remembered on the device and `<html lang>` follows it, so a screen reader pronounces what it reads. A test drives all six tabs in every language and asserts that **not one Devanagari character survives** in a non-Devanagari interface — the sweep pass drops a term it cannot translate rather than leaving the reader with two scripts in one sentence. Two rules keep it honest: **technical terms are translated, not transliterated** (षड्बल · ଷଡବଳ, विंशोपक बल · ବିଂଶୋପକ ବଳ) and **the explanatory notes stay in English on purpose** — a machine-translated explanation of *why* Ashtottari applies would be worse than no translation, and the card says so instead of pretending the app is fully localised. Odia conversion runs longest-token-first, so गुरुवार becomes ଗୁରୁବାର and never ଗୁରୁ+ବାର.
+25. **KP in full — Placidus cusps, sub-lords, significators, ruling planets** — Krishnamurti Paddhati reads a house from its **cusp**, not from a whole sign, so this card computes Placidus cusps from first principles: the 11th and 12th are the ecliptic degrees that have completed one and two thirds of their *own* diurnal semi-arc from the meridian, the 2nd and 3rd the same fractions of their nocturnal semi-arc past the ascendant. Each cusp is a fixed point (the semi-arc depends on the declination of the degree being solved) iterated to 1e-9°, and the 1st cusp reproduces the engine's ascendant to the arcsecond — the test asserts exactly that. Every cusp and every graha then carries its **star → sub → sub-sub** chain, computed as the Vimshottari 120-year proportion applied inside the nakshatra and again inside the sub, so 800′ of Ashwini splits into 46′40″ Ketu, 133′20″ Venus, 40′ Sun and so on. The four classical significator groups (A planets in the occupants' stars, B occupants, C planets in the owners' stars, D owners) are printed for all twelve houses, and the **ruling planets** for the current moment — day lord, Moon's sign and star lords, lagna's sign and star lords — are read from the live sky rather than the natal chart. Two honesty points, printed on the card: above the polar circles a degree can stay above the horizon all day, so Placidus has no answer and the app falls back to whole-sign cusps and says so; and where practitioners split over Rahu/Ketu owning Aquarius and Scorpio, Satya uses the seven classical lords and names the choice.
+26. **The report is the artefact — 14 pages, A4, free** — one click exports a self-contained HTML document: a cover, a contents page, **both chart styles** (North Indian diamond and South Indian square, drawn from the same numbers so they cannot disagree), the planet table, the panchang at birth, the 16 vargas, SAV, Shadbala, Vimshopaka, the **full KP layer**, dashas (Vimshottari to five levels, Yogini, and the conditional Udu dashas with every eligibility test), the yogas, today's transits, the birth-time sensitivity verdict, and a provenance page that says in plain words what the document is *not*. Each page is a real A4 page with a running head and a page number, so `Print → Save as PDF` needs no PDF library, no server and no network — the file has no scripts, no fonts and no external links. No watermark, no unlock step, no "premium report": the paid PDF is the incumbent's flagship product and here it is the free one.
+27. **Finish: motion, focus and contrast — and it can be used with a keyboard** — a small motion system (each view rises 6 px once, the sheet slides, the kundli draws itself, the tab bar grows an underline) that only runs inside `prefers-reduced-motion: no-preference` and collapses to nothing when the system asks for less. A real focus discipline: a **skip link** as the first stop, a gold `:focus-visible` ring instead of the browser default, `role="tablist"`/`role="tab"` with `aria-current`, **arrow keys walk the tab bar**, `aria-pressed` on every segmented control, a **focus trap in the profile sheet** that returns you to the chip you opened it from, and a `role="status"` toast a screen reader actually announces. Touch targets are a minimum 44 px, muted text was lightened past 4.5:1, and `prefers-contrast: more` thickens borders for readers who ask for it. The More tab also states its own warranty in one line — whether the offline cache is ready, installing, or unusable in this WebView — instead of silently claiming to work offline.
+28. **The year ahead, to the day — exact transit dates, not a written paragraph** — the incumbent sells a yearly horoscope; this is the receipt-first counterpart. For the next twelve months the app samples the real sky every day and **bisects every graha→natal-degree crossing to the second**: Saturn, Jupiter, Mars, Rahu and Ketu touching your **Lagna, Moon, Sun** by conjunction, opposition or either square, plus the **sign ingresses** of the slow grahas (Mars is left out on purpose — six sign changes a year is noise, not news). Nothing is read from an almanac table: the module reuses the same VSOP87 positions as the rest of the engine, and the test measures the residual by substituting the solved instant back into the longitude function — the worst error across a full year is **9.1 × 10⁻⁷°**, about 0.003 arcseconds. Each row prints its date, graha, aspect, the natal degree it contacts, and ℞ when the graha is retrograde at that instant (direction is read from the sky either side of the crossing, not assumed). Each row also prints the **Vimshottari period running at that instant** (mahadasha › antardasha) and is marked *activated* only when that period names the transiting graha or owns the sign being contacted — the technique is disputed, so it is labelled with its reason rather than scored. And because a date you cannot put in a calendar is a date you will forget, the card exports the whole year as an **.ics file**: RFC 5545 built by hand, CRLF line endings, 75-octet folding that never splits a character, escaped text, one timed event per date with its derivation in the description, and UIDs derived from the result hash so re-exporting *updates* the events instead of duplicating them. No library, no server, no network. The whole list is memoised per profile and today, carries a **determinism hash**, and the card says in one line what it is: arithmetic, not prediction.
+29. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+
+---
+
+## Bug-hunt log (full app audit)
+
+Every item below was found by driving the real UI in a headless DOM, then fixed and locked with a regression test.
+
+| Area | Bug | Fix |
+|---|---|---|
+| Panchang | Tithi was clamped at 14, so *every* waning date read "Krishna Amavasya" | 30-tithi numbering with correct paksha; verified against the real new/full moons of Jan 2026 |
+| Panchang | Above the polar circle the math produced "sunrise -1:59", "sunset 23:59" | `sunTimes` now reports polar day/night; the UI says "Sun does not set" and Rahu Kaal "Not applicable" |
+| Panchang | "Today" used the *birth-place* timezone | Uses the device's calendar date |
+| Chart | Lagna showed total longitude (e.g. "Taurus 42.3°") | New `ascendantDegreeInSign` field; always 0–30° |
+| Chart | Houses with 4+ grahas were truncated mid-word ("Ju Ve Sa Me…") | Shows three + a `+N` badge |
+| Chart | Impossible birth data (lat 999, bad offset) silently produced a wrong chart | `buildChart` validates and throws; UI shows the reason |
+| Profile | Name with `&` rendered as `&amp;` in the header chip | Raw text via `textContent` |
+| Profile | Custom birthplaces silently became "Bhubaneswar" | Preset + free-text place name |
+| Profile | Empty birth time saved an invalid date string | Falls back to 12:00 and marks certainty **Unknown** with an explicit caveat |
+| Readings | Grammar: "1 chart rules", "in 1th house" | Pluralisation + real ordinal helper |
+| Readings | Every claim window was multi-year or wrong (a 2013 window for a 2026 reading) | Windows anchor to the running antardasha/mahadasha, capped at 3 years so they can actually be checked |
+| Ledger | "Save claims" claimed to save duplicates | Reports new vs already-logged claims |
+| Service worker | Cache-first served stale JS after an update | Network-first with cache fallback, cache bumped to `v2` |
+| Android | `file://` origin is unreliable for `localStorage` (the Ledger) on newer WebViews | Served through `WebViewAssetLoader` on `https://appassets.androidplatform.net` — the supported origin |
+| Android | Back button quit the app while a sheet was open | Back closes the sheet first |
+| Android | No launcher icon below API 26 | Generated mdpi→xxxhdpi PNGs (`npm run icons`) |
+| Tests | Zero UI coverage | 11 UI tests in jsdom + APK verification in CI |
+
+---
+
+## Architecture
+
+```
+www/                     # Single source of truth for the UI + engine (offline-capable PWA)
+  index.html             # App shell (Devanagari + English labels)
+  css/styles.css         # Temple-kundli design system (maroon / gold / parchment)
+  js/vendor/astro-data.js# Generated VSOP87D + ELP-2000 + IAU nutation tables (630 KB)
+  js/vendor/precise.js   # High-precision astronomy: series evaluation, ΔT, nutation,
+                         # sidereal time, light-time, ELP Moon
+  js/ephemeris.js        # Deterministic chart layer: ayanamsa, ascendant, D9,
+                         # nakshatras, Vimshottari dasha, Panchang
+  js/vargas.js           # Divisional charts D1/D2/D3/D7/D9/D10/D12 (Parashari rules)
+  js/bala.js             # Ashtakavarga: BAV tables + 337-bindu Sarvashtakavarga
+  js/shadbala.js         # Six-fold strength: sthana/dig/kala/cheshta/naisargika/drik
+  js/vimshopaka.js       # Twenty-point varga strength: 4 Parashari schemes
+  js/udu.js              # Conditional nakshatra dashas: Ashtottari, Shodashottari
+  js/kp.js               # KP: Placidus cusps, sub-lords, significators, ruling planets
+  js/yearahead.js        # Exact transit contacts + sign ingresses for the next 12 months
+  js/charts.js           # Four regional chart layouts + wheel geometry + aspects
+  js/charttypes.js       # Derived charts: harmonic, draconic, progressed, solar arc
+  js/i18n-data.js        # தமிழ் / తెలుగు / বাংলা dictionary (one row, five scripts)
+  js/i18n.js             # language engine: DOM walk, tokens, long-press safe substitution
+  js/dasha.js            # 5-level Vimshottari, Yogini dasha, KP sub-lord chain
+  js/match.js            # Ashtakoota (36 gunas) + manglik, with per-koota evidence
+  js/synastry.js         # Overlay, composite and Davison: cross-aspects, house overlays, shared clock
+  js/today.js            # Today: panchang, live sky, what changed, transit flags
+  js/rashifal.js         # The twelve Moon signs: classical gochar table, cited per graha
+  js/calendar.js         # Panchang month grid: tithi + nakshatra at sunrise, festivals, day detail
+  js/numerology.js       # Janma/bhagya/name numbers, both letter tables, chart cross-check
+  js/vivaha.js           # Marriage muhurta: four day screens + a computed benefic-in-lagna window
+  js/yogas.js            # 11 classical yoga/dosha rules, each with a citation
+  js/sensitivity.js      # Birth-time sensitivity: what flips at ±1 hour
+  js/places.js           # 123-city atlas with statutory DST rules per zone
+  js/prashna.js          # Horary chart: weighted, cited findings + stability check
+  js/muhurat.js          # Muhurta search over panchang rules, with usable windows
+  js/panchang-plus.js    # Full panchang, choghadiya, hora, Gulika/Yamaganda/Abhijit
+  js/festival.js         # 30-festival calendar computed from tithi + solar ingress
+  js/gochar.js           # Transits, Sade Sati windows, Varshphal (solar return)
+  js/report.js           # Self-contained printable kundli document
+  js/vedic.js            # 18 explicit, rule-cited interpretation rules +
+                         # Reading Audit heuristics + determinism hash
+  js/ledger.js           # Local-first prediction ledger & scorecard
+  js/app.js              # UI controller (6 tabs, profile editor, native bridge)
+android/                 # Native Android WebView host (Gradle project, Java 17)
+  app/src/main/assets    # Bundled from www/ at build time — zero network needed
+  app/src/main/java/.../MainActivity.java
+.github/workflows/android.yml   # CI: runs tests, builds & uploads app-debug.apk
+tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, validation
+  tests/features.test.js   # vargas, ashtakavarga, matching, yogas, dasha depth, KP, sensitivity
+  tests/panchang.test.js   # panchang limbs, weekday tables, choghadiya, hora, transits, varshphal
+  tests/places.test.js     # city atlas + daylight-saving rules (incl. 1968–71 British BST)
+  tests/prashna.test.js    # horary: rule weights, determinism, stability, capped wording
+  tests/muhurat.test.js    # every result satisfies the printed rules and avoids the kaals
+  tests/precision.test.js  # astronomy accuracy: Meeus examples + full VSOP87 comparison
+  tests/yearahead.test.js  # contact exactness, retrograde direction, ingress boundaries, determinism
+  tests/charts.test.js     # chart-style geometry: tiling, anchors, aspects, same facts in every style
+  tests/charttypes.test.js # harmonic/draconic/progression/solar-arc formulas, incl. H9 = D9
+  tests/synastry.test.js   # cross-aspect orbs, house overlays, dasha tiling, no-score honesty
+  tests/today.test.js      # panchang limbs, live sky, real changes only, no predictions
+  tests/rashifal.test.js   # the favourable-house table, house arithmetic, Sade Sati as a house
+  tests/calendar.test.js   # month arithmetic, grid columns, tithi progression, festival placement
+  tests/numerology.test.js # both letter tables, reduction with masters, hand-worked totals, chart cross-check
+  tests/vivaha.test.js     # rule tables, day screens, lagna runs, every window re-checked against the sky
+  tests/ui.test.js         # UI tests: jsdom click-through of every tab and risky flow
+  tools/build-ephemeris-data.js  # regenerates the coefficient tables (npm run data)
+  tools/make-icons.py      # regenerates launcher PNGs (npm run icons)
+```
+
+The Android app bundles `www/` as APK assets via `sourceSets.main.assets.srcDirs = ['../../www']`, so the exact same files are testable in a browser and shippable offline in the APK. JSON export uses a small `@JavascriptInterface` bridge that writes to `Downloads/Satya/`.
+
+### Astronomical precision — measured, not claimed
+
+| Body | Theory used | Measured error | Test |
+|---|---|---|---|
+| Sun | VSOP87D Earth series + aberration + nutation | **< 0.001°** (Meeus 25.b: < 0.00003°) | `precision.test.js` |
+| Moon | ELP-2000/82, full 60-term tables (Meeus ch. 47) | **~0.003°** (matches Meeus 47.a to 0.0008°) | `precision.test.js` |
+| Mercury–Neptune | VSOP87D truncated, light-time iterated | **< 0.05″** vs the full series, 1800–2100 | `precision.test.js` |
+| Nutation | IAU 1980, 63 terms | **< 0.01″** (Meeus 22.a exactly) | `precision.test.js` |
+| Ayanamsa | Lahiri (Chitrapaksha) precession model | 23.8532° at J2000, 50.3″/yr | `precision.test.js` |
+| Lagna | Apparent sidereal time + true obliquity | sits on the eastern horizon (verified at 6 latitudes, incl. 78°N and 77°S) | `precision.test.js` |
+| Pluto | Schlyter Keplerian (not in VSOP87) | ~0.1°, and not a Vedic graha | — |
+
+This is the same underlying theory Swiss Ephemeris uses (VSOP87 + ELP-2000), implemented from the published series rather than linking the AGPL Swiss Ephemeris library — so the app stays Apache-2.0 and needs **no ephemeris data files**. Swiss Ephemeris' own JPL-backed mode is still more accurate (< 0.001″); for Jyotisha interpretation that difference is ~1000× below the smallest orb anyone uses, but it is not zero. `tools/build-ephemeris-data.js` regenerates the coefficient tables and re-verifies the truncation error before writing them.
+
+Astrology is interpretive, not science; the app deliberately caps confidence and gives no medical, legal or financial advice.
+
+---
+
+## Build the Android APK
+
+**Requirements:** JDK 17+, Android SDK platform 35 (Android Studio makes this easy).
+
+```bash
+cd android
+./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install on a device:
+```bash
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Or open the `android/` folder in Android Studio and press **Run**. GitHub Actions builds the APK automatically on every push, verifies that the web assets are bundled and that the manifest declares **no `INTERNET` permission**, then publishes it as the `satya-android-debug` artifact.
+
+**Run locally in the browser / as a PWA:**
+```bash
+npm start          # serves www/ on http://localhost:8080
+npm test           # node --test tests/*.test.js
+```
+
+---
+
+## Roadmap
+
+- [x] Precision upgrade: VSOP87D + ELP-2000/82 + IAU nutation with a measured-error table
+- [x] Birth-time sensitivity engine: which conclusions hold across ±1 hour
+- [x] Divisional charts, Ashtakoota matching, Ashtakavarga, yogas/doshas, 5-level dasha, Yogini, KP sub-lords
+- [x] Chart overlay (synastry): cross-aspects with printed orbs, house overlays both ways, and the shared mahadasha clock — with no invented score
+- [x] Composite and Davison relationship charts: midpoints the short way round, and a real chart cast at the time–space midpoint
+- [x] Derived charts: 9th harmonic (verified against the varga engine), draconic, secondary progressions with a progressed ascendant, and true solar arc
+- [x] Today: the daily screen — panchang at your place, the live sky with both house readings, what really changed since yesterday, classical transit flags, next exact dates
+- [x] Rashifal for all twelve Moon signs, from the cited classical gochar table rather than a paragraph per sign
+- [x] Panchang calendar: a computed month grid (tithi at sunrise, nakshatra, festivals) with day detail and month paging
+- [x] Numerology with the working shown, both letter tables, and each number's graha checked against the real chart
+- [x] Marriage muhurta: four cited day screens plus a minute-accurate benefic-in-lagna window, clear of Rahu Kaal
+- [x] All 16 divisional charts (D5/D6/D8/D11 left out on purpose — the sources conflict), Shadbala, Varshphal
+- [x] Kundli print page, 123-city atlas with DST auto-correction, muhurat search, festival calendar, Prashna for unknown birth times
+- [x] The 14-page A4 report: paginated, both chart styles, every module, a provenance page, no paywall
+- [x] Vimshopaka Bala (four Parashari schemes) and the conditional Udu dashas (Ashtottari, Shodashottari) — the breadth gap against the incumbent is closed
+- [x] Full KP layer: Placidus cusps from first principles, sub-lord chains on every cusp and graha, the four significator groups, ruling planets
+- [x] English, हिन्दी and ଓଡ଼ିଆ interface — labels and data vocabulary translated, notes deliberately left in English
+- [x] Six languages: English, Hindi, Odia, Tamil, Telugu, Bengali — with the review gap stated openly
+- [x] Finish pass: motion with reduced-motion respect, keyboard and screen-reader support, contrast modes, 44 px targets
+- [x] The year ahead: every Saturn/Jupiter/Mars/Rahu/Ketu contact to your Lagna, Moon and Sun bisected to the second, plus sign ingresses — the free, re-derivable counterpart to a paid yearly horoscope
+- [x] Year-ahead calendar export: a hand-written RFC 5545 .ics with stable UIDs, so the dates land in the phone's calendar and stay there across re-exports
+- [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
+- [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
+- [ ] Illustration and a designer's eye — the last place the incumbent is clearly ahead
+- [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
+- [ ] Vernacular voice input/output
+- [ ] Shared, consent-based accuracy benchmark across expert astrologers
+
+## License
+
+Apache-2.0 (inherited from this repository). See `LICENSE`.
+
+---
+
+## Check a kundli from the command line
+
+No app needed — the same engine that powers the APK runs in Node:
+
+```bash
+node tools/kundli.js --name "You" --date 1990-08-17 --time 14:20 \
+  --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
+```
+
+Add `--topic marriage|finance|home|wellbeing`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).

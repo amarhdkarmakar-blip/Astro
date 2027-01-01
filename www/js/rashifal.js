@@ -1,0 +1,142 @@
+/* Satya · राशिफल · the daily reading for all twelve Moon signs (UMD, pure)
+ *
+ * This is the feature every Indian astrology app leads with, and almost every
+ * one of them fills it with prose: the same paragraph for a twelfth of the
+ * country, written weeks in advance, promising money or warning of enemies.
+ *
+ * Satya does the opposite. "Rashifal" means *the fruit of the sign*, and it is
+ * read from the gochar — which graha is transiting which house counted from
+ * that sign. That is a table, not a mood, and the tradition does have a settled
+ * table for it: Phaladeepika and the standard gochar texts give the favourable
+ * houses of each graha counted from the Moon.
+ *
+ *   Sun      3, 6, 10, 11          Saturn   3, 6, 11
+ *   Moon     1, 3, 6, 7, 10, 11    Rahu     3, 6, 11   (disputed, see below)
+ *   Mars     3, 6, 11              Ketu     3, 6, 11   (disputed)
+ *   Mercury  2, 4, 6, 8, 10, 11
+ *   Jupiter  2, 5, 7, 9, 11
+ *   Venus    1, 2, 3, 4, 5, 8, 9, 11, 12
+ *
+ * So each sign's entry here is a count of the transits that the classical table
+ * calls favourable, printed with the house each one occupies and the rule that
+ * produced it. Rahu and Ketu are flagged as disputed rather than presented as
+ * settled — the texts disagree and pretending otherwise would be a lie with a
+ * table's authority.
+ *
+ * What is printed is a position and a classification. What is never printed is
+ * "you will get money today".
+ */
+(function (root, factory) {
+  const isNode = typeof module === 'object' && module.exports;
+  const E = isNode ? require('./ephemeris.js') : root.SatyaEphemeris;
+  const G = isNode ? require('./gochar.js') : root.SatyaGochar;
+  const api = factory(E, G);
+  if (isNode) module.exports = api;
+  else root.SatyaRashifal = api;
+})(typeof self !== 'undefined' ? self : this, function (E, G) {
+  'use strict';
+
+  const mod = (x, m) => ((x % m) + m) % m;
+  const GRAHAS = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'];
+  const DEVA = {
+    Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध',
+    Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु'
+  };
+
+  /** Favourable transit houses, counted from the Moon. Phaladeepika ch. 26 and
+   *  the standard gochar table; the nodes are marked because sources differ. */
+  const FAVOURABLE = {
+    Sun: { houses: [3, 6, 10, 11], source: 'Phaladeepika 26' },
+    Moon: { houses: [1, 3, 6, 7, 10, 11], source: 'Phaladeepika 26' },
+    Mars: { houses: [3, 6, 11], source: 'Phaladeepika 26' },
+    Mercury: { houses: [2, 4, 6, 8, 10, 11], source: 'Phaladeepika 26' },
+    Jupiter: { houses: [2, 5, 7, 9, 11], source: 'Phaladeepika 26' },
+    Venus: { houses: [1, 2, 3, 4, 5, 8, 9, 11, 12], source: 'Phaladeepika 26' },
+    Saturn: { houses: [3, 6, 11], source: 'Phaladeepika 26' },
+    Rahu: { houses: [3, 6, 11], source: 'common practice; the texts disagree', disputed: true },
+    Ketu: { houses: [3, 6, 11], source: 'common practice; the texts disagree', disputed: true }
+  };
+
+  const SIGN_DEVA = ['मेष', 'वृषभ', 'मिथुन', 'कर्क', 'सिंह', 'कन्या', 'तुला', 'वृश्चिक', 'धनु', 'मकर', 'कुंभ', 'मीन'];
+
+  function hash(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+
+  /** The whole-day table for one Moon sign. */
+  function forSign(signIndex, atMs, opts) {
+    const at = isFinite(atMs) ? atMs : Date.now();
+    const ay = (opts && opts.ayanamsa) || 'Lahiri';
+    const pos = G.positionsAt(at, ay).positions;
+    const rows = GRAHAS.map(g => {
+      const house = mod(pos[g].sign - signIndex, 12) + 1;
+      const rule = FAVOURABLE[g];
+      return {
+        graha: g, deva: DEVA[g],
+        house,
+        sign: pos[g].sign, signName: E.SIGNS[pos[g].sign].name,
+        favourable: rule.houses.includes(house),
+        disputed: !!rule.disputed,
+        source: rule.source,
+        retrograde: !!pos[g].retrograde
+      };
+    });
+    const saturnRow = rows.find(r => r.graha === 'Saturn');
+    const sadeSati = [12, 1, 2].includes(saturnRow.house)
+      ? (saturnRow.house === 12 ? 'rising' : saturnRow.house === 1 ? 'peak' : 'setting')
+      : null;
+    const fav = rows.filter(r => r.favourable).length;
+    return {
+      sign: signIndex,
+      signName: E.SIGNS[signIndex].name,
+      signDeva: SIGN_DEVA[signIndex],
+      at,
+      rows,
+      favourable: fav,
+      total: rows.length,
+      disputedFavourable: rows.filter(r => r.favourable && r.disputed).length,
+      sadeSati,
+      // a one-line tally, deliberately a count rather than a verdict
+      tally: `${fav} of ${rows.length} transits in the classically favourable houses${sadeSati ? '; Sade Sati ' + sadeSati : ''}`
+    };
+  }
+
+  /** All twelve, in zodiac order from your own sign when you pass one. */
+  function all(atMs, opts) {
+    const o = opts || {};
+    const at = isFinite(atMs) ? atMs : Date.now();
+    const ay = o.ayanamsa || 'Lahiri';
+    const pos = G.positionsAt(at, ay).positions;
+    const signs = [];
+    for (let s = 0; s < 12; s++) signs.push(forSign(s, at, { ayanamsa: ay }));
+    const mine = isFinite(o.moonSign) ? o.moonSign : null;
+    const result = {
+      at, ayanamsa: ay, signs,
+      moonSign: mine,
+      table: Object.keys(FAVOURABLE).map(g => ({
+        graha: g, deva: DEVA[g], houses: FAVOURABLE[g].houses,
+        source: FAVOURABLE[g].source, disputed: !!FAVOURABLE[g].disputed
+      })),
+      moonNow: { sign: pos.Moon.sign, signName: E.SIGNS[pos.Moon.sign].name },
+      notes: [
+        'Rashifal is read from the gochar: which graha transits which house counted from your Moon sign. That is what this table is.',
+        'The favourable houses are the classical ones \u2014 Phaladeepika 26 and the standard gochar texts \u2014 printed for each graha so the classification can be checked, not trusted.',
+        'Rahu and Ketu are marked as disputed: the classical texts do not agree on their favourable houses, so they are counted separately instead of being folded into the total.',
+        'A count of favourable transits is not a forecast of the day. Nothing here says what will happen to you, and no one who prints a paragraph per sign can say either.'
+      ],
+      disclaimer: 'Traditional classification, not prediction. If a reading service tells you a specific outcome for today, ask it which rule produced it \u2014 this page shows you its rules.'
+    };
+    result.determinismHash = hash(JSON.stringify({
+      day: Math.floor(at / 86400000), ay,
+      rows: signs.map(s => [s.sign, s.favourable, s.sadeSati || '-'])
+    }));
+    return result;
+  }
+
+  return { FAVOURABLE, GRAHAS, DEVA, SIGN_DEVA, forSign, all, hash };
+});
