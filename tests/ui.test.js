@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/synastry.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -100,6 +100,38 @@ if (JSDOM) {
     assert.match(doc.querySelector('.varga-note').textContent, /Houses are fixed/);
     click('[data-action="style"][data-value="east"]');
     assert.match(doc.querySelector('.varga-note').textContent, /corner cells split diagonally/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the Matching tab overlays the two charts after Ashtakoota', () => {
+    const { doc, click, window, screen, errors } = boot();
+    click('[data-tab="match"]');
+    const form = doc.getElementById('matchForm');
+    form.querySelector('[name="name"]').value = 'Priya';
+    form.querySelector('[name="date"]').value = '1998-11-02';
+    form.querySelector('[name="time"]').value = '14:20';
+    form.querySelector('[name="placeName"]').value = 'Cuttack';
+    form.querySelector('[name="latitude"]').value = '20.4625';
+    form.querySelector('[name="longitude"]').value = '85.8830';
+    form.querySelector('[name="utcOffsetMinutes"]').value = '330';
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    const text = screen();
+    assert.match(text, /Chart overlay/);
+    assert.match(text, /\d+ cross-contacts/);
+    for (const need of ['House overlay', 'Your grahas in their houses', 'Their grahas in your houses',
+      'The shared clock', 'shared days', 'What this does not say', 'No total is printed on purpose']) {
+      assert.ok(text.includes(need), 'missing: ' + need);
+    }
+    // both people's charts are drawn, side by side, and neither is tappable
+    const svgs = doc.querySelectorAll('.chart-wrap svg, .card svg');
+    assert.ok(svgs.length >= 2, 'two charts drawn');
+    // the overlay charts must not steal the house-selection interaction
+    const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
+    assert.equal(selector.length, 0, 'no house taps inside the overlay');
+    // and the card prints a hash, with no literal escapes leaking through
+    assert.match(text, /Hash [0-9a-f]{8}/);
+    assert.doesNotMatch(text, /\\u[0-9a-f]{4}/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
 

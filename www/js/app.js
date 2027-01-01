@@ -21,7 +21,8 @@
   const UDU = window.SatyaUdu;         // conditional nakshatra dashas (Ashtottari, Shodashottari)
   const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
   const YEAR = window.SatyaYearAhead;
-  const C = window.SatyaCharts;  // exact transit contacts for the next 12 months
+  const C = window.SatyaCharts;
+  const SYN = window.SatyaSynastry;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -70,6 +71,7 @@
     varga: 'D1',
     partner: L.getPartner() || null,
     matchResult: null,
+    synastry: null,
     yogas: null,
     sensitivity: null,
     bala: null,
@@ -346,11 +348,18 @@
   // Four regional layouts. North is house-fixed, so tapping a house rotates it
   // into the first position; the other three are sign-fixed, so the signs stay
   // where the reader expects them and the ascendant is marked instead.
-  function chartSvg(c) {
+  function chartSvg(c, opt) {
+    const o = opt || {};
+    const style = o.style || state.chartStyle;
+    const degrees = o.degrees === undefined ? state.showDegrees : o.degrees;
+    const rotate = o.rotate === undefined ? state.rotate : o.rotate;
+    const interactive = o.interactive !== false;
+    const selected = interactive ? state.selectedHouse : (o.selected || null);
+    const act = h => (interactive ? 'data-action="select-house" data-house="' + h + '"' : 'data-house="' + h + '"');
     const ascLon = c.ascendant;
     const houseOfSign = sign => ((sign - c.ascendantSign) % 12 + 12) % 12 + 1;
     const planetsInSign = sign => Object.values(c.byName).filter(p => p.sign === sign);
-    const planetText = p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '') + (p.retrograde ? '\u211e' : '');
+    const planetText = p => ABBR[p.name] + (degrees ? ' ' + Math.floor(p.degreeInSign) : '') + (p.retrograde ? '\u211e' : '');
     const cellLabel = sign => {
       const ps = planetsInSign(sign);
       const lines = ps.map(planetText);
@@ -359,7 +368,7 @@
     };
     const house = houseOfSign;
 
-    if (state.chartStyle === 'east') {
+    if (style === 'east') {
       const S = 306;
       const cells = C.eastCells(S);
       let body = `<rect x="3" y="3" width="${S - 6}" height="${S - 6}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>`;
@@ -367,8 +376,8 @@
         const h = house(cell.sign);
         const lab = cellLabel(cell.sign);
         const lagna = cell.sign === c.ascendantSign;
-        const sel = h === state.selectedHouse;
-        body += `<g class="chart-house${sel ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+        const sel = selected !== null && h === selected;
+        body += `<g class="chart-house${sel ? ' sel' : ''}" ${act(h)}>
           <path class="house-bg${lagna ? ' lagna-cell' : ''}" d="${cell.path}" stroke="rgba(140,45,34,.5)"/>
           <text class="house-num" x="${cell.cx.toFixed(1)}" y="${(cell.cy - 9).toFixed(1)}" text-anchor="middle">${devaNum(h)} \u00b7 ${E.SIGNS[cell.sign].short}${lagna ? ' \u0932' : ''}</text>
           <text class="house-planet" x="${cell.cx.toFixed(1)}" y="${(cell.cy + 8).toFixed(1)}" text-anchor="middle" font-size="8.4">${esc(lab.text)}</text>
@@ -382,15 +391,15 @@
       return `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="East Indian style birth chart: signs fixed, Aries top centre, anticlockwise">${body}</svg>`;
     }
 
-    if (state.chartStyle === 'wheel') {
+    if (style === 'wheel') {
       const geo = C.wheelGeometry(340);
       const { cx, cy, rOuter, rRing, rGlyph, rAspect } = geo;
       let body = '';
       for (let sign = 0; sign < 12; sign++) {
         const h = house(sign);
         const lagna = sign === c.ascendantSign;
-        const sel = h === state.selectedHouse;
-        body += `<g class="chart-house${sel ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+        const sel = selected !== null && h === selected;
+        body += `<g class="chart-house${sel ? ' sel' : ''}" ${act(h)}>
           <path class="house-bg${lagna ? ' lagna-cell' : ''}" d="${C.wheelSector(sign * 30, sign * 30 + 30, rRing, rOuter, ascLon, geo)}" fill="${sign % 2 ? 'rgba(255,252,244,.42)' : 'rgba(255,244,224,.62)'}" stroke="rgba(140,45,34,.45)"/>
         </g>`;
         const lab = C.wheelPoint(sign * 30 + 15, ascLon, (rRing + rOuter) / 2 - 1, geo);
@@ -417,7 +426,7 @@
         const radius = rGlyph - ring * 17;
         const pt = C.wheelPoint(p.longitude, ascLon, radius, geo);
         const h = house(p.sign);
-        body += `<g class="chart-house${h === state.selectedHouse ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+        body += `<g class="chart-house${h === selected ? ' sel' : ''}" ${act(h)}>
           <circle class="house-bg" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="11"/>
           <text class="house-planet" x="${pt.x.toFixed(1)}" y="${(pt.y + 2.6).toFixed(1)}" text-anchor="middle" font-size="7.6">${planetText(p)}</text>
         </g>`;
@@ -430,7 +439,7 @@
       return `<svg viewBox="0 0 ${geo.size} ${geo.size}" role="img" aria-label="Sidereal wheel chart with the ascendant on the left and major aspects drawn">${body}</svg>`;
     }
 
-    if (state.chartStyle === 'south') {
+    if (style === 'south') {
       // signs are fixed: Pisces top-left, then Aries, Taurus, Gemini across the
       // top row and clockwise. Tapping a cell still selects its house.
       const S = 304;
@@ -441,8 +450,8 @@
         const h = house(cell.sign);
         const lab = cellLabel(cell.sign);
         const lagna = cell.sign === c.ascendantSign;
-        const sel = h === state.selectedHouse;
-        body += `<g class="chart-house${sel ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+        const sel = selected !== null && h === selected;
+        body += `<g class="chart-house${sel ? ' sel' : ''}" ${act(h)}>
           <rect class="house-bg${lagna ? ' lagna-cell' : ''}" x="${cell.x + 1}" y="${cell.y + 1}" width="${cell.w - 2}" height="${cell.h - 2}" rx="5"/>
           <text class="house-num" x="${cell.x + 12}" y="${cell.y + 15}">${devaNum(h)} \u00b7 ${E.SIGNS[cell.sign].short}${lagna ? ' \u0932' : ''}</text>
           <foreignObject x="${cell.x + 5}" y="${cell.y + 20}" width="${cell.w - 10}" height="${cell.h - 24}">
@@ -458,7 +467,7 @@
     }
 
     // North Indian: houses are fixed, so the rotate affordance is real here
-    const rot = state.rotate - 1;
+    const rot = rotate - 1;
     const houseAt = slot => ((rot + slot - 1) % 12) + 1;
     const byHouse = Object.fromEntries(c.houses.map(h => [h.house, h]));
     const W = 300, H = 278;
@@ -476,7 +485,7 @@
       const shown = lines.slice(0, 3);
       const overflow = lines.length - shown.length;
       const txt = lines.length ? shown.join(' \u00b7 ') + (overflow > 0 ? ` +${overflow}` : '') : '\u2014';
-      body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
+      body += `<g class="chart-house${selected === actual ? ' sel' : ''}" ${act(actual)}>
         <circle class="house-bg" cx="${cx}" cy="${cy}" r="24"/>
         <text class="house-num" x="${cx - 13}" y="${cy - 9}" text-anchor="middle">${devaNum(actual)}</text>
         <text class="house-sign" x="${cx + 6}" y="${cy - 9}" text-anchor="middle">${E.SIGNS[h.sign].short}</text>
@@ -654,6 +663,78 @@
       </div>`;
   }
 
+  function synastryData(c) {
+    const partner = state.partner;
+    if (!partner || !partner.birthDateTime) return null;
+    const key = [profileKey(state.profile), partner.birthDateTime, partner.latitude, partner.longitude,
+      partner.utcOffsetMinutes, partner.ayanamsa, new Date().toISOString().slice(0, 10)].join('|');
+    if (state.synastry && state.synastry.key === key) return state.synastry.value;
+    let value = null;
+    try {
+      const b = E.buildChart(partner);
+      value = { chart: b, s: SYN.compute(c, b, { from: Date.now(), years: 12 }) };
+    } catch (err) {
+      value = null;
+    }
+    state.synastry = { key, value };
+    return value;
+  }
+
+  function synastryCard(c) {
+    const data = synastryData(c);
+    if (!data) return '';
+    const { chart: b, s } = data;
+    const pairRows = s.cross.pairs.slice(0, 14).map(p => `<div class="kv">
+        <span class="k">${esc(DEVA[p.aGraha] || p.aGraha)} ${esc(p.aGraha)} <em class="deva">${esc(p.label)}</em> ${esc(DEVA[p.bGraha] || p.bGraha)} ${esc(p.bGraha)}</span>
+        <span class="v tiny num ${p.orb <= 1 ? 'gold-text' : 'muted'}">${p.separation.toFixed(2)}\u00b0 \u00b7 orb ${p.orb.toFixed(2)}\u00b0</span>
+      </div>`).join('');
+    const counts = Object.entries(s.cross.counts)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `<span class="pill">${esc(k)} ${n}</span>`).join(' ');
+    const dashaRows = s.dasha.rows.filter((r, i) => i === 0 || r.a !== s.dasha.rows[i - 1].a || r.b !== s.dasha.rows[i - 1].b)
+      .slice(0, 10).map(r => `<div class="kv">
+        <span class="k">${esc(r.a || '\u2014')} <em class="deva">A</em> \u00b7 ${esc(r.b || '\u2014')} <em class="deva">B</em></span>
+        <span class="v tiny num ${r.shared ? 'gold-text' : 'muted'}">${new Date(r.start).toISOString().slice(0, 7)} \u2192 ${new Date(r.end).toISOString().slice(0, 7)}${r.shared ? ' \u00b7 shared' : ''}</span>
+      </div>`).join('');
+    const overlayRows = s.overlay.aInB.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
+    const overlayBack = s.overlay.bInA.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
+    return `
+      <div class="section-title">आकृति मिलान \u00b7 Chart overlay</div>
+      <div class="card">
+        <div class="card-head"><h2>Two charts, read against each other</h2>
+          <span class="pill gold">${s.cross.total} cross-contacts</span></div>
+        <div class="grid2" style="gap:10px">
+          <div><div class="tiny muted" style="margin-bottom:4px">${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna</div>${chartSvg(c, { style: 'north', rotate: 1, interactive: false })}</div>
+          <div><div class="tiny muted" style="margin-bottom:4px">${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna</div>${chartSvg(b, { style: 'north', rotate: 1, interactive: false })}</div>
+        </div>
+        <p class="tiny muted" style="margin-top:9px">${counts || 'No major cross-aspects within orb.'}</p>
+        ${pairRows || '<p class="small muted">No contacts inside the orbs. That is a result too, not an error.</p>'}
+        ${s.cross.pairs.length > 14 ? `<p class="tiny muted">Showing the 14 tightest of ${s.cross.pairs.length}; the rest are wider.</p>` : ''}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>House overlay</h2><span class="pill">whole sign</span></div>
+        <div class="kv"><span class="k">Your grahas in their houses</span><span class="v tiny num muted">${esc(overlayRows)}</span></div>
+        <div class="kv"><span class="k">Their grahas in your houses</span><span class="v tiny num muted">${esc(overlayBack)}</span></div>
+        <p class="tiny muted" style="margin-top:6px">${s.overlay.sameAscendantSign
+          ? 'Both charts share the same rising sign, so the two house overlays are the same twelve divisions.'
+          : 'The two ascendants differ, so each list is counted from that person\u2019s own rising sign \u2014 not from yours.'}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>The shared clock</h2>
+          <span class="pill ${s.dasha.sharedDays ? 'gold' : ''}">${s.dasha.sharedDays} shared days in ${s.dasha.years} years</span></div>
+        ${dashaRows || '<p class="small muted">No mahadasha changes in this window.</p>'}
+        <p class="tiny muted" style="margin-top:7px">Mahadasha is the only Vimshottari level both charts can be said to run at once; antardasha overlaps happen constantly and are not claimed here. Hash <code>${s.determinismHash}</code>.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>What this does not say</h2><span class="pill">no score</span></div>
+        <ul class="list-clean">${s.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}</ul>
+        <p class="tiny muted" style="margin-top:7px">${esc(s.disclaimer)}</p>
+      </div>`;
+  }
+
   function viewMatch() {
     const p = state.partner || {
       name: 'Partner',
@@ -693,6 +774,7 @@
         <p class="tiny muted" style="margin-top:6px">Matching hash <code>${r.determinismHash}</code> · same inputs always give ${r.total}/36.</p>
       </div>
       ${kootaTable}
+      ${r ? synastryCard(safeChart()) : ''}
       <div class="notice"><strong>Read this honestly:</strong> ${esc(r.disclaimer)} No service can score respect, safety or consent, and Satya charges nothing for this calculation — there is no "unlock the full report" step.</div>
     ` : `<div class="empty"><div class="big">⚭</div><div>Enter two birth details to compute the full Ashtakoota table.<br>Every koota shows its own rule and evidence.</div></div>`;
 
@@ -1769,6 +1851,7 @@
       res.girl = Object.assign({}, res.girl, { name: partner.name });
       state.partner = partner;
       state.matchResult = res;
+      state.synastry = null;
       L.savePartner(partner);
       render();
       toast(`Ashtakoota: ${res.total}/36 — ${res.verdict}`);
