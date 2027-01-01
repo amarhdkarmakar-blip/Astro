@@ -26,7 +26,8 @@
   const CT = window.SatyaChartTypes;
   const TD = window.SatyaToday;
   const RF = window.SatyaRashifal;
-  const CAL = window.SatyaCalendar;  // exact transit contacts for the next 12 months
+  const CAL = window.SatyaCalendar;
+  const NUM = window.SatyaNumerology;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -81,6 +82,7 @@
     calMonth: null,
     calDay: null,
     calendar: null,
+    numerology: null,
     synastry: null,
     derived: 'natal',
     overlayKind: 'overlay',
@@ -542,6 +544,36 @@
     return value;
   }
 
+  function numerologyData(c) {
+    const key = [profileKey(state.profile), state.profile.name || ''].join('|');
+    if (state.numerology && state.numerology.key === key) return state.numerology.value;
+    let value = null;
+    try { value = NUM.full(state.profile, c); } catch (err) { value = null; }
+    state.numerology = { key, value };
+    return value;
+  }
+
+  function numerologyCard(c) {
+    const n = numerologyData(c);
+    if (!n) return '';
+    const steps = x => (x.steps && x.steps.length > 1 ? x.steps.join(' \u2192 ') : String(x.total));
+    const row = (k, x) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v num">${esc(x.display || x.value)} <span class="muted tiny">${esc(steps(x))}</span></span></div>`;
+    const nameRows = n.name && !n.name.empty
+      ? row('Name \u00b7 Pythagorean', n.name.pythagorean) + row('Name \u00b7 Chaldean', n.name.chaldean)
+        + `<div class="kv"><span class="k">Soul urge / personality</span><span class="v num">${n.name.soulUrge.value} / ${n.name.personality.value} <span class="muted tiny">vowels / consonants</span></span></div>`
+        + (n.name.agree ? '' : '<p class="tiny muted" style="margin-top:5px">The two tables disagree about this spelling \u2014 that is normal, and the reason both are printed rather than one chosen for you.</p>')
+      : `<p class="small muted">${esc(n.name.note)}</p>`;
+    const checkRow = x => `<div class="kv"><span class="k">Number ${esc(x.display)} \u2192 ${esc(x.graha)} <span class="deva">${esc(x.grahaDeva || '')}</span></span><span class="v" style="text-align:right;max-width:62%">${esc(x.line)}</span></div>`;
+    return `<div class="card">
+        <div class="card-head"><h2>\u0905\u0902\u0915 \u091c\u094d\u092f\u094b\u0924\u093f\u0937 \u00b7 Numerology</h2><span class="pill">arithmetic, not astronomy</span></div>
+        ${row('Janma (birth) number', n.birth)}
+        ${n.destiny ? row('Bhagya (destiny) number', n.destiny) : ''}
+        ${nameRows}
+        ${n.checks.length ? `<div class="section-title" style="margin-top:10px">The number's graha, in your chart</div>${n.checks.map(checkRow).join('')}` : ''}
+        <p class="tiny muted" style="margin-top:8px">A number is arithmetic on a date and a spelling; the chart is not. Both are shown, and the card never converts either into advice. Hash <code>${esc(n.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
   function calMonthKey() {
     if (state.calMonth) return state.calMonth;
     const iso = new Date(Date.now() + (Number(state.profile.utcOffsetMinutes) || 0) * 60000).toISOString();
@@ -818,6 +850,8 @@
         <div class="kv"><span class="k">Sun sign</span><span class="v">${esc(birthPanch.sunSign)}</span></div>
         <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${birthPanch.sunrise ? esc(birthPanch.sunrise) + ' / ' + esc(birthPanch.sunset) : 'polar day/night'}</span></div>
       </div>
+
+      ${numerologyCard(c)}
 
       <div class="card">
         <div class="card-head"><h2>House ${sel.house} · ${esc(sel.signName)}</h2><span class="pill">Lord ${sel.lord}</span></div>

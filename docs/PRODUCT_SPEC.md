@@ -33,6 +33,7 @@ The principles above are unchanged; this is what actually ships against them.
 
 | Area | What exists |
 |---|---|
+| Numerology | Janma/bhagya/name numbers with printed reductions, Pythagorean and Chaldean tables, soul urge & personality, and each number's graha placed in the natal chart |
 | Calendar | Panchang month grid computed for the birth place: tithi at sunrise, nakshatra, festivals, month paging, day detail with Rahu Kaal |
 | Rashifal | All twelve Moon signs from the classical gochar table (Phaladeepika 26), each graha's house and classification printed, Rahu/Ketu marked disputed, counts rather than predictions |
 | Today | Landing screen: panchang at the birth place, the live sky with houses from Moon and Lagna, real changes since yesterday, classical transit flags with their rules, and the next exact contacts — with an explicit "no daily prediction" statement |

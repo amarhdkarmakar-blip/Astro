@@ -83,6 +83,7 @@
     'opposite': { hi: 'समसप्तम', od: 'ସମସପ୍ତମ' },
     'square': { hi: 'चतुष्कोण', od: 'ଚତୁଷ୍କୋଣ' },
     'sign ingress': { hi: 'राशि प्रवेश', od: 'ରାଶି ପ୍ରବେଶ' },
+    'अंक ज्योतिष · Numerology': { hi: 'अंक ज्योतिष · Numerology', od: 'ଅଙ୍କ ଜ୍ୟୋତିଷ · Numerology' },
     'पंचांग पत्रिका · Panchang calendar': { hi: 'पंचांग पत्रिका · Panchang calendar', od: 'ପଞ୍ଚାଙ୍ଗ ପତ୍ରିକା · Panchang calendar' },
     'राशिफल · All twelve Moon signs': { hi: 'राशिफल · All twelve Moon signs', od: 'ରାଶିଫଳ · All twelve Moon signs' },
     'मेष': { hi: 'मेष', od: 'ମେଷ' },

@@ -69,6 +69,7 @@
     'opposite': { ta: 'எதிர்', te: 'వ్యతిరేక', bn: 'বিপরীত' },
     'square': { ta: 'நாற்கோணம்', te: 'చతుష్కోణం', bn: 'চতুষ্কোণ' },
     'sign ingress': { ta: 'ராசி மாற்றம்', te: 'రాశి ప్రవేశం', bn: 'রাশি পরিবর্তন' },
+    'अंक ज्योतिष · Numerology': { ta: 'எண் ஜோதிடம் · Numerology', te: 'అంక జ్యోతిషం · Numerology', bn: 'অঙ্ক জ্যোতিষ · Numerology' },
     'पंचांग पत्रिका · Panchang calendar': { ta: 'பஞ்சாங்க நாட்காட்டி · Panchang calendar', te: 'పంచాంగ పత్రిక · Panchang calendar', bn: 'পঞ্জিকা পত্রিকা · Panchang calendar' },
     'राशिफल · All twelve Moon signs': { ta: 'ராசிபலன் · All twelve Moon signs', te: 'రాశిఫలం · All twelve Moon signs', bn: 'রাশিফল · All twelve Moon signs' },
     'मेष': { ta: 'மேஷம்', te: 'మేషం', bn: 'মেষ' },

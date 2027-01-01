@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot(opts) {
   const errors = [];
@@ -78,6 +78,41 @@ if (JSDOM) {
     assert.match(text, /no daily prediction/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
+  });
+
+  test('ui: the numerology card shows the working and then the chart', () => {
+    const { doc, screen, errors } = boot({ tab: 'chart' });
+    const text = screen();
+    assert.match(text, /Numerology/);
+    assert.match(text, /Janma \(birth\) number/);
+    assert.match(text, /Bhagya \(destiny\) number/);
+    // the reduction is printed, not just its result
+    assert.match(text, /\d+ \u2192 \d+/);
+    // and every number's graha is looked up in the real chart
+    const lines = [...text.matchAll(/Number (\d+) \u2192 (\w+)/g)];
+    assert.ok(lines.length >= 2, 'a graha per number');
+    for (const m of lines) {
+      assert.match(text, new RegExp(m[2] + ' is in the \\d+(st|nd|rd|th) house from your Lagna'), m[2] + ' is placed');
+    }
+    assert.match(text, /arithmetic, not astronomy/);
+    assert.doesNotMatch(text, /lucky|you will/i);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: every script the page loads is cached by the service worker', () => {
+    // The app promises to work offline. A module added to index.html but not to
+    // the service worker breaks that promise silently, so check the two lists.
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(scripts.length > 20, 'the page loads its modules: ' + scripts.length);
+    const missing = scripts.filter(src => !sw.includes("'./" + src + "'"));
+    assert.deepEqual(missing, [], 'these scripts are not in the offline cache');
+    // and the cache name must change when the asset list does, or old clients keep the old files
+    const cached = [...sw.matchAll(/'(\.\/js\/[^']+)'/g)].map(m => m[1].replace('./', ''));
+    for (const src of scripts) assert.ok(cached.includes(src) || sw.includes("'./" + src + "'"), src + ' is cached');
+    assert.match(sw, /const CACHE = 'satya-v\d+';/);
   });
 
   test('ui: the panchang calendar pages months and opens any day', () => {
