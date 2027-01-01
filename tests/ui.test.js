@@ -16,9 +16,13 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-
-// Boot from the exact <script src> list the shipped index.html loads, so the
-// test suite cannot pass while the real browser or APK is missing a module.
+// Boot with EXACTLY the scripts index.html loads, in index.html's order. This
+// used to be a hand-copied list, and the copy included four modules (rashifal,
+// calendar, numerology, vivaha) that index.html never loaded — so every UI
+// test passed while those four cards were silently dead in the browser and
+// the APK. Deriving the list from the page makes that drift impossible;
+// tests/assets.test.js and tests/packaging.test.js additionally pin the page
+// list to the files on disk and the offline cache.
 function boot(opts) {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   // opts.storedProfile seeds the saved birth profile before the app starts
@@ -81,6 +85,46 @@ if (JSDOM) {
     assert.match(text, /Next exact dates/);
     assert.match(text, /Hash [0-9a-f]{8}/);
     assert.match(text, /no daily prediction/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: every module app.js expects is actually loaded by the page', () => {
+    // Regression: index.html once omitted rashifal/calendar/numerology/vivaha.
+    // app.js catches the resulting TypeErrors and renders '' for those cards,
+    // so the failure was silent. boot() now loads only what the page loads,
+    // and this test pins the four modules (and their two Today cards) in place.
+    const { window, screen, errors } = boot({ tab: 'today' });
+    for (const g of ['SatyaRashifal', 'SatyaCalendar', 'SatyaNumerology', 'SatyaVivaha']) {
+      assert.ok(window[g], g + ' is defined');
+    }
+    const text = screen();
+    assert.match(text, /All twelve Moon signs/, 'the rashifal card renders on Today');
+    assert.match(text, /Panchang calendar/, 'the calendar card renders on Today');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the sky explorer measures any moment against the natal chart', () => {
+    const { doc, window, click, screen, errors } = boot({ tab: 'today' });
+    assert.match(screen(), /Sky at any moment/);
+    assert.ok(window.SatyaTimeTravel, 'SatyaTimeTravel is loaded by the page');
+
+    // a preset moves the moment (and re-renders without throwing)
+    click('[data-action="sky-preset"][data-value="+30d"]');
+    assert.match(screen(), /Sky at any moment/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+
+    // typing a moment and casting shows that moment's sky, dasha and date
+    const input = doc.getElementById('skyAtInput');
+    assert.ok(input, 'datetime input present');
+    input.value = '2000-01-01T12:00';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    click('[data-action="sky-cast"]');
+    const text = screen();
+    assert.match(text, /2000-01-01/, 'the chosen date is shown');
+    assert.match(text, /Running then/, 'the dasha of that moment is printed');
+    assert.match(text, /Tightest contacts at that instant/);
+    assert.match(text, /Hash [0-9a-f]{8}/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
@@ -768,8 +812,12 @@ if (JSDOM) {
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 
-test('ui: the app is reachable by keyboard, and says so', t => {
-  if (!JSDOM) return t.skip('jsdom not installed — run npm install');
+// These two boot the app, so they belong under the same jsdom guard as the
+// rest of the suite above — outside it they failed with
+// "VirtualConsole is not a constructor" whenever jsdom was not installed,
+// instead of skipping. The stylesheet test below needs no DOM and stays out.
+if (JSDOM) {
+test('ui: the app is reachable by keyboard, and says so', () => {
   const { doc, window, click } = boot();
 
   // a skip link is the first thing in the tab order
@@ -828,6 +876,7 @@ test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back'
   assert.equal(sheet.classList.contains('hidden'), true);
   assert.equal(doc.activeElement, chip, 'focus returned to the control that opened it');
 });
+}
 
 test('ui: ledger outcome filters narrow the list and keep their counts', () => {
   const { doc, window, click, screen, errors } = boot();

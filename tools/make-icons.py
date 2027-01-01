@@ -102,3 +102,11 @@ for density, size in SIZES.items():
     os.makedirs(folder, exist_ok=True)
     write_png(os.path.join(folder, 'ic_launcher.png'), size, render(size))
     print('wrote', os.path.join(folder, 'ic_launcher.png'), size)
+
+# PWA / home-screen icons: Chrome installability needs real 192 + 512 PNGs
+# (an SVG-only manifest is not installable), and iOS wants a 180px touch icon.
+WWW = os.path.join(os.path.dirname(__file__), '..', 'www')
+for size in (180, 192, 512):
+    path = os.path.join(WWW, 'icon-%d.png' % size)
+    write_png(path, size, render(size))
+    print('wrote', path, size)
