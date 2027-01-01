@@ -48,7 +48,9 @@
 
   function resolve(id, status, note) {
     const entries = getEntries().map(e => e.id === id ? {
-      ...e, status, resolutionNote: (note || '').trim(), resolvedAt: new Date().toISOString()
+      // No note argument (the Happened/Didn't buttons) keeps any note already saved;
+      // an explicit note — even an empty one from the form — replaces it.
+      ...e, status, resolutionNote: note === undefined ? (e.resolutionNote || '') : String(note).trim(), resolvedAt: new Date().toISOString()
     } : e);
     saveEntries(entries);
     return entries;

@@ -106,14 +106,13 @@
     varshphal: null,
     varshphalYear: null,
     skyAt: null,
-    sky: null
+    sky: null,
+    ledgerFilter: 'all'
   };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
-  function chart() { return E.buildChart(state.profile); }
-
   function profileKey(p) {
     return JSON.stringify([p.birthDateTime, p.latitude, p.longitude, p.utcOffsetMinutes, p.ayanamsa]);
   }
@@ -177,7 +176,7 @@
 
   /** Exact transit contacts for the coming year, computed once per day. */
   function yearAheadData(c) {
-    const key = profileKey(state.profile) + '|' + new Date().toISOString().slice(0, 10);
+    const key = profileKey(state.profile) + '|' + todayLocal();
     if (!state.yearAhead || state.yearAhead.key !== key) {
       state.yearAhead = { key, data: YEAR.contacts(c, { from: Date.now(), months: 12 }) };
     }
@@ -267,6 +266,8 @@
 
   /** Chart for rendering: falls back to the last good chart if the profile is invalid. */
   let lastGood = null;
+  let chartCache = null; // { key, chart } — safeChart() is called many times per render
+  let deferredInstall = null; // PWA install prompt, captured when the browser offers it
   /**
    * The chart to draw: D1 itself, or a divisional chart rendered through the
    * same renderer (varga houses already carry sign/lord/planets).
@@ -294,19 +295,19 @@
     return `${zoneId} · UTC${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}${dst ? ' · daylight saving applied' : ''}`;
   }
 
-  let lastGoodKey = null;
   function safeChart() {
     // A render calls this from many cards, and buildChart recomputes the
     // planets plus 120 years of dasha every time. Memoize on the profile
     // fields that actually enter the calculation (profileKey); name/place
     // changes rebuild nothing because they change nothing.
     const key = profileKey(state.profile);
-    if (lastGood && key === lastGoodKey) return lastGood;
+    if (chartCache && chartCache.key === key) return chartCache.chart;
     try {
       lastGood = E.buildChart(state.profile);
-      lastGoodKey = key;
+      chartCache = { key, chart: lastGood };
       return lastGood;
     } catch (err) {
+      if (chartCache) return chartCache.chart;
       if (lastGood) return lastGood;
       // The saved profile could not be used. Show the sample chart, but say so on
       // every screen: a stranger's chart must never look like the user's own.
@@ -314,9 +315,25 @@
       state.profile = Object.assign({}, DEFAULT_PROFILE);
       state.profileFallback = { reason: err && err.message ? err.message : 'unreadable profile' };
       lastGood = E.buildChart(state.profile);
-      lastGoodKey = profileKey(state.profile);
+      chartCache = { key: profileKey(state.profile), chart: lastGood };
       return lastGood;
     }
+  }
+
+  /** First-run welcome: shown until a profile is saved or the sample is accepted. */
+  function welcomed() {
+    try { return localStorage.getItem('satya.welcomed.v1') === '1'; } catch (err) { return true; }
+  }
+  function markWelcomed() {
+    try { localStorage.setItem('satya.welcomed.v1', '1'); } catch (err) { /* private mode: hide for this visit only */ }
+  }
+  function needsOnboarding() { return !L.getProfile() && !welcomed(); }
+
+  /** Sticky jump-to-section chips for the long screens (Today, More). */
+  function jumpBar(items) {
+    return `<div class="jump-bar" role="navigation" aria-label="Jump to a section on this screen">` +
+      items.map(([id, label]) => `<button class="btn sm ghost jump-chip" type="button" data-action="jump" data-value="${esc(id)}">${esc(label)}</button>`).join('') +
+      `</div>`;
   }
   /** Calendar date on this device right now — the Panchang is "today", not "today at the birth place". */
   function todayLocal() {
@@ -404,10 +421,18 @@
     const rotate = o.rotate === undefined ? state.rotate : o.rotate;
     const interactive = o.interactive !== false;
     const selected = interactive ? state.selectedHouse : (o.selected || null);
-    const act = h => (interactive ? 'data-action="select-house" data-house="' + h + '"' : 'data-house="' + h + '"');
     const ascLon = c.ascendant;
     const houseOfSign = sign => ((sign - c.ascendantSign) % 12 + 12) % 12 + 1;
     const planetsInSign = sign => Object.values(c.byName).filter(p => p.sign === sign);
+    // Interactive houses are real controls: focusable, labelled, Enter/Space activated
+    // (the keydown handler mirrors the click). Static charts stay plain groups.
+    const act = h => {
+      if (!interactive) return 'data-house="' + h + '"';
+      const sign = ((c.ascendantSign + h - 1) % 12 + 12) % 12;
+      const names = planetsInSign(sign).map(p => p.name).join(', ');
+      const label = 'House ' + h + ', ' + E.SIGNS[sign].name + (names ? ', ' + names : ', empty — tap to inspect its lord');
+      return 'data-action="select-house" data-house="' + h + '" tabindex="0" role="button" aria-label="' + esc(label) + '"';
+    };
     const planetText = p => ABBR[p.name] + (degrees ? ' ' + Math.floor(p.degreeInSign) : '') + (p.retrograde ? '\u211e' : '');
     const cellLabel = sign => {
       const ps = planetsInSign(sign);
@@ -703,7 +728,7 @@
         <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(selDay.rahuKaal || '\u2014')}</span></div>
         ${selDay.festivals.map(f => `<p class="tiny" style="margin-top:7px"><strong>${esc(f.name)}</strong> <span class="deva">${esc(f.deva || '')}</span><br><span class="muted">${esc(f.rule || '')} \u2014 ${esc(f.note || '')}</span></p>`).join('')}
       </div>` : '';
-    return `<div class="card">
+    return `<div class="card jump-target" id="today-calendar">
         <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u092a\u0924\u094d\u0930\u093f\u0915\u093e \u00b7 Panchang calendar</h2>
           <span class="pill">${m.festivals.length} festival${m.festivals.length === 1 ? '' : 's'}</span></div>
         <div class="row between" style="margin-bottom:8px">
@@ -740,7 +765,7 @@
           <span class="${x.favourable ? 'gold-text' : 'muted'}">${x.favourable ? '\u00b7 favourable' : '\u00b7 not favourable'}</span>
           ${x.disputed ? '<em class="deva" style="opacity:.6">· disputed</em>' : ''}</span>
       </div>`).join('');
-    return `<div class="card">
+    return `<div class="card jump-target" id="today-rashifal">
         <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 All twelve Moon signs</h2><span class="pill">today</span></div>
         <div class="row wrap" style="gap:5px;margin-bottom:10px">${signButtons}</div>
         <div class="row between wrap" style="margin-bottom:6px">
@@ -857,10 +882,23 @@
       ? t.labels.map(l => `<div class="kv"><span class="k">${esc(l.name)}</span><span class="v tiny ${l.tone === 'good' ? 'gold-text' : 'muted'}">${esc(l.tone)}</span></div>`).join('')
       : '<p class="small muted">No classical transit flag applies today. That is the usual answer, and it is not a bad one.</p>';
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
+    const welcomeHtml = needsOnboarding() ? `
+      <div class="card gold">
+        <div class="tiny muted" style="letter-spacing:2px">॥ स्वागत ॥ · WELCOME</div>
+        <h1 style="margin:4px 0 0">This is a sample chart.</h1>
+        <p class="small muted" style="margin-top:6px">Satya is showing <strong>${esc(p.name)}</strong>'s chart (${esc(p.place)}, ${esc((p.birthDateTime || '').slice(0, 16).replace('T', ' '))}) so you can look around. Nothing here is yours yet — enter your own birth date, time and place and every screen recomputes for you, on this device only.</p>
+        <div class="row wrap" style="margin-top:11px">
+          <button class="btn primary grow" type="button" data-action="edit-profile">Enter your birth details</button>
+          <button class="btn ghost" type="button" data-action="dismiss-welcome">Explore the sample</button>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Don't know your birth time? Save the date and place anyway — Satya marks the time <strong>Unknown</strong> and keeps that uncertainty visible instead of faking precision.</p>
+      </div>` : '';
 
     return `
+      ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      <div class="card gold">
+      ${jumpBar([['today-top', 'Today'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
+      <div class="card gold jump-target" id="today-top">
         <div class="row between wrap">
           <div><div class="tiny muted" style="letter-spacing:2px">\u0965 \u0926\u0948\u0928\u093f\u0915 \u0965</div>
             <h1 style="margin:2px 0 0">${esc(t.date)} \u00b7 ${esc(weekdayName)}</h1></div>
@@ -875,7 +913,7 @@
         <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.</p>
       </div>
 
-      <div class="card">
+      <div class="card jump-target" id="today-panchang">
         <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u00b7 Panchang today</h2><span class="pill">${esc(p.paksha || '')}</span></div>
         ${panchangRow('Tithi', p.tithi)}
         ${panchangRow('Nakshatra', p.nakshatra ? p.nakshatra + (p.nakshatraLord ? ' \u00b7 ' + p.nakshatraLord : '') : '\u2014')}
@@ -885,19 +923,19 @@
         ${panchangRow('Rahu Kaal', p.rahuKaal || (p.polar ? 'no sunrise, so no Rahu Kaal' : '\u2014'))}
       </div>
 
-      <div class="card">
+      <div class="card jump-target" id="today-sky">
         <div class="card-head"><h2>\u0906\u0915\u093e\u0936 \u0905\u092d\u0940 \u00b7 The sky now</h2><span class="pill">from Moon \u00b7 from Lagna</span></div>
         ${skyRows}
         <p class="tiny muted" style="margin-top:7px">The two small numbers after each graha are its whole-sign houses: <strong>m</strong> from your natal Moon (the gochar reading) and <strong>l</strong> from your Lagna (the chart reading).</p>
       </div>
 
-      <div class="card">
+      <div class="card jump-target" id="today-changed">
         <div class="card-head"><h2>\u0915\u0932 \u0938\u0947 \u0915\u094d\u092f\u093e \u092c\u0926\u0932\u093e \u00b7 What changed since yesterday</h2>
           <span class="pill ${t.changed.length ? 'gold' : ''}">${t.changed.length} change${t.changed.length === 1 ? '' : 's'}</span></div>
         ${changedBlock}
       </div>
 
-      <div class="card">
+      <div class="card jump-target" id="today-flags">
         <div class="card-head"><h2>\u0917\u094b\u091a\u0930 \u0938\u0902\u0915\u0947\u0924 \u00b7 Transit flags</h2><span class="pill">rule-named</span></div>
         ${labelBlock}
       </div>
@@ -905,7 +943,7 @@
       ${rashifalCard(c)}
       ${calendarCard()}
 
-      <div class="card">
+      <div class="card jump-target" id="today-next">
         <div class="card-head"><h2>\u0906\u0917\u0947 \u0915\u0940 \u0924\u093e\u0930\u0940\u0916\u093c\u0947\u0902 \u00b7 Next exact dates</h2><span class="pill">the next 2 months</span></div>
         ${next.length
           ? next.map(r => `<div class="kv"><span class="k num"><strong>${esc(r.date)}</strong></span><span class="v tiny">${esc(r.text)}</span></div>`).join('')
@@ -988,7 +1026,9 @@
           : 'D1 · Rashi — the birth chart itself.'} Whole sign houses throughout.</p>
         <div class="row between small muted">
           <span>Whole Sign houses · ${esc(state.profile.ayanamsa)} ayanamsa</span>
-          <div class="row" style="gap:6px">
+          <div class="row wrap" style="gap:6px;justify-content:flex-end">
+            <button class="btn sm ghost" data-action="preview-kundli">Preview kundli</button>
+            <button class="btn sm ghost" data-action="chart-image">Chart image</button>
             <button class="btn sm ghost" data-action="export-kundli">Export page</button>
             <button class="btn sm ghost" data-action="share-chart">Copy receipt</button>
             <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
@@ -1377,6 +1417,10 @@
 
   function viewLedger() {
     const s = L.scorecard(), entries = L.getEntries();
+    const counts = { all: entries.length, pending: s.pending, confirmed: s.correct, not_happened: s.resolved - s.correct };
+    const filter = ['all', 'pending', 'confirmed', 'not_happened'].includes(state.ledgerFilter) ? state.ledgerFilter : 'all';
+    const visible = filter === 'all' ? entries : entries.filter(e => e.status === filter);
+    const filterBtn = (v, label) => `<button class="btn sm ${filter === v ? 'primary' : ''}" data-action="ledger-filter" data-value="${v}" aria-pressed="${filter === v}">${label} <span class="num">${counts[v]}</span></button>`;
     const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
       `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
     return `
@@ -1397,8 +1441,11 @@
         <button class="btn sm" data-action="import-ledger">Import JSON</button>
         <button class="btn sm danger" data-action="clear-ledger">Clear ledger</button>
       </div>
-      <div class="section-title">Logged claims (${entries.length})</div>
-      ${entries.length ? entries.map(e => `
+      <div class="row wrap" style="margin-bottom:10px" role="group" aria-label="Filter claims by outcome">
+        ${filterBtn('all', 'All')} ${filterBtn('pending', 'Awaiting')} ${filterBtn('confirmed', 'Happened')} ${filterBtn('not_happened', 'Did not')}
+      </div>
+      <div class="section-title">${filter === 'all' ? `Logged claims (${entries.length})` : `Showing ${visible.length} of ${entries.length} claims`}</div>
+      ${entries.length ? (visible.length ? visible.map(e => `
         <div class="entry ${esc(e.status)}">
           <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
           <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
@@ -1411,7 +1458,7 @@
             <button class="btn sm ghost" data-action="note" data-id="${esc(e.id)}">Add note</button>
             <button class="btn sm ghost" data-action="delete-entry" data-id="${esc(e.id)}">Delete</button>
           </div>
-        </div>`).join('') : `<div class="empty"><div class="big">▤</div><div>No claims yet.<br>Generate a reading in <strong>Ask</strong> and save its claims here.</div></div>`}
+        </div>`).join('') : `<div class="empty"><div class="big">▤</div><div>No claims with this outcome yet.<br>Pick another filter above.</div></div>`) : `<div class="empty"><div class="big">▤</div><div>No claims yet.<br>Generate a reading in <strong>Ask</strong> and save its claims here.</div></div>`}
     `;
   }
 
@@ -1917,6 +1964,8 @@
           <button class="btn sm" data-action="export-kundli">Kundli page (PDF-ready)</button>
           <button class="btn sm" data-action="export-all">Export all data</button>
           <button class="btn sm danger" data-action="wipe-all">Erase everything</button>
+          <button class="btn sm" data-action="install-app" ${deferredInstall ? '' : 'style="display:none"'}>Install app</button>
+          <button class="btn sm ghost" data-action="shortcuts-help">Keyboard shortcuts</button>
         </div>
       </div>
 
@@ -2032,6 +2081,78 @@
       : 'Installing the cache — reopen once to finish';
   }
 
+  /** The printable kundli document, built once and reused by Export and Preview. */
+  function kundliHtml() {
+    const c = safeChart();
+    let panchang = null;
+    try {
+      panchang = E.panchangForDate((state.profile.birthDateTime || '').slice(0, 10),
+        state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
+    } catch (err) { panchang = null; }
+    return REP.kundliDocument({
+      profile: state.profile, chart: c, panchang,
+      yogas: yogaData(c), ashtakavarga: balaData(c), vargas: G,
+      dasha: dashaData().vimsottari, sensitivity: sensitivityData(),
+      shadbala: shadbalaData(c), vimshopaka: vimshopakaData(c),
+      kp: kpData(c), udu: uduData(c), gochar: gocharNow(c), yogini: dashaData().yogini
+    });
+  }
+  function kundliSlug() {
+    return String(state.profile.name || 'kundli').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kundli';
+  }
+  function downloadBlob(blob, filename) {
+    if (typeof URL.createObjectURL !== 'function') { toast('Download is not supported in this browser'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  /** Render the current chart (style/varga/degrees as shown) to a PNG image. */
+  function downloadChartImage() {
+    try {
+      const dsp = displayChart(safeChart());
+      let svg = chartSvg(dsp.view, { interactive: false });
+      const m = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+      if (!m) throw new Error('chart geometry');
+      const scale = 3, w = Math.round(Number(m[1]) * scale), h = Math.round(Number(m[2]) * scale);
+      svg = svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" `);
+      const img = new Image();
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('canvas');
+          ctx.fillStyle = '#F3E3C3'; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          if (canvas.toBlob) canvas.toBlob(blob => {
+            if (!blob) { toast('Could not render the chart image'); return; }
+            downloadBlob(blob, `satya-chart-${kundliSlug()}-${(state.profile.birthDateTime || '').slice(0, 10)}-${state.varga || 'D1'}.png`);
+            toast('Chart image downloaded');
+          }, 'image/png');
+          else toast('Image export is not supported in this browser');
+        } catch (err) { toast('Could not render the chart image'); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); toast('Could not render the chart image'); };
+      img.src = url;
+    } catch (err) { toast('Could not render the chart image'); }
+  }
+  function refreshInstallButtons() {
+    document.querySelectorAll('[data-action="install-app"]').forEach(b => {
+      b.style.display = deferredInstall ? '' : 'none';
+    });
+  }
+  function shortcutsSheet() {
+    openSheet(`<div class="sheet-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <div class="stack">
+        ${[['1', 'Today'], ['2', 'Chart'], ['3', 'Match'], ['4', 'Ask'], ['5', 'Ledger'], ['6', 'Audit'], ['7', 'More'], ['← →', 'Walk the tab bar (when a tab is focused)'], ['Enter / Space', 'Select the focused chart house'], ['?', 'This list'], ['Esc', 'Close dialogues/sheets']].map(([k, v]) => `<div class="kv"><span class="k"><code>${esc(k)}</code></span><span class="v">${esc(v)}</span></div>`).join('')}
+        <p class="tiny muted">Number keys never fire while you are typing in a field.</p>
+      </div>`);
+  }
+
   function download(filename, text, mime) {
     const type = mime || 'application/json';
     if (window.SatyaNative && typeof window.SatyaNative.saveText === 'function') {
@@ -2060,20 +2181,24 @@
     const a = el.dataset.action;
     switch (a) {
       case 'edit-profile': profileSheet(); break;
+      case 'dismiss-welcome': markWelcomed(); render(); break;
+      case 'jump': {
+        // Today chips carry full ids (today-panchang); the More index carries bare
+        // keys (language) whose sections are id'd more-<key> and take focus.
+        const raw = String(el.dataset.value || '');
+        const key = raw.replace(/[^a-z-]/g, '');
+        const target = document.getElementById(raw) || document.getElementById('more-' + key);
+        if (target) {
+          if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+          if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+        }
+        break;
+      }
       case 'close-sheet': closeSheet(); break;
       case 'style': state.chartStyle = el.dataset.value; render(); break;
       case 'derived': state.derived = el.dataset.value; state.derivedCache = null; render(); break;
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
       case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
-      case 'jump': {
-        const key = String(el.dataset.value || '').replace(/[^a-z-]/g, '');
-        const target = document.getElementById('more-' + key);
-        if (target) {
-          if (target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          target.focus({ preventScroll: true });
-        }
-        break;
-      }
       case 'cal-day': state.calDay = el.dataset.value; render(); break;
       case 'vivaha-months': state.vivahaMonths = Number(el.dataset.value); render(); break;
       case 'sky-cast': {
@@ -2123,33 +2248,41 @@
         break;
       }
       case 'export-kundli': {
-        const c = safeChart();
-        let panchang = null;
-        try {
-          panchang = E.panchangForDate((state.profile.birthDateTime || '').slice(0, 10),
-            state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
-        } catch (err) { panchang = null; }
-        const html = REP.kundliDocument({
-          profile: state.profile,
-          chart: c,
-          panchang,
-          yogas: yogaData(c),
-          ashtakavarga: balaData(c),
-          vargas: G,
-          dasha: dashaData().vimsottari,
-          sensitivity: sensitivityData(),
-          shadbala: shadbalaData(c),
-          vimshopaka: vimshopakaData(c),
-          kp: kpData(c),
-          udu: uduData(c),
-          gochar: gocharNow(c),
-          yogini: dashaData().yogini
-        });
-        const slug = String(state.profile.name || 'kundli').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kundli';
-        download(`satya-kundli-${slug}-${(state.profile.birthDateTime || '').slice(0, 10)}.html`, html, 'text/html');
+        download(`satya-kundli-${kundliSlug()}-${(state.profile.birthDateTime || '').slice(0, 10)}.html`, kundliHtml(), 'text/html');
         toast('Report exported — open it and use Print → Save as PDF (A4)');
         break;
       }
+      case 'preview-kundli': {
+        openSheet(`<div class="sheet-head"><h2>Kundli preview</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+          <p class="tiny muted" style="margin-bottom:10px">Exactly the page that Export downloads — scroll it here first. Print or save it as PDF from the downloaded file (A4).</p>
+          <div id="reportPreview"></div>
+          <div class="row wrap" style="margin-top:11px">
+            <button class="btn primary grow" data-action="export-kundli">Download this page</button>
+            <button class="btn" data-action="close-sheet">Close</button>
+          </div>`);
+        const holder = document.getElementById('reportPreview');
+        if (holder) {
+          const frame = document.createElement('iframe');
+          frame.className = 'report-frame';
+          frame.title = 'Kundli report preview';
+          frame.setAttribute('sandbox', 'allow-same-origin');
+          frame.srcdoc = kundliHtml();
+          holder.appendChild(frame);
+        }
+        break;
+      }
+      case 'chart-image': downloadChartImage(); break;
+      case 'ledger-filter': state.ledgerFilter = el.dataset.value || 'all'; render(); break;
+      case 'install-app': {
+        if (!deferredInstall) { toast('Install is not available right now — use your browser menu (Add to Home screen)'); break; }
+        deferredInstall.prompt();
+        deferredInstall.userChoice.then(choice => {
+          if (choice.outcome === 'accepted') toast('Installing Satya…');
+          deferredInstall = null; refreshInstallButtons();
+        }).catch(() => {});
+        break;
+      }
+      case 'shortcuts-help': shortcutsSheet(); break;
       case 'share-chart': {
         const c = safeChart();
         const y = yogaData(c);
@@ -2452,6 +2585,28 @@
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') closeSheet();
     trapSheetFocus(ev);
+    // chart houses are SVG groups, not buttons: Enter/Space mirrors the click for them
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest) {
+      const house = ev.target.closest('[data-action="select-house"]');
+      if (house && house.tagName !== 'BUTTON' && house.tagName !== 'button') {
+        ev.preventDefault();
+        state.selectedHouse = Number(house.dataset.house);
+        state.rotate = state.selectedHouse;
+        render();
+        toast(`House ${state.selectedHouse} is now the Lagna view`);
+      }
+    }
+    // digits jump between screens (1 = Today … 7 = More); never while typing or with a sheet open
+    const typing = ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA' || ev.target.tagName === 'SELECT' || ev.target.isContentEditable);
+    const sheetOpen = !document.getElementById('sheet').classList.contains('hidden');
+    if (!typing && !sheetOpen && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      if (/^[1-7]$/.test(ev.key)) {
+        state.tab = ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more'][Number(ev.key) - 1];
+        render();
+        return;
+      }
+      if (ev.key === '?') { shortcutsSheet(); return; }
+    }
     // left/right arrows walk the tab bar when focus is in it, as a tablist should
     if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
       const tab = ev.target.closest && ev.target.closest('.tab');
@@ -2473,6 +2628,26 @@
 
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            toast('A newer Satya is ready — reopen the app to update');
+          }
+        });
+      });
+    }).catch(() => {});
   }
+  window.addEventListener('beforeinstallprompt', ev => {
+    ev.preventDefault();
+    deferredInstall = ev;
+    refreshInstallButtons();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstall = null;
+    refreshInstallButtons();
+    toast('Satya installed — every screen works fully offline');
+  });
 })();
