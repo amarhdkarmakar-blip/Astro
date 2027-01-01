@@ -62,6 +62,24 @@
 
   function clear() { saveEntries([]); return []; }
 
+  /**
+   * The one-tap erase the app promises. Removes every key that stores a fact
+   * about a person — the birth profile, the logged claims, and the partner.
+   *
+   * The partner matters most: it is a *third party's* name, exact birth time and
+   * coordinates to four decimals, held for a person who never agreed to anything.
+   * Deleting the profile while leaving a spouse's birth details behind is the
+   * failure mode this whole app exists to point out in other people's software.
+   *
+   * Language is deliberately kept: it is a display preference like a theme, not
+   * information about anybody.
+   */
+  function eraseAll() {
+    if (typeof localStorage === 'undefined') return false;
+    [PROFILE_KEY, PARTNER_KEY, KEY].forEach(k => localStorage.removeItem(k));
+    return true;
+  }
+
   function importEntries(jsonText) {
     const parsed = JSON.parse(jsonText);
     const incoming = Array.isArray(parsed) ? parsed : (parsed.entries || []);
@@ -107,5 +125,5 @@
     };
   }
 
-  return { getProfile, saveProfile, getPartner, savePartner, getEntries, addClaims, resolve, remove, clear, importEntries, exportEntries, scorecard };
+  return { getProfile, saveProfile, getPartner, savePartner, getEntries, addClaims, resolve, remove, clear, eraseAll, importEntries, exportEntries, scorecard };
 });

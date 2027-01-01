@@ -30,6 +30,7 @@
   const NUM = window.SatyaNumerology;
   const VIV = window.SatyaVivaha;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
+  const CERT = window.SatyaCertainty;  // which techniques need the birth time
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -93,6 +94,7 @@
     sensitivity: null,
     lagnaWindow: null,
     partnerLagnaWindow: null,
+    certainty: null,
     bala: null,
     dashaDepth: null,
     gochar: null,
@@ -270,6 +272,49 @@
       state.partnerLagnaWindow = { key, data: SENS.lagnaWindow(profile) };
     }
     return state.partnerLagnaWindow.data;
+  }
+
+  /**
+   * Drop every result that was computed from the chart that is about to be
+   * thrown away. Kept as one function rather than inline resets so a new
+   * submit-time card cannot silently forget to clear itself.
+   *
+   * The memoised getters (yogas, shadbala, KP, dasha…) key themselves on
+   * profileKey and re-derive on their own; these four are bare state set by a
+   * form or a button, so nothing else would notice the chart changing.
+   */
+  function invalidateChartDerived() {
+    state.reading = null;
+    state.determinismOk = null;
+    state.auditResult = null;
+    state.matchResult = null;   // ashtakoota of the OLD chart × partner
+    state.muhuratResult = null; // windows searched for the OLD place
+    state.prashna = null;       // cast at the OLD place
+    state.rotate = 1;
+    state.selectedHouse = 1;
+  }
+
+  /**
+   * Which of the app's techniques survive this profile's birth-time confidence,
+   * measured by re-running each one across the open Lagnas. Always measured on
+   * the NATAL chart — the registry describes this person's birth data, so a
+   * derived chart (solar return, varga) must never be what it samples.
+   */
+  function certaintyData() {
+    const key = profileKey(state.profile) + '|' + (state.profile.birthTimeCertainty || 'Exact');
+    if (!state.certainty || state.certainty.key !== key) {
+      state.certainty = { key, data: CERT.status(safeChart(), state.profile) };
+    }
+    return state.certainty.data;
+  }
+
+  /** The standard "this card needs a birth time" block, in the card's own voice. */
+  function certaintyNotice(techniqueId) {
+    const g = CERT.gate(certaintyData(), techniqueId);
+    if (!g.blocked && !g.caution) return '';
+    return `<div class="notice${g.blocked ? ' hold' : ''}">
+        ${g.blocked ? `<strong>${esc(g.title)}.</strong> ${esc(g.note)}` : `<strong>Read with the birth time in mind.</strong> ${esc(g.note)}`}
+      </div>`;
   }
 
   /** Chart for rendering: falls back to the last good chart if the profile is invalid. */
@@ -1233,6 +1278,7 @@
           ${Object.keys(sv.bav).map(g => `<div class="stat"><div class="v num">${sv.bav[g].ownSignBindus}</div><div class="k">${esc(g)} in own sign</div></div>`).join('')}
         </div>
         <p class="tiny muted" style="margin-top:9px">Bhinnashtakavarga per graha, from the BPHS tables. Rahu and Ketu have no classical bindu tables and are excluded rather than invented. Hash <code>${sv.determinismHash}</code>.</p>
+        ${certaintyNotice('sav')}
       </div>`;
   }
 
@@ -1549,6 +1595,7 @@
         <div class="kv"><span class="k">Paksha (${esc(cx.paksha)})</span><span class="v num">${cx.elongation.toFixed(1)}° from the Sun · ${pct.toFixed(0)}%</span></div>
         ${sb.wars.length ? `<p class="small" style="margin-top:8px">Graha yuddha: ${sb.wars.map(w => `${esc(w.a)}–${esc(w.b)} (${w.gap}° apart)`).join(', ')}. Named, not scored — see the notes.</p>` : ''}
         <p class="tiny muted" style="margin-top:8px">Sunrise, sunset, the thirds, the hora and the year/month lords are all computed for <strong>this</strong> birth place and date, not taken from a table printed for some other city.</p>
+        ${certaintyNotice('shadbala')}
       </div>
 
       <div class="card">
@@ -1709,10 +1756,35 @@
         <span class="v tiny num">B ${esc(s.B.join(' ') || '\u2014')} · A ${esc(s.A.join(' ') || '\u2014')} · D ${esc(s.D.join(' ') || '\u2014')} · C ${esc(s.C.join(' ') || '\u2014')}</span>
       </div>`).join('');
     const rp = k.ruling;
+    const kpBlocked = CERT.gate(certaintyData(), 'kp').blocked;
+    // The first three ruling planets are read from the live sky and need no birth
+    // time at all; the last two are natal-Lagna lords. Blocked or not, the
+    // knowable half stays on screen — an unusable technique is not an empty screen.
     const rpRows = [
-      ['Day lord', rp.dayLord], ['Moon sign lord', rp.moonSignLord], ['Moon star lord', rp.moonStarLord],
-      ['Lagna sign lord', rp.lagnaSignLord], ['Lagna star lord', rp.lagnaStarLord]
-    ].map(([label, lord]) => `<div class="kv"><span class="k">${esc(label)}</span><span class="v num">${esc(KP.DEVA[lord] || '')} ${esc(lord)}</span></div>`).join('');
+      ['Day lord', rp.dayLord, false], ['Moon sign lord', rp.moonSignLord, false], ['Moon star lord', rp.moonStarLord, false],
+      ['Lagna sign lord', rp.lagnaSignLord, true], ['Lagna star lord', rp.lagnaStarLord, true]
+    ].map(([label, lord, natal]) => `<div class="kv"><span class="k">${esc(label)}</span><span class="v num">${natal && kpBlocked
+      ? '<span class="muted">\u2014 needs a settled Lagna</span>'
+      : `${esc(KP.DEVA[lord] || '')} ${esc(lord)}`}</span></div>`).join('');
+    if (kpBlocked) {
+      const st = certaintyData();
+      return `<div class="section-title">\u0915\u0947\u092a\u0940 \u00b7 \u0909\u092a-\u0938\u094d\u0935\u093e\u092e\u0940 (KP)</div>
+      <div class="card">
+        <div class="card-head"><h2>\u0906\u0915\u093e\u0936 \u0905\u092d\u0940 \u00b7 Only the live half</h2>
+          <span class="pill gold">${st.lagnaWindow.names.length} Lagnas open</span></div>
+        <p class="small">KP cannot answer for this birth time, so the cusps, sub-lords and significators are not printed. Every one of them is anchored to the 1st cusp \u2014 the ascendant \u2014 and ${st.lagnaWindow.names.length} different ascendants are still admissible, which would be ${st.lagnaWindow.names.length} different sets of sub-lords, not one answer with error bars.</p>
+        <p class="tiny muted" style="margin-top:7px">This is the one technique the app withholds rather than hedges. A paid service would show you a cusp table anyway; the number looks the same either way, and only the receipt would be missing. Settle the birth hour in the profile and this card computes in full.</p>
+        <div class="row wrap" style="margin-top:10px">
+          <span class="pill">\u0926\u0936\u093e Dasha \u2713</span><span class="pill">Graha signs \u2713</span><span class="pill">Vimshopaka \u2713</span><span class="pill gold">KP \u2014 withheld</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>\u091a\u0932\u093f\u0924 \u0938\u094d\u0935\u093e\u092e\u0940 \u00b7 Ruling planets, now</h2>
+          <span class="pill">the part that does not need your chart</span></div>
+        ${rpRows}
+        <p class="tiny muted" style="margin-top:8px">${esc(k.notes[3])} Day lord and the Moon\u2019s sign and star lords come from the sky at this moment, so they hold whatever your birth time turns out to be. The two Lagna lords are marked unavailable instead of guessed.</p>
+      </div>`;
+    }
     return `<div class="section-title">\u0915\u0947\u092a\u0940 \u00b7 \u0909\u092a-\u0938\u094d\u0935\u093e\u092e\u0940 (KP)</div>
       <div class="card">
         <div class="card-head"><h2>\u092d\u093e\u0935 \u0915\u0941\u0938\u094d\u092a \u00b7 Placidus cusps</h2>
@@ -1786,6 +1858,50 @@
       </div>`;
   }
 
+  /**
+   * The app's whole technique inventory, scored against this profile's birth-time
+   * confidence. Answers the question nobody in this market lets you ask: if my
+   * birth hour is wrong, what have I actually been reading?
+   */
+  function certaintyCard() {
+    const st = certaintyData();
+    const mark = {
+      settled: ['teal', 'settled'], holds: ['teal', 'holds'], partial: ['gold', 'moves'],
+      no: ['gold', 'differs'], structural: ['', 'by rule']
+    };
+    const rows = st.techniques.map(t => {
+      const [cls, word] = mark[t.verdict] || ['', t.verdict];
+      return `<div class="kv"><span class="k">${esc(t.label)}</span>
+        <span class="v tiny">${t.measured ? `${t.holdsIn}/${t.ofLagnas}` : 'structural'} <span class="pill ${cls}">${word}</span></span></div>`;
+    }).join('');
+    return `<div class="section-title">\u091c\u0928\u094d\u092e \u0938\u092e\u092f \u00b7 What your birth time buys</div>
+      <div class="card ${st.certain ? 'teal' : ''}">
+        <div class="card-head"><h2>Every technique, re-run across the open Lagnas</h2>
+          <span class="pill ${st.certain ? 'teal' : 'gold'}">${st.certain ? 'time settled' : st.lagnaWindow.names.length + ' Lagnas open'}</span></div>
+        ${rows}
+        <p class="tiny muted" style="margin-top:9px">${esc(CERT.survivesLine(st) || 'With the birth time settled, nothing above needed re-testing \u2014 each line is the single answer the chart gives.')} ${st.certain ? '' : 'The counts are measured by rebuilding each result from every admissible Lagna, not looked up in a table, so they cannot drift from the code they describe.'}</p>
+      </div>`;
+  }
+
+  /**
+   * An itemised list of everything the app has written to this device. An app
+   * that says "your data stays local" without saying *which* data is making the
+   * same unearned claim as a reading with no rule behind it, so this enumerates
+   * the actual keys — including the partner, which is somebody else's birth data.
+   */
+  function dataInventory() {
+    const partner = L.getPartner();
+    const profile = L.getProfile();
+    const rows = [
+      ['Your birth profile', profile ? `stored — ${esc(profile.name || 'unnamed')}` : 'not stored (using defaults)'],
+      ['Saved partner', partner ? `stored — ${esc(partner.name || 'unnamed')}, birth date and place` : 'none'],
+      ['Prediction ledger', `${L.getEntries().length} claims`],
+      ['Interface language', esc(I18N.current())]
+    ];
+    return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
+      + `<p class="tiny muted" style="margin-top:7px">Four keys total: <code>satya.profile.v1</code>, <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.lang</code>. No account, no analytics, no ad identifier, and “Erase everything” deletes the three that say anything about a person.</p>`;
+  }
+
   function varshphalCard(v) {
     return `<div class="section-title">वर्षफल · Annual chart (year ${v.yearNumber})</div>
       <div class="card">
@@ -1793,9 +1909,10 @@
         <div class="grid2" style="margin-top:6px">
           <div class="kv"><span class="k">Sun return error</span><span class="v num">${v.errorArcsec.toFixed(2)}″</span></div>
           <div class="kv"><span class="k">Varsha Lagna</span><span class="v">${esc(v.chart.ascendantSignName)}</span></div>
-          <div class="kv"><span class="k">Muntha</span><span class="v">${esc(v.muntha.signName)} · H${v.muntha.house}</span></div>
+          <div class="kv"><span class="k">Muntha${certaintyData().certain ? '' : ' (?)'}</span><span class="v">${esc(v.muntha.signName)} · H${v.muntha.house}${certaintyData().certain ? '' : ' <span class="tiny muted">provisional</span>'}</span></div>
           <div class="kv"><span class="k">Year lord</span><span class="v">${esc(v.varsheshwara)}</span></div>
         </div>
+        ${certaintyNotice('muntha')}
         <div class="row wrap" style="margin-top:10px">
           ${[1, 5, 10, 20, 30, 40, 50, 60].map(n => `<button class="btn sm ${n === v.yearNumber ? 'primary' : ''}" data-action="varshphal-year" data-value="${n}">Year ${n}</button>`).join('')}
         </div>
@@ -1823,6 +1940,7 @@
       ${festivalCard()}
       ${gocharCard(go, c)}
       ${yearAheadCard()}
+      ${certaintyCard()}
       ${varshphalCard(vp)}
       ${shadbalaCard()}
       ${vimshopakaCard()}
@@ -1869,6 +1987,7 @@
       <div class="section-title">आपका डेटा · Your data</div>
       <div class="card">
         <div class="kv"><span class="k">Storage</span><span class="v">This device only (localStorage)</span></div>
+        ${dataInventory()}
         <div class="kv"><span class="k">Network calls</span><span class="v">Zero in core app</span></div>
         <div class="kv"><span class="k">Offline cache</span><span class="v">${esc(offlineState())}</span></div>
         <div class="kv"><span class="k">Claims logged</span><span class="v num">${s.total}</span></div>
@@ -2198,15 +2317,41 @@
         break;
       }
       case 'export-ledger': download('satya-ledger.json', L.exportEntries()); toast('Ledger exported'); break;
-      case 'export-all': download('satya-backup.json', JSON.stringify({ profile: L.getProfile(), entries: L.getEntries() }, null, 2)); toast('Backup exported'); break;
+      // "Export all data" must actually be all of it. The partner was missing, so
+      // a user migrating phones lost a stored person silently and a user auditing
+      // what the app holds on them got an incomplete answer.
+      case 'export-all': download('satya-backup.json', JSON.stringify({
+        app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
+        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries()
+      }, null, 2)); toast('Backup exported (profile, partner, ledger)'); break;
       case 'import-ledger': {
-        openSheet(`<div class="sheet-head"><h2>Import ledger</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
+        openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
           <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
-          <button class="btn primary block" type="submit">Import claims</button></form>`);
+          <button class="btn primary block" type="submit">Import</button></form>
+          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, the saved partner and the ledger claims. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
         document.getElementById('importForm').addEventListener('submit', e => {
           e.preventDefault();
-          try { const r = L.importEntries(String(new FormData(e.target).get('json'))); closeSheet(); render(); toast(`Imported ${r.added} claims`); }
-          catch (err) { toast('Invalid JSON'); }
+          let parsed;
+          try { parsed = JSON.parse(String(new FormData(e.target).get('json'))); }
+          catch (err) { toast('Invalid JSON'); return; }
+          const notes = [];
+          // Validate by building the chart: buildChart throws on impossible latitude,
+          // longitude, offset or date, which is the same gate the profile form uses.
+          const restore = (obj, label, save, apply) => {
+            if (!obj || typeof obj !== 'object') return;
+            try {
+              E.buildChart(obj);
+              save(obj); apply(obj);
+              notes.push(label);
+            } catch (err) { notes.push(`${label} rejected (${err.message})`); }
+          };
+          restore(parsed.profile, 'profile', p => L.saveProfile(p), p => { state.profile = Object.assign({}, p); });
+          restore(parsed.partner, 'partner', p => L.savePartner(p), p => { state.partner = p; });
+          const hasEntries = Array.isArray(parsed) || Array.isArray(parsed.entries);
+          if (hasEntries) { const r = L.importEntries(String(new FormData(e.target).get('json'))); notes.push(`${r.added} claims`); }
+          invalidateChartDerived();
+          closeSheet(); render();
+          toast(notes.length ? `Imported ${notes.join(', ')}` : 'Nothing importable in that file');
         });
         break;
       }
@@ -2225,10 +2370,14 @@
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase your birth profile and all ledger claims from this device?')) {
-          localStorage.removeItem('satya.profile.v1');
-          L.clear();
-          state.profile = DEFAULT_PROFILE;
+        if (confirm('Erase your birth profile, the saved partner, and all ledger claims from this device?')) {
+          // one call owns every key that stores a fact about a person, so a new
+          // kind of stored data cannot be left behind by this button
+          L.eraseAll();
+          state.profile = Object.assign({}, DEFAULT_PROFILE);
+          state.partner = null;
+          invalidateChartDerived();
+          lastGood = null;
           state.tab = 'chart'; render(); toast('All local data erased');
         }
         break;
@@ -2350,7 +2499,12 @@
 
     state.profile = next;
     L.saveProfile(state.profile);
-    state.reading = null; state.auditResult = null; state.rotate = 1; state.selectedHouse = 1;
+    // Anything computed from the previous chart is now a claim about a different
+    // person. The memoised modules key themselves on the profile and re-derive,
+    // but the results a submit button produced are plain state — if they are not
+    // cleared here the Match tab keeps certifying an old couple with a hash that
+    // says "same inputs always give N", for inputs the user just replaced.
+    invalidateChartDerived();
     closeSheet(); render();
     toast(certainty === 'Unknown' ? 'Chart computed for 12:00 — birth time unknown' : 'Chart recomputed');
   });

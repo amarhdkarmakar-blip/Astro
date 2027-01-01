@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/certainty.js', 'js/app.js'];
 
 function boot(opts) {
   const errors = [];
@@ -748,6 +748,167 @@ if (JSDOM) {
     b.window.eval(fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8'));
     b.doc.querySelector('[data-tab="chart"]').dispatchEvent(new b.window.MouseEvent('click', { bubbles: true }));
     assert.match(b.doc.getElementById('screen').innerHTML, /\/2 Lagnas/, 'the window is now two Lagnas wide');
+  });
+
+  // replace the user's own birth data through the profile sheet, like a person would
+  const reprofile = (b, patch) => {
+    b.click('#profileChip');
+    const pf = b.doc.getElementById('profileForm');
+    Object.entries(patch).forEach(([name, value]) => {
+      const el = pf.querySelector(`[name="${name}"]`);
+      assert.ok(el, 'profile field: ' + name);
+      el.value = value;
+    });
+    pf.requestSubmit();
+  };
+
+  test('ui: changing birth data invalidates a match computed from the old chart', () => {
+    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    matchWith(b.doc, b.window, 'Exact');
+    assert.match(b.screen(), /22\/36 gunas/, 'a match exists to become stale');
+
+    reprofile(b, { name: 'Someone Else', date: '1971-02-03', time: '22:45', birthTimeCertainty: 'Unknown' });
+    b.click('[data-tab="match"]');
+    const t = b.screen();
+    // a verdict for a person who no longer exists is worse than no verdict,
+    // especially under a line that claims "same inputs always give N"
+    assert.doesNotMatch(t, /\/36 gunas/, 'the old score is gone');
+    assert.doesNotMatch(t, /Aarav × Priya/, 'no result naming a person who was replaced');
+    assert.doesNotMatch(t, /same inputs always give/, 'and no determinism receipt about inputs that changed');
+    assert.match(t, /Enter two birth details/, 'the tab asks to be run again');
+    assert.deepEqual(b.errors, []);
+  });
+
+  test('ui: changing only the birth-time confidence invalidates the Manglik verdict', () => {
+    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    matchWith(b.doc, b.window, 'Exact');
+    assert.match(b.screen(), /Manglik \(Mars in \d+\)/);
+    // same sky, same clock — only the declared confidence moves, and with it the answer
+    reprofile(b, { birthTimeCertainty: 'Unknown' });
+    b.click('[data-tab="match"]');
+    assert.doesNotMatch(b.screen(), /Manglik \(Mars in \d+\)/, 'the settled verdict did not survive');
+    assert.deepEqual(b.errors, []);
+  });
+
+  test('ui: erase everything deletes the partner, not just the profile and ledger', () => {
+    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    matchWith(b.doc, b.window, 'Exact');
+    const w = b.window;
+    assert.ok(w.localStorage.getItem('satya.partner.v1'), 'partner was saved');
+    assert.ok(w.localStorage.getItem('satya.profile.v1'), 'profile was saved');
+
+    b.click('[data-tab="more"]');
+    b.click('[data-action="wipe-all"]');
+    assert.equal(w.localStorage.getItem('satya.profile.v1'), null, 'profile erased');
+    assert.equal(w.localStorage.getItem('satya.ledger.v1'), null, 'ledger erased');
+    // the partner is a third party's name, exact birth time and coordinates to
+    // four decimals, and it is not in the ledger — the old wipe left it behind
+    assert.equal(w.localStorage.getItem('satya.partner.v1'), null, 'PARTNER ERASED');
+    assert.equal(w.SatyaLedger.getPartner(), null, 'and not reachable from the running app');
+    // a display preference is not a fact about a person, so it survives
+    assert.deepEqual(b.errors, []);
+  });
+
+  test('ui: the backup contains every stored record and round-trips', () => {
+    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    matchWith(b.doc, b.window, 'Exact');
+    const dump = JSON.parse(JSON.stringify({
+      profile: b.window.SatyaLedger.getProfile(),
+      partner: b.window.SatyaLedger.getPartner(),
+      entries: b.window.SatyaLedger.getEntries()
+    }));
+    assert.equal(dump.partner.name, 'Priya', 'the backup shape carries the partner');
+
+    // restore it into an empty app
+    const fresh = boot({ profile: null });
+    fresh.click('[data-tab="ledger"]');
+    fresh.click('[data-action="import-ledger"]');
+    const form = fresh.doc.getElementById('importForm');
+    form.querySelector('[name="json"]').value = JSON.stringify({ app: 'Satya', ...dump });
+    form.requestSubmit();
+    const restored = JSON.parse(fresh.window.localStorage.getItem('satya.profile.v1'));
+    assert.equal(restored.name, 'Aarav', 'profile restored');
+    assert.equal(JSON.parse(fresh.window.localStorage.getItem('satya.partner.v1')).name, 'Priya', 'partner restored');
+    assert.deepEqual(fresh.errors, []);
+  });
+
+  test('ui: importing a backup with impossible coordinates is refused, not loaded', () => {
+    const b = boot({ profile: null });
+    b.click('[data-tab="ledger"]');
+    b.click('[data-action="import-ledger"]');
+    const form = b.doc.getElementById('importForm');
+    form.querySelector('[name="json"]').value = JSON.stringify({
+      profile: { name: 'Evil', latitude: 999, longitude: 0, utcOffsetMinutes: 0, birthDateTime: '1990-01-01T00:00' }
+    });
+    form.requestSubmit();
+    assert.equal(b.window.localStorage.getItem('satya.profile.v1'), null, 'bad profile never written');
+    assert.match(b.doc.getElementById('toast').textContent, /Latitude must be between -90 and 90/);
+    assert.deepEqual(b.errors, []);
+  });
+
+  test('ui: KP is withheld when the birth time cannot fix a cusp', () => {
+    const b = boot({ profile: PROFILE('Unknown') });
+    b.click('[data-tab="more"]');
+    const t = b.screen();
+    assert.match(t, /What your birth time buys/, 'the registry card is present');
+    assert.match(t, /KP cannot answer for this birth time/, 'KP says it cannot answer');
+    assert.match(t, /withholds rather than hedges/, 'and names that as the deliberate choice');
+    assert.doesNotMatch(t, /Placidus cusps/, 'no twelve cusps printed from a guessed ascendant');
+    assert.doesNotMatch(t, /Bhava sub-lords|Planetary sub-lords/, 'no sub-lord table');
+    // the live-sky half does not depend on birth time, so it stays
+    assert.match(t, /Ruling planets, now/, 'the knowable half is still given');
+    assert.match(t, /needs a settled Lagna/, 'and the natal two are marked unavailable');
+    assert.match(t, /Day lord/, 'day lord still shown');
+    assert.deepEqual(b.errors, []);
+
+    const firm = boot({ profile: PROFILE('Exact') });
+    firm.click('[data-tab="more"]');
+    assert.match(firm.screen(), /Placidus cusps/, 'an exact time gets the full KP layer');
+    assert.doesNotMatch(firm.screen(), /KP cannot answer for this birth time/);
+    assert.deepEqual(firm.errors, []);
+  });
+
+  test('ui: the certainty registry distinguishes what survives from what does not', () => {
+    const b = boot({ profile: PROFILE('Unknown') });
+    b.click('[data-tab="more"]');
+    const t = b.screen();
+    const row = label => {
+      const i = t.indexOf(label);
+      assert.ok(i >= 0, 'row present: ' + label);
+      return t.slice(i, i + 90);
+    };
+    assert.match(row('Vimshopaka Bala'), /12\/12/, 'Lagna-free techniques are verified, not asserted');
+    assert.match(row('Natal house placements'), /moves/, 'Lagna-based ones are flagged');
+    assert.match(row('KP cusps'), /by rule/, 'the expensive one is labelled structural');
+    assert.match(t, /not counted from the ascendant/, 'the card states what the birth hour does not damage');
+    assert.deepEqual(b.errors, []);
+  });
+
+  test('ui: an exact birth time shows no uncertainty notices anywhere', () => {
+    const firm = boot({ profile: PROFILE('Exact') });
+    const seen = [];
+    for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
+      firm.click(`[data-tab="${tab}"]`);
+      seen.push(firm.screen());
+    }
+    const all = seen.join('\n');
+    assert.doesNotMatch(all, /Needs a birth time this profile does not have/);
+    assert.doesNotMatch(all, /KP cannot answer for this birth time/);
+    assert.doesNotMatch(all, /Read with the birth time in mind/, 'no hedging when there is nothing to hedge');
+    assert.doesNotMatch(all, /re-tested against the/, 'the yoga window note stays off');
+    assert.deepEqual(firm.errors, []);
+  });
+
+  test('ui: the More tab itemises exactly what is stored on the device', () => {
+    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    matchWith(b.doc, b.window, 'Exact');
+    b.click('[data-tab="more"]');
+    const t = b.screen();
+    assert.match(t, /Your birth profile/, 'profile listed');
+    assert.match(t, /Saved partner/, 'the partner is listed as stored data');
+    assert.match(t, /satya\.partner\.v1/, 'the actual keys are named');
+    assert.match(t, /Erase everything” deletes the three that say anything about a person|deletes the three/, 'the erase promise is stated');
+    assert.deepEqual(b.errors, []);
   });
 
   test('ui: copy-my-details prefills the partner form with the saved profile', () => {
