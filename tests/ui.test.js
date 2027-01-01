@@ -16,29 +16,30 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-
 // Boot with EXACTLY the scripts index.html loads, in index.html's order. This
 // used to be a hand-copied list, and the copy included four modules (rashifal,
 // calendar, numerology, vivaha) that index.html never loaded — so every UI
 // test passed while those four cards were silently dead in the browser and
 // the APK. Deriving the list from the page makes that drift impossible;
-// tests/assets.test.js additionally pins the page list to the files on disk.
-const INDEX_HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const ASSETS = [...INDEX_HTML.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-
+// tests/assets.test.js and tests/packaging.test.js additionally pin the page
+// list to the files on disk and the offline cache.
 function boot(opts) {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  // opts.storedProfile seeds the saved birth profile before the app starts
+  const assets = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e.message));
   vc.on('error', (...a) => errors.push(a.join(' ')));
-  const dom = new JSDOM(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), {
+  const dom = new JSDOM(html, {
     url: 'http://localhost:8080/', runScripts: 'outside-only', virtualConsole: vc
   });
   const { window } = dom;
   window.confirm = () => true;
   if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
   if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
-  for (const f of ASSETS) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  if (opts && opts.storedProfile !== undefined) window.localStorage.setItem('satya.profile.v1', JSON.stringify(opts.storedProfile));
+  for (const f of assets) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
   const doc = window.document;
   const click = sel => {
     const el = typeof sel === 'string' ? doc.querySelector(sel) : sel;
@@ -807,7 +808,6 @@ if (JSDOM) {
     assert.equal(window.SatyaLedger.getEntries().length, 0);
     assert.equal(window.localStorage.getItem('satya.profile.v1'), null);
   });
-}
 
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
@@ -886,3 +886,20 @@ test('ui: the stylesheet ships focus rings, motion that respects preferences and
   assert.match(CSS, /--tap:\s*44px/, 'touch targets sized for a thumb');
   assert.doesNotMatch(CSS, /url\(http/, 'still no remote assets in the stylesheet');
 });
+test('ui: a saved profile that cannot be used is never shown as the user\'s own chart', () => {
+  const bad = { name: 'Test', birthDateTime: '1990-01-01T10:00', place: 'X', latitude: 200, longitude: 85, utcOffsetMinutes: 330, ayanamsa: 'Lahiri' };
+  const { doc, errors, screen, window } = boot({ storedProfile: bad });
+  assert.match(screen(), /This is not your chart/, 'warning shown on the chart tab');
+  assert.ok(doc.querySelector('.profile-fallback [data-action="edit-profile"]'), 'warning links to the birth form');
+  assert.deepEqual(errors, [], 'no uncaught errors');
+  // the saved profile is kept, so it can be corrected rather than lost
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('satya.profile.v1')), bad, 'saved profile not erased');
+});
+
+test('ui: a valid saved profile shows no fallback warning', () => {
+  const good = { name: 'Test', birthDateTime: '1990-01-01T10:00', place: 'Cuttack', latitude: 20.46, longitude: 85.88, utcOffsetMinutes: 330, ayanamsa: 'Lahiri' };
+  const { screen } = boot({ storedProfile: good });
+  assert.doesNotMatch(screen(), /This is not your chart/);
+});
+
+} // end if (JSDOM)
