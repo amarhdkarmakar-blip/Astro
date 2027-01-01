@@ -812,7 +812,9 @@
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][s.weekday];
     const dashaText = s.beforeBirth
       ? 'before birth — no dasha running'
-      : `${s.dasha.maha} / ${s.dasha.antara} dasha`;
+      : s.dasha.unavailable
+        ? 'no computed dasha for this instant'
+        : `${s.dasha.maha} / ${s.dasha.antara} dasha`;
     const rows = s.sky.map(r => `<div class="kv">
         <span class="k">${esc(r.deva)} ${esc(r.graha)} ${r.retrograde ? '\u211e' : ''}
           <em class="deva" style="opacity:.7"> \u00b7 ${r.fromMoon}m/${r.fromLagna}l</em></span>
@@ -1374,7 +1376,7 @@
         <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
         <p class="small" style="margin-top:10px">${esc(r.summary)}</p>
         <div class="row wrap small muted" style="margin-top:9px">
-          <span>Current dasha: <strong>${esc(r.dasha.maha)}–${esc(r.dasha.antara)}</strong></span>
+          <span>Current dasha: <strong>${r.dasha ? esc(r.dasha.maha) + '–' + esc(r.dasha.antara) : 'not available for this instant'}</strong></span>
           <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
         </div>
       </div>
@@ -2463,10 +2465,18 @@
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase your birth profile and all ledger claims from this device?')) {
+        if (confirm('Erase your birth profile, partner details and all ledger claims from this device?')) {
           localStorage.removeItem('satya.profile.v1');
+          localStorage.removeItem('satya.partner.v1');
           L.clear();
-          state.profile = DEFAULT_PROFILE;
+          state.profile = Object.assign({}, DEFAULT_PROFILE);
+          state.partner = null;
+          state.matchResult = null;
+          state.synastry = null;
+          state.reading = null;
+          state.determinismOk = null;
+          state.auditResult = null;
+          state.prashna = null;
           state.profileFallback = null;
           state.tab = 'chart'; render(); toast('All local data erased');
         }

@@ -115,7 +115,9 @@
     const base = E.panchangForDate(localDate, latitude, longitudeEast, utcOffsetMinutes, ayanamsa);
     const noonUtc = E.toUtcMs(localDate + 'T12:00', utcOffsetMinutes);
     const jd = E.julianDay(noonUtc);
-    const weekday = new Date(noonUtc).getUTCDay();
+    // Use the local civil weekday; UTC noon can be on another date at the
+    // extreme positive and negative UTC offsets supported by the profile editor.
+    const weekday = new Date(noonUtc + (utcOffsetMinutes || 0) * 60000).getUTCDay();
     const times = E.sunTimes(jd, latitude, longitudeEast, utcOffsetMinutes);
 
     // Sunrise is not available at extreme latitudes for part of the year.
@@ -173,8 +175,13 @@
     abhijit.start = toClock(abhijit.startMin);
     abhijit.end = toClock(abhijit.endMin);
 
-    const localNowMin = nowMs == null ? null
-      : (new Date(nowMs).getUTCHours() * 60 + new Date(nowMs).getUTCMinutes() + (utcOffsetMinutes || 0));
+    const now = nowMs == null ? null : Number(nowMs);
+    const localNow = now != null && isFinite(now)
+      ? new Date(now + (utcOffsetMinutes || 0) * 60000) : null;
+    // Compare both the civil date and the time of day. Adding an offset to UTC
+    // minutes alone can produce 1440+ and miss the current slot near midnight.
+    const localNowMin = localNow && localNow.toISOString().slice(0, 10) === localDate
+      ? localNow.getUTCHours() * 60 + localNow.getUTCMinutes() : null;
     const pick = list => {
       if (!list || localNowMin == null) return null;
       return list.find(w => localNowMin >= w.startMin && localNowMin < w.endMin) || null;
@@ -216,18 +223,29 @@
 
   /** The next auspicious choghadiya slot after `nowMs`, searching the next 48 h. */
   function nextGoodSlot(localDate, latitude, longitudeEast, utcOffsetMinutes, ayanamsa, nowMs) {
-    const start = nowMs == null ? Date.now() : nowMs;
+    const start = nowMs == null ? Date.now() : Number(nowMs);
+    const offset = Number(utcOffsetMinutes) || 0;
     const dayMs = 86400000;
+    const localDateAt = ms => new Date(ms + offset * 60000).toISOString().slice(0, 10);
     for (let d = 0; d < 3; d++) {
-      const date = new Date(start + d * dayMs).toISOString().slice(0, 10);
-      const p = panchangDay(date, latitude, longitudeEast, utcOffsetMinutes, ayanamsa, start);
+      const at = start + d * dayMs;
+      // Search civil dates at the profile's offset, not UTC dates. This matters
+      // for UTC+14 and UTC-12, where the two dates can differ by a whole day.
+      const date = localDateAt(at);
+      const p = panchangDay(date, latitude, longitudeEast, utcOffsetMinutes, ayanamsa, at);
       const all = [...(p.choghadiya ? p.choghadiya.day : []), ...(p.choghadiya && p.choghadiya.night ? p.choghadiya.night : [])];
-      const localNow = new Date(start).getUTCHours() * 60 + new Date(start).getUTCMinutes() + (utcOffsetMinutes || 0) + d * 1440;
-      const hit = all.find(w => w.quality !== 'avoid' && w.quality !== 'neutral' && w.startMin + d * 0 > 0 && (d ? true : localNow < w.startMin));
+      const localMoment = new Date(at + offset * 60000);
+      const isCurrentDate = localMoment.toISOString().slice(0, 10) === date;
+      const localNow = localMoment.getUTCHours() * 60 + localMoment.getUTCMinutes();
+      const hit = all.find(w => w.quality !== 'avoid' && w.quality !== 'neutral'
+        && (!isCurrentDate || w.startMin > localNow));
       if (hit) return Object.assign({ date }, hit);
-      // simple fallback: first good slot of that date
-      const fallback = all.find(w => w.quality === 'best' || w.quality === 'good');
-      if (fallback) return Object.assign({ date }, fallback);
+      // Never offer a slot that has already passed today. A later civil date can
+      // still use the first good slot as a fallback.
+      if (!isCurrentDate) {
+        const fallback = all.find(w => w.quality === 'best' || w.quality === 'good');
+        if (fallback) return Object.assign({ date }, fallback);
+      }
     }
     return null;
   }

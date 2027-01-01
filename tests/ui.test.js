@@ -801,12 +801,15 @@ if (JSDOM) {
     assert.match(screen(), /imported claim/);
   });
 
-  test('ui: erase everything resets profile and ledger', () => {
+  test('ui: erase everything resets profile, partner and ledger', () => {
     const { doc, window, click } = boot();
+    window.SatyaLedger.savePartner({ name: 'Private partner', birthDateTime: '2000-01-01T12:00' });
     click('[data-tab="more"]');
     click('[data-action="wipe-all"]');
     assert.equal(window.SatyaLedger.getEntries().length, 0);
     assert.equal(window.localStorage.getItem('satya.profile.v1'), null);
+    assert.equal(window.localStorage.getItem('satya.partner.v1'), null);
+    assert.equal(window.SatyaLedger.getPartner(), null);
   });
 
 /* ---------------- finish & accessibility pass ---------------- */
