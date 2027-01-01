@@ -33,7 +33,7 @@ The principles above are unchanged; this is what actually ships against them.
 
 | Area | What exists |
 |---|---|
-| Chart | D1 (North + South, tap-to-rotate), full Shodashavarga, D9, 4 ayanamsas, whole-sign houses, KP Placidus cusps |
+| Chart | D1 in four regional layouts (North Indian houses-fixed with tap-to-rotate; South Indian signs-fixed, Pisces top-left; East Indian split-corner frame; sidereal wheel with aspect chords), all drawn from one tested geometry module, full Shodashavarga, D9, 4 ayanamsas, whole-sign houses, KP Placidus cusps |
 | Strength | Shadbala in rupas vs the BPHS minimums with every sub-bala printed, Vimshopaka in all four Parashari schemes, Ashtakavarga (BAV + 337-bindu SAV) |
 | Time | Vimshottari to five levels, Yogini, Ashtottari + Shodashottari with each eligibility test shown, transits + Sade Sati, Varshphal |
 | Divination | Prashna with a ±5-minute stability check, muhurta search over 45 days, 30-festival calendar computed from tithi |

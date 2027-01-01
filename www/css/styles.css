@@ -769,3 +769,20 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
   .card { border-width: 1.5px; }
   .kv { border-bottom-color: rgba(228, 176, 74, .35); }
 }
+
+/* ---- Chart styles: four regional layouts, one set of facts ---- */
+.chart-house.sel .house-bg,
+.chart-house.sel path.house-bg { fill: rgba(214, 164, 74, .30); stroke: rgba(214, 164, 74, .95); }
+.house-bg.lagna-cell { fill: rgba(214, 164, 74, .22); stroke: rgba(214, 164, 74, .8); }
+.chart-house path.house-bg { fill: rgba(255, 252, 244, .18); }
+.segmented.style-4 button { font-size: 11px; padding: 8px 6px; min-height: 34px; }
+.aspect { stroke-width: 1; opacity: .85; }
+.aspect-conjunction { stroke: rgba(214, 164, 74, .95); stroke-width: 1.6; }
+.aspect-opposition { stroke: rgba(196, 96, 78, .85); }
+.aspect-square { stroke: rgba(196, 96, 78, .5); }
+.aspect-trine { stroke: rgba(96, 178, 158, .75); }
+.aspect-sextile { stroke: rgba(96, 178, 158, .4); stroke-dasharray: 3 3; }
+@media (prefers-contrast: more) {
+  .aspect { opacity: 1; stroke-width: 1.6; }
+  .chart-house.sel .house-bg, .chart-house.sel path.house-bg { stroke-width: 2.4; }
+}

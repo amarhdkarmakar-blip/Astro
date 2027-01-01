@@ -20,7 +20,8 @@
   const VIMP = window.SatyaVimshopaka; // twenty-point varga strength
   const UDU = window.SatyaUdu;         // conditional nakshatra dashas (Ashtottari, Shodashottari)
   const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
-  const YEAR = window.SatyaYearAhead;  // exact transit contacts for the next 12 months
+  const YEAR = window.SatyaYearAhead;
+  const C = window.SatyaCharts;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -342,54 +343,139 @@
   }
 
   /* ---------------- Chart rendering ---------------- */
+  // Four regional layouts. North is house-fixed, so tapping a house rotates it
+  // into the first position; the other three are sign-fixed, so the signs stay
+  // where the reader expects them and the ascendant is marked instead.
   function chartSvg(c) {
-    const rot = state.rotate - 1;
-    const houseAt = slot => ((rot + slot - 1) % 12) + 1; // actual house in displayed slot
-    const byHouse = Object.fromEntries(c.houses.map(h => [h.house, h]));
-    let body = '';
+    const ascLon = c.ascendant;
+    const houseOfSign = sign => ((sign - c.ascendantSign) % 12 + 12) % 12 + 1;
+    const planetsInSign = sign => Object.values(c.byName).filter(p => p.sign === sign);
+    const planetText = p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '') + (p.retrograde ? '\u211e' : '');
+    const cellLabel = sign => {
+      const ps = planetsInSign(sign);
+      const lines = ps.map(planetText);
+      const shown = lines.slice(0, 4);
+      return { text: shown.length ? shown.join(' ') : '\u2014', extra: lines.length - shown.length, count: lines.length };
+    };
+    const house = houseOfSign;
+
+    if (state.chartStyle === 'east') {
+      const S = 306;
+      const cells = C.eastCells(S);
+      let body = `<rect x="3" y="3" width="${S - 6}" height="${S - 6}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>`;
+      for (const cell of cells) {
+        const h = house(cell.sign);
+        const lab = cellLabel(cell.sign);
+        const lagna = cell.sign === c.ascendantSign;
+        const sel = h === state.selectedHouse;
+        body += `<g class="chart-house${sel ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+          <path class="house-bg${lagna ? ' lagna-cell' : ''}" d="${cell.path}" stroke="rgba(140,45,34,.5)"/>
+          <text class="house-num" x="${cell.cx.toFixed(1)}" y="${(cell.cy - 9).toFixed(1)}" text-anchor="middle">${devaNum(h)} \u00b7 ${E.SIGNS[cell.sign].short}${lagna ? ' \u0932' : ''}</text>
+          <text class="house-planet" x="${cell.cx.toFixed(1)}" y="${(cell.cy + 8).toFixed(1)}" text-anchor="middle" font-size="8.4">${esc(lab.text)}</text>
+        </g>`;
+      }
+      const mid = S / 2;
+      body += `<rect x="${S / 3}" y="${S / 3}" width="${S / 3}" height="${S / 3}" fill="none" stroke="rgba(140,45,34,.5)"/>
+        <text class="house-sign" x="${mid}" y="${mid - 6}" text-anchor="middle">\u0965 \u0932\u0917\u094d\u0928 \u0965</text>
+        <text class="house-num" x="${mid}" y="${mid + 10}" text-anchor="middle">${esc(c.ascendantSignName)}</text>
+        <text class="house-planet" x="${mid}" y="${mid + 24}" text-anchor="middle" font-size="7.5">${c.ascendantDegreeInSign.toFixed(2)}\u00b0</text>`;
+      return `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="East Indian style birth chart: signs fixed, Aries top centre, anticlockwise">${body}</svg>`;
+    }
+
+    if (state.chartStyle === 'wheel') {
+      const geo = C.wheelGeometry(340);
+      const { cx, cy, rOuter, rRing, rGlyph, rAspect } = geo;
+      let body = '';
+      for (let sign = 0; sign < 12; sign++) {
+        const h = house(sign);
+        const lagna = sign === c.ascendantSign;
+        const sel = h === state.selectedHouse;
+        body += `<g class="chart-house${sel ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+          <path class="house-bg${lagna ? ' lagna-cell' : ''}" d="${C.wheelSector(sign * 30, sign * 30 + 30, rRing, rOuter, ascLon, geo)}" fill="${sign % 2 ? 'rgba(255,252,244,.42)' : 'rgba(255,244,224,.62)'}" stroke="rgba(140,45,34,.45)"/>
+        </g>`;
+        const lab = C.wheelPoint(sign * 30 + 15, ascLon, (rRing + rOuter) / 2 - 1, geo);
+        const num = C.wheelPoint(sign * 30 + 4, ascLon, rRing - 9, geo);
+        body += `<text class="house-num" x="${lab.x.toFixed(1)}" y="${(lab.y + 3).toFixed(1)}" text-anchor="middle" font-size="8">${E.SIGNS[sign].short}</text>
+          <text class="house-sign" x="${num.x.toFixed(1)}" y="${(num.y + 3).toFixed(1)}" text-anchor="middle" font-size="8.5">${devaNum(h)}</text>`;
+      }
+      // aspects first, so glyphs sit on top of them
+      const rows = Object.values(c.byName).map(p => ({ name: p.name, longitude: p.longitude }));
+      for (const asp of C.aspects(rows)) {
+        const a = C.wheelPoint(rows.find(p => p.name === asp.a).longitude, ascLon, rAspect, geo);
+        const b = C.wheelPoint(rows.find(p => p.name === asp.b).longitude, ascLon, rAspect, geo);
+        body += `<line class="aspect aspect-${asp.key}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>`;
+      }
+      body += `<circle cx="${cx}" cy="${cy}" r="${rRing}" fill="none" stroke="rgba(140,45,34,.4)"/>
+        <circle cx="${cx}" cy="${cy}" r="${rAspect - 10}" fill="none" stroke="rgba(140,45,34,.16)" stroke-dasharray="2 4"/>`;
+      // grahas, nudged inward when two share a degree, so nothing overlaps
+      const placed = Object.values(c.byName).slice().sort((a, b) => a.longitude - b.longitude);
+      let lastLon = null, ring = 0;
+      for (const p of placed) {
+        const gap = lastLon === null ? 99 : ((p.longitude - lastLon + 360) % 360);
+        ring = gap < 8 ? (ring + 1) % 2 : 0;
+        lastLon = p.longitude;
+        const radius = rGlyph - ring * 17;
+        const pt = C.wheelPoint(p.longitude, ascLon, radius, geo);
+        const h = house(p.sign);
+        body += `<g class="chart-house${h === state.selectedHouse ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+          <circle class="house-bg" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="11"/>
+          <text class="house-planet" x="${pt.x.toFixed(1)}" y="${(pt.y + 2.6).toFixed(1)}" text-anchor="middle" font-size="7.6">${planetText(p)}</text>
+        </g>`;
+      }
+      // ascendant marker on the left horizon
+      const ascOut = C.wheelPoint(ascLon, ascLon, rOuter, geo);
+      const ascIn = C.wheelPoint(ascLon, ascLon, rRing, geo);
+      body += `<line x1="${ascOut.x.toFixed(1)}" y1="${ascOut.y.toFixed(1)}" x2="${ascIn.x.toFixed(1)}" y2="${ascIn.y.toFixed(1)}" stroke="rgba(214,164,74,.95)" stroke-width="2.2"/>
+        <text class="house-sign" x="${(ascOut.x - 6).toFixed(1)}" y="${(ascOut.y - 6).toFixed(1)}" text-anchor="start" font-size="8">\u0932 ${c.ascendantDegreeInSign.toFixed(1)}\u00b0</text>`;
+      return `<svg viewBox="0 0 ${geo.size} ${geo.size}" role="img" aria-label="Sidereal wheel chart with the ascendant on the left and major aspects drawn">${body}</svg>`;
+    }
 
     if (state.chartStyle === 'south') {
-      const cell = 76, pad = 6, size = cell * 4 + pad * 2;
-      body += `<rect x="${pad}" y="${pad}" width="${cell * 4}" height="${cell * 4}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>
-        <rect x="${pad + 4}" y="${pad + 4}" width="${cell * 4 - 8}" height="${cell * 4 - 8}" rx="3" fill="none" stroke="rgba(140,45,34,.35)"/>`;
-      for (let slot = 1; slot <= 12; slot++) {
-        const actual = houseAt(slot);
-        const h = byHouse[actual];
-        const [col, row] = SOUTH_POS[slot - 1];
-        const x = pad + col * cell, y = pad + row * cell;
-        const ps = h.planets.map(n => c.byName[n]);
-        const text = ps.map(p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '')).join(' ');
-        body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
-          <rect class="house-bg" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="5"/>
-          <text class="house-num" x="${x + 7}" y="${y + 15}">${devaNum(actual)} · ${E.SIGNS[h.sign].short}</text>
-          <text class="house-sign" x="${x + cell - 7}" y="${y + 15}" text-anchor="end">${h.lord.slice(0, 3)}</text>
-          <foreignObject x="${x + 5}" y="${y + 22}" width="${cell - 10}" height="${cell - 26}">
-            <div xmlns="http://www.w3.org/1999/xhtml" style="font-size:9px;line-height:1.35;color:#EEF2FF;font-weight:700;word-break:break-word">${esc(text || '—')}</div>
+      // signs are fixed: Pisces top-left, then Aries, Taurus, Gemini across the
+      // top row and clockwise. Tapping a cell still selects its house.
+      const S = 304;
+      const cells = C.southCells(S);
+      let body = `<rect x="2" y="2" width="${S - 4}" height="${S - 4}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>
+        <rect x="6" y="6" width="${S - 12}" height="${S - 12}" rx="3" fill="none" stroke="rgba(140,45,34,.32)"/>`;
+      for (const cell of cells) {
+        const h = house(cell.sign);
+        const lab = cellLabel(cell.sign);
+        const lagna = cell.sign === c.ascendantSign;
+        const sel = h === state.selectedHouse;
+        body += `<g class="chart-house${sel ? ' sel' : ''}" data-action="select-house" data-house="${h}">
+          <rect class="house-bg${lagna ? ' lagna-cell' : ''}" x="${cell.x + 1}" y="${cell.y + 1}" width="${cell.w - 2}" height="${cell.h - 2}" rx="5"/>
+          <text class="house-num" x="${cell.x + 12}" y="${cell.y + 15}">${devaNum(h)} \u00b7 ${E.SIGNS[cell.sign].short}${lagna ? ' \u0932' : ''}</text>
+          <foreignObject x="${cell.x + 5}" y="${cell.y + 20}" width="${cell.w - 10}" height="${cell.h - 24}">
+            <div xmlns="http://www.w3.org/1999/xhtml" style="font-size:9px;line-height:1.35;color:#EEF2FF;font-weight:700;word-break:break-word">${esc(lab.text)}${lab.extra > 0 ? ' +' + lab.extra : ''}</div>
           </foreignObject>
         </g>`;
       }
-      body += `<text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 - 6}" text-anchor="middle">॥ लग्न ॥</text>
-        <text class="house-num" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 11}" text-anchor="middle">${esc(c.ascendantSignName.toUpperCase())}</text>
-        <text class="house-sign" x="${pad + 2 * cell + cell / 2}" y="${pad + 2 * cell + cell / 2 + 26}" text-anchor="middle">${c.ascendantDegreeInSign.toFixed(1)}°</text>`;
-      return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="South Indian style birth chart">${body}</svg>`;
+      const mid = S / 2;
+      body += `<text class="house-sign" x="${mid}" y="${mid - 6}" text-anchor="middle">\u0965 \u0932\u0917\u094d\u0928 \u0965</text>
+        <text class="house-num" x="${mid}" y="${mid + 10}" text-anchor="middle">${esc(c.ascendantSignName.toUpperCase())}</text>
+        <text class="house-planet" x="${mid}" y="${mid + 24}" text-anchor="middle" font-size="8">${c.ascendantDegreeInSign.toFixed(1)}\u00b0</text>`;
+      return `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="South Indian style birth chart: signs fixed, Pisces top-left, clockwise">${body}</svg>`;
     }
 
-    // North Indian diamond layout (canonical 12-house positions)
+    // North Indian: houses are fixed, so the rotate affordance is real here
+    const rot = state.rotate - 1;
+    const houseAt = slot => ((rot + slot - 1) % 12) + 1;
+    const byHouse = Object.fromEntries(c.houses.map(h => [h.house, h]));
     const W = 300, H = 278;
-    body += `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>`;
-    body += `<rect x="7" y="7" width="${W - 14}" height="${H - 14}" rx="2" fill="none" stroke="rgba(140,45,34,.30)"/>`;
-    body += `<path d="M150 8 L292 139 L150 270 L8 139 Z" fill="none" stroke="rgba(140,45,34,.55)" stroke-width="1.1"/>`;
-    body += `<path d="M8 8 L292 270 M292 8 L8 270" stroke="rgba(140,45,34,.45)" stroke-width="1"/>`;
-    body += `<path d="M8 139 H292 M150 8 V270" stroke="rgba(140,45,34,.35)" stroke-width="1"/>`;
+    let body = `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="4" fill="rgba(255,252,244,.55)" stroke="rgba(58,22,8,.55)"/>
+      <rect x="7" y="7" width="${W - 14}" height="${H - 14}" rx="2" fill="none" stroke="rgba(140,45,34,.30)"/>
+      <path d="M150 8 L292 139 L150 270 L8 139 Z" fill="none" stroke="rgba(140,45,34,.55)" stroke-width="1.1"/>
+      <path d="M8 8 L292 270 M292 8 L8 270" stroke="rgba(140,45,34,.45)" stroke-width="1"/>
+      <path d="M8 139 H292 M150 8 V270" stroke="rgba(140,45,34,.35)" stroke-width="1"/>`;
     for (let slot = 1; slot <= 12; slot++) {
       const actual = houseAt(slot);
       const h = byHouse[actual];
       const [cx, cy] = NORTH_POS[slot - 1];
       const ps = h.planets.map(n => c.byName[n]);
-      const lines = ps.map(p => ABBR[p.name] + (state.showDegrees ? ' ' + Math.floor(p.degreeInSign) : '') + (p.retrograde ? '℞' : ''));
+      const lines = ps.map(planetText);
       const shown = lines.slice(0, 3);
       const overflow = lines.length - shown.length;
-      const txt = lines.length ? shown.join(' · ') + (overflow > 0 ? ` +${overflow}` : '') : '—';
+      const txt = lines.length ? shown.join(' \u00b7 ') + (overflow > 0 ? ` +${overflow}` : '') : '\u2014';
       body += `<g class="chart-house" data-action="select-house" data-house="${actual}">
         <circle class="house-bg" cx="${cx}" cy="${cy}" r="24"/>
         <text class="house-num" x="${cx - 13}" y="${cy - 9}" text-anchor="middle">${devaNum(actual)}</text>
@@ -397,7 +483,7 @@
         <text class="house-planet" x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="7.2">${esc(txt)}</text>
       </g>`;
     }
-    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="North Indian style birth chart">${body}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="North Indian style birth chart: houses fixed, house 1 top centre">${body}</svg>`;
   }
 
   /* ---------------- Views ---------------- */
@@ -456,14 +542,13 @@
           ${Object.values(G.VARGAS).map(v => `<button class="btn sm ${state.varga === v.key ? 'primary' : ''}" data-action="varga" data-value="${v.key}" title="${esc(v.note)}">${v.key} <span class="deva">${v.deva}</span></button>`).join('')}
         </div>
         <div class="row between wrap" style="margin-bottom:10px">
-          <div class="segmented" style="flex:1">
-            <button class="${state.chartStyle === 'north' ? 'active' : ''}" data-action="style" data-value="north">North Indian</button>
-            <button class="${state.chartStyle === 'south' ? 'active' : ''}" data-action="style" data-value="south">South Indian</button>
+          <div class="segmented style-4" style="flex:1">
+            ${C.STYLES.map(st => `<button class="${state.chartStyle === st.key ? 'active' : ''}" data-action="style" data-value="${st.key}" title="${esc(st.note)}" aria-pressed="${state.chartStyle === st.key}">${esc(st.label)}</button>`).join('')}
           </div>
           <button class="btn sm ${state.showDegrees ? 'primary' : ''}" data-action="toggle-degrees">Degrees</button>
         </div>
         <div class="chart-wrap">${chartSvg(dsp.view)}</div>
-        <p class="tiny muted varga-note">${dsp.varga
+        <p class="tiny muted varga-note">${(C.STYLES.find(st => st.key === state.chartStyle) || C.STYLES[0]).note} ${dsp.varga
           ? `${dsp.varga.varga} · ${esc(dsp.varga.label)} (${esc(dsp.varga.deva)}) — ${esc(dsp.varga.note)} Lagna ${esc(dsp.varga.ascendantSignName)}.`
           : 'D1 · Rashi — the birth chart itself.'} Whole sign houses throughout.</p>
         <div class="row between small muted">
@@ -474,7 +559,9 @@
             <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
           </div>
         </div>
-        <p class="tiny muted" style="margin-top:6px">Tap any house to rotate it into the Lagna (1st) position and inspect its grahas.</p>
+        <p class="tiny muted" style="margin-top:6px">${state.chartStyle === 'north'
+          ? 'Houses are fixed in this style, so tap any house to rotate it into the Lagna (1st) position and inspect its grahas.'
+          : 'Signs are fixed in this style, so the Lagna cell is marked \u0932 and never moves; tap any cell to inspect its house.'}</p>
       </div>
 
       <div class="card">

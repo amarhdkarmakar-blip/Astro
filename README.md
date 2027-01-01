@@ -30,7 +30,7 @@ A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, g
 
 ## Features
 
-1. **Deterministic birth chart (D1)** — North Indian diamond and South Indian square views, tap any house to rotate it into Lagna, toggle degrees, full graha table with nakshatra, dignity, retrogrades, ayanamsa (Lahiri / KP / Raman / Sayan), and Whole Sign houses.
+1. **Deterministic birth chart (D1) in four regional layouts** — **North Indian** (houses fixed, house 1 top centre, tap any house to rotate it into Lagna), **South Indian** (signs fixed, Pisces top-left, the order running clockwise — the convention, not an approximation of it), **East Indian** (the Bengali and Odia frame: a 3&times;3 grid whose four corner cells split diagonally, Aries at the top centre, anticlockwise) and a **sidereal wheel** with the ascendant on the left and the major aspects drawn as chords inside it. All four carry the same twelve houses, the same nine grahas and the same degrees, because they are drawn from one geometry module — the tests check that the cells tile the page without overlap and that every graha lands in the cell of its own sign in every sign-fixed style. Toggle degrees, full graha table with nakshatra, dignity, retrogrades, ayanamsa (Lahiri / KP / Raman / Sayan), and Whole Sign houses.
 2. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
 3. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall and per-topic accuracy, add notes, export/import JSON, or wipe everything.
 4. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, unsupported certainty and vagueness, and cross-checks named planets against your real chart placements.
@@ -103,6 +103,7 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/udu.js              # Conditional nakshatra dashas: Ashtottari, Shodashottari
   js/kp.js               # KP: Placidus cusps, sub-lords, significators, ruling planets
   js/yearahead.js        # Exact transit contacts + sign ingresses for the next 12 months
+  js/charts.js           # Four regional chart layouts + wheel geometry + aspects
   js/i18n-data.js        # தமிழ் / తెలుగు / বাংলা dictionary (one row, five scripts)
   js/i18n.js             # language engine: DOM walk, tokens, long-press safe substitution
   js/dasha.js            # 5-level Vimshottari, Yogini dasha, KP sub-lord chain
@@ -132,6 +133,7 @@ tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, v
   tests/muhurat.test.js    # every result satisfies the printed rules and avoids the kaals
   tests/precision.test.js  # astronomy accuracy: Meeus examples + full VSOP87 comparison
   tests/yearahead.test.js  # contact exactness, retrograde direction, ingress boundaries, determinism
+  tests/charts.test.js     # chart-style geometry: tiling, anchors, aspects, same facts in every style
   tests/ui.test.js         # UI tests: jsdom click-through of every tab and risky flow
   tools/build-ephemeris-data.js  # regenerates the coefficient tables (npm run data)
   tools/make-icons.py      # regenerates launcher PNGs (npm run icons)
@@ -197,6 +199,7 @@ npm test           # node --test tests/*.test.js
 - [x] Finish pass: motion with reduced-motion respect, keyboard and screen-reader support, contrast modes, 44 px targets
 - [x] The year ahead: every Saturn/Jupiter/Mars/Rahu/Ketu contact to your Lagna, Moon and Sun bisected to the second, plus sign ingresses — the free, re-derivable counterpart to a paid yearly horoscope
 - [x] Year-ahead calendar export: a hand-written RFC 5545 .ics with stable UIDs, so the dates land in the phone's calendar and stay there across re-exports
+- [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
 - [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
 - [ ] Illustration and a designer's eye — the last place the incumbent is clearly ahead
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build

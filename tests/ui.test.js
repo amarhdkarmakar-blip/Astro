@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -63,6 +63,43 @@ if (JSDOM) {
     }
     click('[data-action="reset-rotate"]');
     assert.match(screen(), /House 1 /);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: all four chart styles draw the same chart', () => {
+    const { doc, click, errors } = boot();
+    const grahas = ['Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa', 'Ra', 'Ke'];
+    const seen = {};
+    for (const style of ['north', 'south', 'east', 'wheel']) {
+      click(`[data-action="style"][data-value="${style}"]`);
+      const svg = doc.querySelector('.chart-wrap svg');
+      assert.ok(svg, style + ' renders an svg');
+      assert.match(svg.getAttribute('aria-label'), /chart|wheel/, style + ' is labelled for screen readers');
+      assert.doesNotMatch(svg.outerHTML, /NaN|undefined/);
+      // the twelve houses are always selectable, whichever cells they live in
+      for (let h = 1; h <= 12; h++) {
+        assert.ok(doc.querySelector(`[data-action="select-house"][data-house="${h}"]`), `${style}: house ${h} reachable`);
+      }
+      const text = svg.textContent;
+      // every graha is drawn somewhere, exactly once as a label
+      const drawn = grahas.filter(g => new RegExp('(^|[^A-Za-z])' + g + '([^A-Za-z]|$)').test(text));
+      assert.deepEqual(drawn.sort(), grahas.slice().sort(), style + ' draws all nine grahas');
+      seen[style] = text.replace(/\s+/g, ' ').trim();
+      // the active style is the one the reader pressed, and it says so
+      const pressed = [...doc.querySelectorAll('[data-action="style"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
+      assert.equal(pressed.length, 1);
+      assert.equal(pressed[0].dataset.value, style);
+    }
+    // the sign-fixed layouts carry the same sign vocabulary as each other
+    for (const style of ['south', 'east']) assert.match(seen[style], /Ar|Ta|Ge|Cn/);
+    // the wheel is the only style with aspect chords
+    assert.equal(doc.querySelectorAll('.aspect').length > 0, true);
+    click('[data-action="style"][data-value="north"]');
+    assert.equal(doc.querySelectorAll('.aspect').length, 0);
+    // and the caption tells the reader what the chosen style holds fixed
+    assert.match(doc.querySelector('.varga-note').textContent, /Houses are fixed/);
+    click('[data-action="style"][data-value="east"]');
+    assert.match(doc.querySelector('.varga-note').textContent, /corner cells split diagonally/);
     assert.deepEqual(errors, []);
   });
 
