@@ -809,3 +809,37 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 .cal-nak { font-size: 7.5px; opacity: .6; letter-spacing: .2px; }
 .cal-dot { width: 4px; height: 4px; border-radius: 50%; background: transparent; }
 @media (prefers-contrast: more) { .cal-cell { border-color: rgba(201, 162, 74, .5); } }
+
+/* ---- Jump-to-section bars (long screens: Today, More) ---- */
+.jump-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 8px 2px 9px;
+  margin: 0 -2px 6px;
+  background: linear-gradient(180deg, rgba(36,10,16,.97), rgba(36,10,16,.88));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.jump-bar::-webkit-scrollbar { display: none; }
+.jump-chip { flex: 0 0 auto; white-space: nowrap; }
+.jump-target { scroll-margin-top: 58px; }
+
+/* ---- Keyboard focus on chart houses (SVG groups) ---- */
+.chart-house:focus { outline: none; }
+.chart-house:focus .house-bg,
+.chart-house:focus path.house-bg { stroke: rgba(214, 164, 74, .95); stroke-width: 1.8; }
+
+/* ---- In-app kundli preview ---- */
+.report-frame {
+  width: 100%;
+  height: 64dvh;
+  border: 1px solid rgba(228, 176, 74, .4);
+  border-radius: 12px;
+  background: #fff;
+}

@@ -387,6 +387,43 @@
     return result;
   }
 
+  /* Graha names across all six interface languages, for the Reading Audit's
+   * chart cross-check. A pasted reading may name a planet in any of the
+   * app's languages; the audit has to find it and show what the chart really
+   * says. English aliases are lowercase and matched on word boundaries; the
+   * other scripts have no ASCII word boundaries and are matched as substrings,
+   * with weekday names stripped first so a graha whose name merely extends a
+   * weekday (गुरु before गुरुवार, शुक्र before शुक्रवार) is not read as a
+   * planet when the text only names the day. */
+  const GRAHA_ALIASES = {
+    Sun:    ['sun', 'सूर्य', 'ସୂର୍ଯ୍ୟ', 'சூரியன்', 'సూర్యుడు', 'সূর্য'],
+    Moon:  ['moon', 'चंद्र', 'ଚନ୍ଦ୍ର', 'சந்திரன்', 'చంద్రుడు', 'চন্দ্র'],
+    Mars:   ['mars', 'मंगल', 'ମଙ୍ଗଳ', 'செவ்வாய்', 'అంగారకుడు', 'মঙ্গল'],
+    Mercury:['mercury', 'बुध', 'ବୁଧ', 'புதன்', 'బుధుడు', 'বুধ'],
+    Jupiter:['jupiter', 'गुरु', 'ଗୁରୁ', 'குரு', 'గురువు', 'বৃহস্পতি'],
+    Venus:  ['venus', 'शुक्र', 'ଶୁକ୍ର', 'சுக்கிரன்', 'శుక్రుడు', 'শুক্র'],
+    Saturn: ['saturn', 'शनि', 'ଶନି', 'சனி', 'శని', 'শনি'],
+    Rahu:   ['rahu', 'राहु', 'ରାହୁ', 'ராகு', 'రాహువు', 'রাহু'],
+    Ketu:   ['ketu', 'केतु', 'କେତୁ', 'கேது', 'కేతువు', 'কেতু']
+  };
+  /* Weekday names in all six scripts. Only the ones that are a strict
+   * extension of a graha name get stripped before the scan; a weekday that is
+   * exactly a graha name in Tamil (செவ்வாய் = Mars = Tuesday) is left alone
+   * because there the word genuinely names the planet in a reading. */
+  const WEEKDAY_NAMES = [
+    'रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार',
+    'ରବିବାର', 'ସୋମବାର', 'ମଙ୍ଗଳବାର', 'ବୁଧବାର', 'ଗୁରୁବାର', 'ଶୁକ୍ରବାର', 'ଶନିବାର',
+    'ஞாயிறு', 'திங்கள்', 'வியாழன்', 'வெள்ளி',
+    'ஆదివారం', 'సోమవారం', 'మంగళవారం', 'బుధవారం', 'గురువారం', 'శుక్రవారం', 'శనివారం',
+    'রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'
+  ];
+  function weekdaysToStrip() {
+    return WEEKDAY_NAMES
+      .filter(w => Object.values(GRAHA_ALIASES).some(aliases =>
+        aliases.some(a => w.length > a.length && w.slice(0, a.length) === a)))
+      .sort((a, b) => b.length - a.length);
+  }
+
   /** Reading Audit: inspect a pasted reading against the user's chart + manipulation heuristics. */
   function auditReading(text, chart) {
     const input = (text || '').toLowerCase();
@@ -401,18 +438,26 @@
       const hits = cat.words.filter(w => input.includes(w));
       if (hits.length) flags.push({ id: cat.id, label: cat.label, weight: cat.weight, hits });
     }
-    // Check named planet/house claims against the actual chart.
+    // Strip weekday names that merely extend a graha name, then cross-check
+    // every graha the reading names — in any of the six languages — against
+    // the actual chart placements.
+    let scanText = input;
+    for (const w of weekdaysToStrip()) scanText = scanText.split(w).join(' ');
     const references = [];
     for (const g of E.GRAHAS) {
-      if (new RegExp('\\b' + g.toLowerCase() + '\\b').test(input)) {
+      const hit = GRAHA_ALIASES[g].some(a =>
+        /^[a-z]+$/.test(a) ? new RegExp('\\b' + a + '\\b').test(scanText) : scanText.includes(a));
+      if (hit) {
         const p = chart.byName[g];
         references.push(`${g}: ${p.signName} ${p.formattedDegree}, ${ord(p.house)} house${p.retrograde ? ', retrograde' : ''} · ${p.nakshatra.name}`);
       }
     }
     const score = Math.max(0, 100 - flags.reduce((s, f) => s + f.weight * Math.min(3, f.hits.length), 0));
     const verdict = score >= 85 ? 'Transparent & grounded' : score >= 60 ? 'Mixed — check the claims' : 'High manipulation risk';
+    const core = { f: flags.map(x => [x.id, x.hits]), r: references, s: score };
     return {
       score, verdict, flags, references,
+      determinismHash: shortHash(JSON.stringify(core)),
       birthTimeNote: `Chart computed with ${chart.profile.birthTimeCertainty || 'exact'} birth-time confidence. A small birth-time error can change the Lagna; every Satya answer states this explicitly.`,
       promise: 'Satya never sells remedies, never runs a per-minute meter, and never claims guaranteed outcomes.'
     };

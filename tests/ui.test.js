@@ -16,24 +16,30 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/certainty.js', 'js/app.js'];
-
+// Boot with EXACTLY the scripts index.html loads, in index.html's order. This
+// used to be a hand-copied list, and the copy included four modules (rashifal,
+// calendar, numerology, vivaha) that index.html never loaded — so every UI
+// test passed while those four cards were silently dead in the browser and
+// the APK. Deriving the list from the page makes that drift impossible;
+// tests/assets.test.js and tests/packaging.test.js additionally pin the page
+// list to the files on disk and the offline cache.
 function boot(opts) {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  // opts.storedProfile seeds the saved birth profile before the app starts
+  const assets = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e.message));
   vc.on('error', (...a) => errors.push(a.join(' ')));
-  const dom = new JSDOM(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), {
+  const dom = new JSDOM(html, {
     url: 'http://localhost:8080/', runScripts: 'outside-only', virtualConsole: vc
   });
   const { window } = dom;
   window.confirm = () => true;
   if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
   if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
-  // a profile can be seeded before app.js boots, so a test can exercise the
-  // uncertain-birth-time paths without driving the whole profile editor
-  if (opts && opts.profile) window.localStorage.setItem('satya.profile.v1', JSON.stringify(opts.profile));
-  for (const f of ASSETS) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  if (opts && opts.storedProfile !== undefined) window.localStorage.setItem('satya.profile.v1', JSON.stringify(opts.storedProfile));
+  for (const f of assets) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
   const doc = window.document;
   const click = sel => {
     const el = typeof sel === 'string' ? doc.querySelector(sel) : sel;
@@ -79,6 +85,46 @@ if (JSDOM) {
     assert.match(text, /Next exact dates/);
     assert.match(text, /Hash [0-9a-f]{8}/);
     assert.match(text, /no daily prediction/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: every module app.js expects is actually loaded by the page', () => {
+    // Regression: index.html once omitted rashifal/calendar/numerology/vivaha.
+    // app.js catches the resulting TypeErrors and renders '' for those cards,
+    // so the failure was silent. boot() now loads only what the page loads,
+    // and this test pins the four modules (and their two Today cards) in place.
+    const { window, screen, errors } = boot({ tab: 'today' });
+    for (const g of ['SatyaRashifal', 'SatyaCalendar', 'SatyaNumerology', 'SatyaVivaha']) {
+      assert.ok(window[g], g + ' is defined');
+    }
+    const text = screen();
+    assert.match(text, /All twelve Moon signs/, 'the rashifal card renders on Today');
+    assert.match(text, /Panchang calendar/, 'the calendar card renders on Today');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the sky explorer measures any moment against the natal chart', () => {
+    const { doc, window, click, screen, errors } = boot({ tab: 'today' });
+    assert.match(screen(), /Sky at any moment/);
+    assert.ok(window.SatyaTimeTravel, 'SatyaTimeTravel is loaded by the page');
+
+    // a preset moves the moment (and re-renders without throwing)
+    click('[data-action="sky-preset"][data-value="+30d"]');
+    assert.match(screen(), /Sky at any moment/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+
+    // typing a moment and casting shows that moment's sky, dasha and date
+    const input = doc.getElementById('skyAtInput');
+    assert.ok(input, 'datetime input present');
+    input.value = '2000-01-01T12:00';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    click('[data-action="sky-cast"]');
+    const text = screen();
+    assert.match(text, /2000-01-01/, 'the chosen date is shown');
+    assert.match(text, /Running then/, 'the dasha of that moment is printed');
+    assert.match(text, /Tightest contacts at that instant/);
+    assert.match(text, /Hash [0-9a-f]{8}/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
@@ -676,7 +722,7 @@ if (JSDOM) {
   };
 
   test('ui: an unknown birth time stops the app asserting a Manglik dosha', () => {
-    const exact = boot({ tab: 'match', profile: PROFILE('Exact') });
+    const exact = boot({ tab: 'match', storedProfile: PROFILE('Exact') });
     matchWith(exact.doc, exact.window, 'Exact');
     // with a settled time the classical claim is printed plainly, in the dosha colour
     assert.match(exact.screen(), /Manglik \(Mars in \d+\)/, 'exact time still states its finding');
@@ -684,7 +730,7 @@ if (JSDOM) {
       /class="pill danger"[^>]*>Manglik \(Mars/, 'a settled dosha keeps its red pill');
     assert.deepEqual(exact.errors, []);
 
-    const unknown = boot({ tab: 'match', profile: PROFILE('Unknown') });
+    const unknown = boot({ tab: 'match', storedProfile: PROFILE('Unknown') });
     matchWith(unknown.doc, unknown.window, 'Unknown');
     const html = unknown.doc.getElementById('screen').innerHTML;
     assert.match(unknown.screen(), /Manglik undetermined/, 'the card admits it cannot answer');
@@ -699,7 +745,7 @@ if (JSDOM) {
 
   test('ui: an unknown birth time leaves the 36-guna score itself alone', () => {
     const scores = ['Exact', 'Unknown'].map(certainty => {
-      const b = boot({ tab: 'match', profile: PROFILE(certainty) });
+      const b = boot({ tab: 'match', storedProfile: PROFILE(certainty) });
       matchWith(b.doc, b.window, certainty);
       const m = /(\d+)\/36 gunas/.exec(b.screen());
       return { certainty, total: m && m[1], kootas: [...b.doc.querySelectorAll('.koota-score')].map(e => e.textContent) };
@@ -710,20 +756,20 @@ if (JSDOM) {
   });
 
   test('ui: Today marks Lagna-derived houses as provisional when the time is unknown', () => {
-    const b = boot({ tab: 'today', profile: PROFILE('Unknown') });
+    const b = boot({ tab: 'today', storedProfile: PROFILE('Unknown') });
     const html = b.doc.getElementById('screen').innerHTML;
     assert.match(html, /\d+m\/\d+l\?/, 'the from-Lagna numbers carry a question mark');
     assert.match(b.screen(), /provisional/, 'and the card says so in words');
     assert.match(b.screen(), /do not depend on the time of birth/, 'the trustworthy half is kept');
     assert.deepEqual(b.errors, []);
 
-    const firm = boot({ tab: 'today', profile: PROFILE('Exact') });
+    const firm = boot({ tab: 'today', storedProfile: PROFILE('Exact') });
     assert.doesNotMatch(firm.doc.getElementById('screen').innerHTML, /\d+m\/\d+l\?/, 'an exact time is not hedged');
     assert.deepEqual(firm.errors, []);
   });
 
   test('ui: the yoga card counts Lagnas instead of asserting doshas when the time is unknown', () => {
-    const b = boot({ profile: PROFILE('Unknown') });
+    const b = boot({ storedProfile: PROFILE('Unknown') });
     const html = b.doc.getElementById('screen').innerHTML;
     assert.match(b.screen(), /re-tested against the 12 Lagnas/);
     assert.match(b.screen(), /\d+ uncertain/, 'the header tallies the hedged findings separately');
@@ -731,14 +777,14 @@ if (JSDOM) {
     assert.doesNotMatch(html, /class="pill danger">dosha</, 'no dosha is printed as settled');
     assert.deepEqual(b.errors, []);
 
-    const firm = boot({ profile: PROFILE('Exact') });
+    const firm = boot({ storedProfile: PROFILE('Exact') });
     assert.match(firm.doc.getElementById('screen').innerHTML, /class="pill danger">dosha</, 'an exact time still says dosha plainly');
     assert.doesNotMatch(firm.screen(), /re-tested against the/, 'and hedges nothing');
     assert.deepEqual(firm.errors, []);
   });
 
   test('ui: changing birth-time confidence alone re-computes the Lagna-dependent cards', () => {
-    const b = boot({ profile: PROFILE('Exact') });
+    const b = boot({ storedProfile: PROFILE('Exact') });
     b.click('[data-tab="chart"]');
     assert.match(b.screen(), /Kuja Dosha \(Manglik\)/);
     const firmPill = b.doc.getElementById('screen').innerHTML;
@@ -763,7 +809,7 @@ if (JSDOM) {
   };
 
   test('ui: changing birth data invalidates a match computed from the old chart', () => {
-    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    const b = boot({ tab: 'match', storedProfile: PROFILE('Exact') });
     matchWith(b.doc, b.window, 'Exact');
     assert.match(b.screen(), /22\/36 gunas/, 'a match exists to become stale');
 
@@ -780,7 +826,7 @@ if (JSDOM) {
   });
 
   test('ui: changing only the birth-time confidence invalidates the Manglik verdict', () => {
-    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    const b = boot({ tab: 'match', storedProfile: PROFILE('Exact') });
     matchWith(b.doc, b.window, 'Exact');
     assert.match(b.screen(), /Manglik \(Mars in \d+\)/);
     // same sky, same clock — only the declared confidence moves, and with it the answer
@@ -791,7 +837,7 @@ if (JSDOM) {
   });
 
   test('ui: erase everything deletes the partner, not just the profile and ledger', () => {
-    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    const b = boot({ tab: 'match', storedProfile: PROFILE('Exact') });
     matchWith(b.doc, b.window, 'Exact');
     const w = b.window;
     assert.ok(w.localStorage.getItem('satya.partner.v1'), 'partner was saved');
@@ -810,7 +856,7 @@ if (JSDOM) {
   });
 
   test('ui: the backup contains every stored record and round-trips', () => {
-    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    const b = boot({ tab: 'match', storedProfile: PROFILE('Exact') });
     matchWith(b.doc, b.window, 'Exact');
     const dump = JSON.parse(JSON.stringify({
       profile: b.window.SatyaLedger.getProfile(),
@@ -820,7 +866,7 @@ if (JSDOM) {
     assert.equal(dump.partner.name, 'Priya', 'the backup shape carries the partner');
 
     // restore it into an empty app
-    const fresh = boot({ profile: null });
+    const fresh = boot({});
     fresh.click('[data-tab="ledger"]');
     fresh.click('[data-action="import-ledger"]');
     const form = fresh.doc.getElementById('importForm');
@@ -833,7 +879,7 @@ if (JSDOM) {
   });
 
   test('ui: importing a backup with impossible coordinates is refused, not loaded', () => {
-    const b = boot({ profile: null });
+    const b = boot({});
     b.click('[data-tab="ledger"]');
     b.click('[data-action="import-ledger"]');
     const form = b.doc.getElementById('importForm');
@@ -847,7 +893,7 @@ if (JSDOM) {
   });
 
   test('ui: KP is withheld when the birth time cannot fix a cusp', () => {
-    const b = boot({ profile: PROFILE('Unknown') });
+    const b = boot({ storedProfile: PROFILE('Unknown') });
     b.click('[data-tab="more"]');
     const t = b.screen();
     assert.match(t, /What your birth time buys/, 'the registry card is present');
@@ -861,7 +907,7 @@ if (JSDOM) {
     assert.match(t, /Day lord/, 'day lord still shown');
     assert.deepEqual(b.errors, []);
 
-    const firm = boot({ profile: PROFILE('Exact') });
+    const firm = boot({ storedProfile: PROFILE('Exact') });
     firm.click('[data-tab="more"]');
     assert.match(firm.screen(), /Placidus cusps/, 'an exact time gets the full KP layer');
     assert.doesNotMatch(firm.screen(), /KP cannot answer for this birth time/);
@@ -869,7 +915,7 @@ if (JSDOM) {
   });
 
   test('ui: the certainty registry distinguishes what survives from what does not', () => {
-    const b = boot({ profile: PROFILE('Unknown') });
+    const b = boot({ storedProfile: PROFILE('Unknown') });
     b.click('[data-tab="more"]');
     const t = b.screen();
     const row = label => {
@@ -885,7 +931,7 @@ if (JSDOM) {
   });
 
   test('ui: an exact birth time shows no uncertainty notices anywhere', () => {
-    const firm = boot({ profile: PROFILE('Exact') });
+    const firm = boot({ storedProfile: PROFILE('Exact') });
     const seen = [];
     for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
       firm.click(`[data-tab="${tab}"]`);
@@ -900,7 +946,7 @@ if (JSDOM) {
   });
 
   test('ui: the More tab itemises exactly what is stored on the device', () => {
-    const b = boot({ tab: 'match', profile: PROFILE('Exact') });
+    const b = boot({ tab: 'match', storedProfile: PROFILE('Exact') });
     matchWith(b.doc, b.window, 'Exact');
     b.click('[data-tab="more"]');
     const t = b.screen();
@@ -1017,14 +1063,16 @@ if (JSDOM) {
     assert.equal(window.SatyaLedger.getEntries().length, 0);
     assert.equal(window.localStorage.getItem('satya.profile.v1'), null);
   });
-}
 
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 
-const NEEDS_DOM = { skip: JSDOM ? false : 'jsdom not installed' };
-
-test('ui: the app is reachable by keyboard, and says so', NEEDS_DOM, () => {
+// These two boot the app, so they belong under the same jsdom guard as the
+// rest of the suite above — outside it they failed with
+// "VirtualConsole is not a constructor" whenever jsdom was not installed,
+// instead of skipping. The stylesheet test below needs no DOM and stays out.
+if (JSDOM) {
+test('ui: the app is reachable by keyboard, and says so', () => {
   const { doc, window, click } = boot();
 
   // a skip link is the first thing in the tab order
@@ -1061,7 +1109,8 @@ test('ui: the app is reachable by keyboard, and says so', NEEDS_DOM, () => {
   assert.equal(toast.getAttribute('aria-live'), 'polite');
 });
 
-test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', NEEDS_DOM, () => {
+test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', t => {
+  if (!JSDOM) return t.skip('jsdom not installed — run npm install');
   const { doc, window, click } = boot();
   const chip = doc.getElementById('profileChip');
   chip.focus();
@@ -1082,6 +1131,66 @@ test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back'
   assert.equal(sheet.classList.contains('hidden'), true);
   assert.equal(doc.activeElement, chip, 'focus returned to the control that opened it');
 });
+}
+
+test('ui: ledger outcome filters narrow the list and keep their counts', () => {
+  const { doc, window, click, screen, errors } = boot();
+  const seed = (id, statement, status, day) => ({
+    id, topic: 'career', statement, status,
+    evidence: [{ ruleId: 'BPHS-1', fact: 'f' }],
+    window: { start: '2026-01-01', end: '2027-01-01' },
+    createdAt: '2026-01-0' + day + 'T00:00:00Z'
+  });
+  window.SatyaLedger.addClaims([
+    seed('flt-1', 'alpha pending claim', 'pending', 3),
+    seed('flt-2', 'bravo confirmed claim', 'confirmed', 2),
+    seed('flt-3', 'charlie missed claim', 'not_happened', 1)
+  ]);
+  click('[data-tab="ledger"]');
+  assert.equal(doc.querySelectorAll('[data-action="ledger-filter"]').length, 4, 'four outcome chips');
+  assert.match(screen(), /alpha pending claim/);
+  assert.match(screen(), /bravo confirmed claim/);
+  click('[data-action="ledger-filter"][data-value="confirmed"]');
+  assert.match(screen(), /Showing 1 of 3 claims/);
+  assert.match(screen(), /bravo confirmed claim/);
+  assert.doesNotMatch(screen(), /alpha pending claim|charlie missed claim/);
+  click('[data-action="ledger-filter"][data-value="pending"]');
+  assert.match(screen(), /alpha pending claim/);
+  assert.doesNotMatch(screen(), /bravo confirmed claim/);
+  click('[data-action="ledger-filter"][data-value="all"]');
+  assert.match(screen(), /charlie missed claim/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: digit keys switch screens, but never while typing', () => {
+  const { doc, window, click, errors } = boot();
+  doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '3', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'match');
+  click('[data-tab="ask"]');
+  const input = doc.getElementById('questionInput');
+  input.focus();
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: '5', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'ask', 'a digit typed into a field does not switch screens');
+  doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '?', bubbles: true }));
+  assert.match(doc.getElementById('sheet').textContent, /Keyboard shortcuts/);
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(doc.getElementById('sheet').classList.contains('hidden'), true);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: kundli preview opens the report in a sheet, and export still works from there', () => {
+  const { doc, window, click, errors } = boot();
+  click('[data-action="preview-kundli"]');
+  const sheet = doc.getElementById('sheet');
+  assert.equal(sheet.classList.contains('hidden'), false, 'sheet opened');
+  const frame = sheet.querySelector('iframe.report-frame');
+  assert.ok(frame, 'preview iframe present');
+  assert.match(frame.getAttribute('srcdoc') || '', /Aarav/, 'preview carries the same report the export downloads');
+  click('[data-action="export-kundli"]');
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(sheet.classList.contains('hidden'), true);
+  assert.deepEqual(errors, []);
+});
 
 test('ui: the stylesheet ships focus rings, motion that respects preferences and contrast support', () => {
   assert.match(CSS, /:focus-visible/, 'keyboard focus ring');
@@ -1092,3 +1201,20 @@ test('ui: the stylesheet ships focus rings, motion that respects preferences and
   assert.match(CSS, /--tap:\s*44px/, 'touch targets sized for a thumb');
   assert.doesNotMatch(CSS, /url\(http/, 'still no remote assets in the stylesheet');
 });
+test('ui: a saved profile that cannot be used is never shown as the user\'s own chart', () => {
+  const bad = { name: 'Test', birthDateTime: '1990-01-01T10:00', place: 'X', latitude: 200, longitude: 85, utcOffsetMinutes: 330, ayanamsa: 'Lahiri' };
+  const { doc, errors, screen, window } = boot({ storedProfile: bad });
+  assert.match(screen(), /This is not your chart/, 'warning shown on the chart tab');
+  assert.ok(doc.querySelector('.profile-fallback [data-action="edit-profile"]'), 'warning links to the birth form');
+  assert.deepEqual(errors, [], 'no uncaught errors');
+  // the saved profile is kept, so it can be corrected rather than lost
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('satya.profile.v1')), bad, 'saved profile not erased');
+});
+
+test('ui: a valid saved profile shows no fallback warning', () => {
+  const good = { name: 'Test', birthDateTime: '1990-01-01T10:00', place: 'Cuttack', latitude: 20.46, longitude: 85.88, utcOffsetMinutes: 330, ayanamsa: 'Lahiri' };
+  const { screen } = boot({ storedProfile: good });
+  assert.doesNotMatch(screen(), /This is not your chart/);
+});
+
+} // end if (JSDOM)
