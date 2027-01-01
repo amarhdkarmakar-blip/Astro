@@ -768,7 +768,8 @@ if (JSDOM) {
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 
-test('ui: the app is reachable by keyboard, and says so', () => {
+test('ui: the app is reachable by keyboard, and says so', t => {
+  if (!JSDOM) return t.skip('jsdom not installed — run npm install');
   const { doc, window, click } = boot();
 
   // a skip link is the first thing in the tab order
@@ -805,7 +806,8 @@ test('ui: the app is reachable by keyboard, and says so', () => {
   assert.equal(toast.getAttribute('aria-live'), 'polite');
 });
 
-test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', () => {
+test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', t => {
+  if (!JSDOM) return t.skip('jsdom not installed — run npm install');
   const { doc, window, click } = boot();
   const chip = doc.getElementById('profileChip');
   chip.focus();
@@ -825,6 +827,65 @@ test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back'
   doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(sheet.classList.contains('hidden'), true);
   assert.equal(doc.activeElement, chip, 'focus returned to the control that opened it');
+});
+
+test('ui: ledger outcome filters narrow the list and keep their counts', () => {
+  const { doc, window, click, screen, errors } = boot();
+  const seed = (id, statement, status, day) => ({
+    id, topic: 'career', statement, status,
+    evidence: [{ ruleId: 'BPHS-1', fact: 'f' }],
+    window: { start: '2026-01-01', end: '2027-01-01' },
+    createdAt: '2026-01-0' + day + 'T00:00:00Z'
+  });
+  window.SatyaLedger.addClaims([
+    seed('flt-1', 'alpha pending claim', 'pending', 3),
+    seed('flt-2', 'bravo confirmed claim', 'confirmed', 2),
+    seed('flt-3', 'charlie missed claim', 'not_happened', 1)
+  ]);
+  click('[data-tab="ledger"]');
+  assert.equal(doc.querySelectorAll('[data-action="ledger-filter"]').length, 4, 'four outcome chips');
+  assert.match(screen(), /alpha pending claim/);
+  assert.match(screen(), /bravo confirmed claim/);
+  click('[data-action="ledger-filter"][data-value="confirmed"]');
+  assert.match(screen(), /Showing 1 of 3 claims/);
+  assert.match(screen(), /bravo confirmed claim/);
+  assert.doesNotMatch(screen(), /alpha pending claim|charlie missed claim/);
+  click('[data-action="ledger-filter"][data-value="pending"]');
+  assert.match(screen(), /alpha pending claim/);
+  assert.doesNotMatch(screen(), /bravo confirmed claim/);
+  click('[data-action="ledger-filter"][data-value="all"]');
+  assert.match(screen(), /charlie missed claim/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: digit keys switch screens, but never while typing', () => {
+  const { doc, window, click, errors } = boot();
+  doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '3', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'match');
+  click('[data-tab="ask"]');
+  const input = doc.getElementById('questionInput');
+  input.focus();
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: '5', bubbles: true }));
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'ask', 'a digit typed into a field does not switch screens');
+  doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '?', bubbles: true }));
+  assert.match(doc.getElementById('sheet').textContent, /Keyboard shortcuts/);
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(doc.getElementById('sheet').classList.contains('hidden'), true);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: kundli preview opens the report in a sheet, and export still works from there', () => {
+  const { doc, window, click, errors } = boot();
+  click('[data-action="preview-kundli"]');
+  const sheet = doc.getElementById('sheet');
+  assert.equal(sheet.classList.contains('hidden'), false, 'sheet opened');
+  const frame = sheet.querySelector('iframe.report-frame');
+  assert.ok(frame, 'preview iframe present');
+  assert.match(frame.getAttribute('srcdoc') || '', /Aarav/, 'preview carries the same report the export downloads');
+  click('[data-action="export-kundli"]');
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(sheet.classList.contains('hidden'), true);
+  assert.deepEqual(errors, []);
 });
 
 test('ui: the stylesheet ships focus rings, motion that respects preferences and contrast support', () => {
