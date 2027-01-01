@@ -16,21 +16,24 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
+// Boot from the exact <script src> list the shipped index.html loads, so the
+// test suite cannot pass while the real browser or APK is missing a module.
 function boot(opts) {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const assets = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e.message));
   vc.on('error', (...a) => errors.push(a.join(' ')));
-  const dom = new JSDOM(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), {
+  const dom = new JSDOM(html, {
     url: 'http://localhost:8080/', runScripts: 'outside-only', virtualConsole: vc
   });
   const { window } = dom;
   window.confirm = () => true;
   if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
   if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
-  for (const f of ASSETS) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  for (const f of assets) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
   const doc = window.document;
   const click = sel => {
     const el = typeof sel === 'string' ? doc.querySelector(sel) : sel;
@@ -759,7 +762,6 @@ if (JSDOM) {
     assert.equal(window.SatyaLedger.getEntries().length, 0);
     assert.equal(window.localStorage.getItem('satya.profile.v1'), null);
   });
-}
 
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
@@ -832,3 +834,4 @@ test('ui: the stylesheet ships focus rings, motion that respects preferences and
   assert.match(CSS, /--tap:\s*44px/, 'touch targets sized for a thumb');
   assert.doesNotMatch(CSS, /url\(http/, 'still no remote assets in the stylesheet');
 });
+} // end if (JSDOM)

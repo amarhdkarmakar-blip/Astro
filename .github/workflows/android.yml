@@ -58,9 +58,19 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           ls -lh "$APK"
           unzip -l "$APK" | grep -q "assets/index.html" || { echo "::error::APK is missing bundled web assets"; exit 1; }
-          for f in js/app.js js/ephemeris.js js/vedic.js js/ledger.js manifest.webmanifest; do
+          # Verify every script the shipped index.html loads is actually bundled,
+          # plus the shell assets — not just a hand-picked handful.
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("../www/index.html", "utf8");
+            const refs = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
+            refs.push("css/styles.css", "manifest.webmanifest", "sw.js");
+            fs.writeFileSync("/tmp/satya-assets.txt", refs.join("\n") + "\n");
+          '
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
             unzip -l "$APK" | grep -q "assets/$f" || { echo "::error::APK is missing assets/$f"; exit 1; }
-          done
+          done < /tmp/satya-assets.txt
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
           PERMS=$("$AAPT" dump permissions "$APK" || true)
           echo "$PERMS"
