@@ -74,6 +74,7 @@
     matchResult: null,
     synastry: null,
     derived: 'natal',
+    overlayKind: 'overlay',
     yogas: null,
     sensitivity: null,
     bala: null,
@@ -700,6 +701,26 @@
         <span class="k">${esc(r.a || '\u2014')} <em class="deva">A</em> \u00b7 ${esc(r.b || '\u2014')} <em class="deva">B</em></span>
         <span class="v tiny num ${r.shared ? 'gold-text' : 'muted'}">${new Date(r.start).toISOString().slice(0, 7)} \u2192 ${new Date(r.end).toISOString().slice(0, 7)}${r.shared ? ' \u00b7 shared' : ''}</span>
       </div>`).join('');
+    const relKind = state.overlayKind || 'overlay';
+    const comp = relKind === 'composite' ? SYN.composite(c, b) : null;
+    const dav = relKind === 'davison' ? SYN.davison(c, b) : null;
+    const rel = comp || dav;
+    const relCard = `<div class="card">
+        <div class="card-head"><h2>Relationship chart</h2><span class="pill">${esc(relKind === 'composite' ? 'midpoints' : relKind === 'davison' ? 'a real sky' : 'side by side')}</span></div>
+        <div class="row wrap" style="gap:6px;margin-bottom:10px">
+          ${[['overlay', 'Overlay'], ['composite', 'Composite'], ['davison', 'Davison']].map(([k, label]) => `<button class="btn sm ${relKind === k ? 'primary' : ''}" data-action="overlay-kind" data-value="${k}" aria-pressed="${relKind === k}">${esc(label)}</button>`).join('')}
+        </div>
+        ${rel ? `<div class="chart-wrap">${chartSvg(rel.chart, { interactive: false })}</div>
+          <p class="tiny muted" style="margin-top:8px">${esc(rel.note)}</p>
+          <div class="row between wrap" style="margin-top:6px">
+            <span class="tiny muted">${relKind === 'davison'
+              ? 'Cast for ' + esc(rel.profile.birthDateTime.replace('T', ' ')) + ' UT · ' + rel.profile.latitude.toFixed(2) + '\u00b0N ' + rel.profile.longitude.toFixed(2) + '\u00b0E'
+              : 'Lagna ' + esc(rel.chart.ascendantSignName) + ' ' + rel.chart.ascendantDegreeInSign.toFixed(2) + '\u00b0'}</span>
+            <span class="tiny muted num">Hash <code>${esc(rel.determinismHash)}</code></span>
+          </div>`
+          : `<p class="small muted">The overlay is shown above: both charts side by side, with the cross-aspects between them. Choose <strong>Composite</strong> for the midpoint chart, or <strong>Davison</strong> for a real chart cast at the time–space midpoint of the two births.</p>`}
+      </div>`;
+
     const overlayRows = s.overlay.aInB.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
     const overlayBack = s.overlay.bInA.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
     return `
@@ -716,6 +737,7 @@
         ${s.cross.pairs.length > 14 ? `<p class="tiny muted">Showing the 14 tightest of ${s.cross.pairs.length}; the rest are wider.</p>` : ''}
       </div>
 
+      ${relCard}
       <div class="card">
         <div class="card-head"><h2>House overlay</h2><span class="pill">whole sign</span></div>
         <div class="kv"><span class="k">Your grahas in their houses</span><span class="v tiny num muted">${esc(overlayRows)}</span></div>
@@ -1595,6 +1617,7 @@
       case 'close-sheet': closeSheet(); break;
       case 'style': state.chartStyle = el.dataset.value; render(); break;
       case 'derived': state.derived = el.dataset.value; state.derivedCache = null; render(); break;
+      case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
       case 'varshphal-year':
         state.varshphalYear = Number(el.dataset.value) || 1;
         state.tab = 'more';

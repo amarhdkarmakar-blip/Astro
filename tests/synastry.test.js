@@ -124,3 +124,57 @@ test('synastry: an unreliable partner birth time is still computed, not refused'
   assert.equal(r.dasha.years, 1);
   assert.ok(r.dasha.rows.length >= 1);
 });
+
+test('synastry: the composite is symmetric, equidistant and treats the nodes as one axis', () => {
+  const comp = S.composite(A, B);
+  const back = S.composite(B, A);
+  for (const g of S.GRAHAS) {
+    assert.ok(Math.abs(comp.chart.byName[g].longitude - back.chart.byName[g].longitude) < 1e-9, g + ' midpoint is order-independent');
+    // a midpoint is the same distance from both ends
+    const toA = C.separation(comp.chart.byName[g].longitude, A.byName[g].longitude);
+    const toB = C.separation(comp.chart.byName[g].longitude, B.byName[g].longitude);
+    assert.ok(Math.abs(toA - toB) < 1e-6, `${g}: ${toA.toFixed(6)} vs ${toB.toFixed(6)}`);
+    assert.ok(toA <= 90.0001, g + ' is inside the half-sign rule');
+  }
+  // Rahu and Ketu are one axis, so Ketu is placed opposite, not averaged twice
+  const axis = ((comp.chart.byName.Ketu.longitude - comp.chart.byName.Rahu.longitude) % 360 + 360) % 360;
+  assert.ok(Math.abs(axis - 180) < 1e-9, 'Ketu is exactly opposite Rahu');
+  // a chart-shaped object, so the same renderer draws it
+  assert.equal(comp.chart.planets.length, 9);
+  assert.equal(comp.chart.houses.reduce((t, h) => t + h.planets.length, 0), 9);
+  assert.ok(Math.abs(comp.chart.ascendant - (((A.ascendant + S.wrapDelta(A.ascendant, B.ascendant) / 2) % 360 + 360) % 360)) < 1e-9);
+  assert.match(comp.determinismHash, /^[0-9a-f]{8}$/);
+  assert.equal(S.composite(A, B).determinismHash, comp.determinismHash);
+});
+
+test('synastry: midpoints take the short way round and survive the antimeridian', () => {
+  // 350° and 10° average to 0°, not 180°
+  const delta = S.wrapDelta(350, 10);
+  assert.equal(delta, 20);
+  assert.equal(Math.round(((350 + delta / 2) % 360) * 1e6) / 1e6, 0);
+  assert.equal(S.wrapDelta(10, 350), -20);
+  // terrestrial longitudes fold back into (-180, 180]
+  assert.equal(S.midLongitude(170, -170), 180);
+  assert.ok(S.midLongitude(-179, 179) <= 180 && S.midLongitude(-179, 179) >= -180);
+  assert.ok(Math.abs(S.midLongitude(85.8245, 85.883) - 85.85375) < 1e-9);
+});
+
+test('synastry: the Davison chart is a real sky at the midpoint in time and place', () => {
+  const dav = S.davison(A, B);
+  // the instant is the exact mean of the two births
+  assert.equal(dav.midMs, Math.round((A.utcMs + B.utcMs) / 2));
+  assert.equal(dav.profile.utcOffsetMinutes, 0, 'computed in UT: no local-time convention is invented');
+  assert.equal(dav.profile.latitude, Math.round(((A.profile.latitude + B.profile.latitude) / 2) * 1e4) / 1e4);
+  assert.equal(dav.profile.longitude, Math.round(((A.profile.longitude + B.profile.longitude) / 2) * 1e4) / 1e4);
+  // it is a genuine buildChart output, not an average of two charts
+  const again = E.buildChart(dav.profile);
+  assert.equal(dav.chart.ascendant.toFixed(9), again.ascendant.toFixed(9));
+  assert.equal(dav.chart.jd.toFixed(9), again.jd.toFixed(9));
+  // and it is a different chart from the composite
+  const comp = S.composite(A, B);
+  assert.notEqual(dav.chart.ascendant.toFixed(6), comp.chart.ascendant.toFixed(6));
+  assert.notEqual(dav.determinismHash, comp.determinismHash);
+  assert.equal(S.davison(A, B).determinismHash, dav.determinismHash, 'deterministic');
+  // the cast moment really is between the two births
+  assert.ok(dav.midMs > Math.min(A.utcMs, B.utcMs) && dav.midMs < Math.max(A.utcMs, B.utcMs));
+});

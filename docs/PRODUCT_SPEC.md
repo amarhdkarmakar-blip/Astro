@@ -36,7 +36,7 @@ The principles above are unchanged; this is what actually ships against them.
 | Chart | D1 in four regional layouts (North Indian houses-fixed with tap-to-rotate; South Indian signs-fixed, Pisces top-left; East Indian split-corner frame; sidereal wheel with aspect chords), all drawn from one tested geometry module, full Shodashavarga, D9, 4 ayanamsas, whole-sign houses, KP Placidus cusps |
 | Strength | Shadbala in rupas vs the BPHS minimums with every sub-bala printed, Vimshopaka in all four Parashari schemes, Ashtakavarga (BAV + 337-bindu SAV) |
 | Time | Vimshottari to five levels, Yogini, Ashtottari + Shodashottari with each eligibility test shown, transits + Sade Sati, Varshphal |
-| Matching | Ashtakoota (36 gunas) with per-koota evidence and manglik, then a chart overlay: cross-aspects with orbs, house overlays both ways, shared mahadasha clock, no invented score |
+| Matching | Ashtakoota (36 gunas) with per-koota evidence and manglik, then a chart overlay: cross-aspects with orbs, house overlays both ways, shared mahadasha clock, no invented score; plus composite and Davison relationship charts |
 | Divination | Prashna with a ±5-minute stability check, muhurta search over 45 days, 30-festival calendar computed from tithi |
 | Reading | Rule-cited reading engine, Prediction Ledger with resolution, Reading Audit (0–100 manipulation score), birth-time sensitivity |
 | Derived views | Natal, 9th harmonic (= navamsa, verified), draconic, secondary progressions including the ascendant, and true solar arc — each with its formula printed and its own hash |

@@ -103,6 +103,35 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  test('ui: the relationship chart switches between overlay, composite and Davison', () => {
+    const { doc, click, window, screen, errors } = boot();
+    click('[data-tab="match"]');
+    const form = doc.getElementById('matchForm');
+    form.querySelector('[name="name"]').value = 'Priya';
+    form.querySelector('[name="date"]').value = '1998-11-02';
+    form.querySelector('[name="time"]').value = '14:20';
+    form.querySelector('[name="latitude"]').value = '20.4625';
+    form.querySelector('[name="longitude"]').value = '85.8830';
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.match(screen(), /Relationship chart/);
+    const text = screen();
+    assert.match(text, /side by side/);
+    click('[data-action="overlay-kind"][data-value="composite"]');
+    assert.match(screen(), /midpoints/);
+    assert.match(screen(), /Hash [0-9a-f]{8}/);
+    assert.match(screen(), /The midpoint of every pair of grahas/);
+    click('[data-action="overlay-kind"][data-value="davison"]');
+    assert.match(screen(), /a real sky/);
+    assert.match(screen(), /Cast for \d{4}-\d{2}-\d{2} \d{2}:\d{2} UT/);
+    assert.match(screen(), /computed in UT so no local-time convention is invented/);
+    const pressed = [...doc.querySelectorAll('[data-action="overlay-kind"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
+    assert.equal(pressed.length, 1);
+    assert.equal(pressed[0].dataset.value, 'davison');
+    // relationship charts are pictures: no house taps added by them
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
   test('ui: the derived-chart card switches views and never claims to be natal', () => {
     const { doc, click, screen, errors } = boot();
     assert.match(screen(), /Derived charts/);

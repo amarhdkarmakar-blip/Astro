@@ -22,10 +22,11 @@
   const E = isNode ? require('./ephemeris.js') : root.SatyaEphemeris;
   const C = isNode ? require('./charts.js') : root.SatyaCharts;
   const D = isNode ? require('./dasha.js') : root.SatyaDasha;
-  const api = factory(E, C, D);
+  const T = isNode ? require('./charttypes.js') : root.SatyaChartTypes;
+  const api = factory(E, C, D, T);
   if (isNode) module.exports = api;
   else root.SatyaSynastry = api;
-})(typeof self !== 'undefined' ? self : this, function (E, C, D) {
+})(typeof self !== 'undefined' ? self : this, function (E, C, D, T) {
   'use strict';
 
   const GRAHAS = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'];
@@ -173,6 +174,81 @@
   }
 
   /**
+   * Composite: the midpoint of each pair of longitudes, taken the short way
+   * round. This is arithmetic on the two charts, not a chart cast for any
+   * moment — which is why it has no ascendant degree of its own beyond the
+   * midpoint of the two, and why the card says so.
+   */
+  function composite(chartA, chartB) {
+    const mid = (x, y) => mod(x + wrapDelta(x, y) / 2, 360);
+    const longs = {};
+    for (const g of GRAHAS) {
+      if (!chartA.byName[g] || !chartB.byName[g]) continue;
+      longs[g] = mid(chartA.byName[g].longitude, chartB.byName[g].longitude);
+    }
+    // Rahu and Ketu are one axis: take the midpoint of Rahu and put Ketu
+    // exactly opposite it, rather than averaging two independent nodes
+    if (isFinite(longs.Rahu)) longs.Ketu = mod(longs.Rahu + 180, 360);
+    const asc = mid(chartA.ascendant, chartB.ascendant);
+    const chart = T.assemble(chartA, longs, asc, { kind: 'composite', jd: (chartA.jd + chartB.jd) / 2 });
+    return {
+      kind: 'composite', chart,
+      note: 'The midpoint of every pair of grahas, taken the short way round — a picture of the relationship rather than of either person. The ascendant is the midpoint of the two ascendants; the nodes are averaged once, because Rahu and Ketu are a single axis.',
+      determinismHash: hash(JSON.stringify({
+        kind: 'composite',
+        a: Math.round(chartA.ascendant * 1e6),
+        b: Math.round(chartB.ascendant * 1e6),
+        rows: Object.keys(longs).map(g => [g, Math.round(longs[g] * 1e6)])
+      }))
+    };
+  }
+
+  /** Signed shortest difference from x to y, in (-180, 180]. */
+  function wrapDelta(x, y) {
+    const d = mod(y - x, 360);
+    return d > 180 ? d - 360 : d;
+  }
+
+  /**
+   * Davison: a real chart, cast for the time–space midpoint of the two births.
+   * It is the only relationship chart that is an actual sky rather than an
+   * average of two, so it is computed with the same ephemeris as everything
+   * else — in UT, at the midpoint of the two places.
+   */
+  function davison(chartA, chartB) {
+    const midMs = Math.round((chartA.utcMs + chartB.utcMs) / 2);
+    const lat = (Number(chartA.profile.latitude) + Number(chartB.profile.latitude)) / 2;
+    const lng = midLongitude(Number(chartA.profile.longitude), Number(chartB.profile.longitude));
+    const d = new Date(midMs);
+    const pad = n => (n < 10 ? '0' : '') + n;
+    const birthDateTime = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T`
+      + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+    const profile = {
+      name: 'Davison', birthDateTime, place: 'Time–space midpoint',
+      latitude: Math.round(lat * 1e4) / 1e4,
+      longitude: Math.round(lng * 1e4) / 1e4,
+      utcOffsetMinutes: 0,
+      ayanamsa: chartA.ayanamsaSystem || 'Lahiri',
+      birthTimeCertainty: 'Exact'
+    };
+    const chart = E.buildChart(profile);
+    return {
+      kind: 'davison', chart, profile, midMs,
+      note: 'A real chart cast for the midpoint in time and place between the two births, computed in UT so no local-time convention is invented. Unlike the composite this is an actual sky; unlike either natal chart it belongs to neither person.',
+      determinismHash: hash(JSON.stringify({
+        kind: 'davison', ms: Math.floor(midMs / 1000),
+        lat: Math.round(lat * 1e4), lon: Math.round(lng * 1e4)
+      }))
+    };
+  }
+
+  /** Midpoint of two *terrestrial* longitudes, folded into (\u2212180, 180]. */
+  function midLongitude(x, y) {
+    const m = mod(x + wrapDelta(x, y) / 2, 360);
+    return m > 180 ? m - 360 : m;
+  }
+
+  /**
    * Everything the Matching tab shows after Ashtakoota, plus a hash so the same
    * two births always print the same page.
    */
@@ -199,6 +275,7 @@
   }
 
   return {
-    GRAHAS, crossAspects, overlay, mahaSpans, dashaOverlap, compute, planetsOf, hash
+    GRAHAS, crossAspects, overlay, mahaSpans, dashaOverlap, compute,
+    composite, davison, midLongitude, wrapDelta, planetsOf, hash
   };
 });
