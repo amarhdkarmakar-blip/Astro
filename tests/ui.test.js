@@ -16,9 +16,9 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
-function boot() {
+function boot(opts) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e.message));
@@ -37,6 +37,10 @@ function boot() {
     assert.ok(el, 'missing element: ' + sel);
     el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   };
+  // the app lands on Today; most tests want the chart tab, so open it unless
+  // the test is specifically about the landing screen
+  const startTab = (opts && opts.tab) || 'chart';
+  if (startTab !== 'today') click(`[data-tab="${startTab}"]`);
   return { window, doc, click, errors, screen: () => doc.getElementById('screen').textContent };
 }
 
@@ -45,8 +49,34 @@ if (JSDOM) {
     const { doc, click, errors, screen } = boot();
     assert.match(screen(), /Birth profile/);
     assert.match(screen(), /Graha positions/);
-    for (const tab of ['match', 'ask', 'ledger', 'audit', 'more', 'chart']) click(`[data-tab="${tab}"]`);
+    for (const tab of ['match', 'ask', 'ledger', 'audit', 'more', 'today', 'chart']) click(`[data-tab="${tab}"]`);
     assert.match(screen(), /Birth profile/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the app lands on Today, and Today shows a real panchang and sky', () => {
+    const { doc, screen, errors } = boot({ tab: 'today' });
+    assert.equal(doc.querySelector('.tab.active').dataset.tab, 'today');
+    const text = screen();
+    assert.match(text, /Today/);
+    assert.match(text, /Panchang today/);
+    assert.match(text, /\d{4}-\d{2}-\d{2}/, 'a dated brief');
+    // the panchang limbs are present and are not placeholders
+    assert.match(text, /Tithi(Shukla|Krishna)/);
+    assert.match(text, /Sunrise \/ Sunset\d{2}:\d{2} \/ \d{2}:\d{2}/);
+    assert.match(text, /Rahu Kaal\d{2}:\d{2} – \d{2}:\d{2}/);
+    // nine grahas, each with its two house numbers
+    assert.equal((text.match(/[ml]\b/g) || []).length >= 9, true);
+    for (const g of ['सूर्य Sun', 'चंद्र Moon', 'मंगल Mars', 'बुध Mercury', 'गुरु Jupiter', 'शुक्र Venus', 'शनि Saturn', 'राहु Rahu', 'केतु Ketu']) {
+      assert.ok(text.includes(g), 'today lists ' + g);
+    }
+    assert.match(text, /The sky now/);
+    assert.match(text, /What changed since yesterday/);
+    assert.match(text, /Transit flags/);
+    assert.match(text, /Next exact dates/);
+    assert.match(text, /Hash [0-9a-f]{8}/);
+    assert.match(text, /no daily prediction/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
 
@@ -463,7 +493,7 @@ if (JSDOM) {
       assert.ok(text.includes(shadbala), code + ' shadbala title');
       // the whole UI, all six tabs: not one Devanagari character may survive
       let deva = 0;
-      for (const tab of ['chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
+      for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
         click(`[data-tab="${tab}"]`);
         deva += (screen().match(/[\u0900-\u097F]/g) || []).length;
       }
@@ -632,7 +662,7 @@ test('ui: the app is reachable by keyboard, and says so', () => {
   // the tab bar is a tablist, and the active view is announced
   assert.equal(doc.querySelector('.tabbar').getAttribute('role'), 'tablist');
   const tabs = [...doc.querySelectorAll('.tab')];
-  assert.equal(tabs.length, 6);
+  assert.equal(tabs.length, 7);
   for (const t of tabs) assert.equal(t.getAttribute('role'), 'tab');
   assert.equal(doc.querySelector('.tab.active').getAttribute('aria-current'), 'page');
 

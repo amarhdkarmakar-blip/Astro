@@ -34,6 +34,7 @@
 
   /** Tab bar labels: the word that replaces the Devanagari heading. */
   const TABS = {
+    today: { hi: 'आज', od: 'ଆଜି' },
     chart: { hi: 'कुंडली', od: 'କୁଣ୍ଡଳୀ' },
     match: { hi: 'मिलान', od: 'ମିଳାନ' },
     ask: { hi: 'प्रश्न', od: 'ପ୍ରଶ୍ନ' },
@@ -82,6 +83,17 @@
     'opposite': { hi: 'समसप्तम', od: 'ସମସପ୍ତମ' },
     'square': { hi: 'चतुष्कोण', od: 'ଚତୁଷ୍କୋଣ' },
     'sign ingress': { hi: 'राशि प्रवेश', od: 'ରାଶି ପ୍ରବେଶ' },
+    'आज · Today': { hi: 'आज · Today', od: 'ଆଜି · Today' },
+    '॥ दैनिक ॥': { hi: '॥ दैनिक ॥', od: '॥ ଦୈନିକ ॥' },
+    'पंचांग · Panchang today': { hi: 'पंचांग · Panchang today', od: 'ପଞ୍ଚାଙ୍ଗ · Panchang today' },
+    'आकाश अभी · The sky now': { hi: 'आकाश अभी · The sky now', od: 'ଆକାଶ ଏବେ · The sky now' },
+    'कल से क्या बदला · What changed since yesterday': { hi: 'कल से क्या बदला · What changed since yesterday', od: 'କାଲିଠାରୁ କଣ ବଦଳିଲା · What changed since yesterday' },
+    'गोचर संकेत · Transit flags': { hi: 'गोचर संकेत · Transit flags', od: 'ଗୋଚର ସଙ୍କେତ · Transit flags' },
+    'आगे की तारीख़ें · Next exact dates': { hi: 'आगे की तारीख़ें · Next exact dates', od: 'ଆଗାମୀ ତାରିଖ · Next exact dates' },
+    'तिथि': { hi: 'तिथि', od: 'ତିଥି' },
+    'नक्षत्र': { hi: 'नक्षत्र', od: 'ନକ୍ଷତ୍ର' },
+    'चन्द्र': { hi: 'चन्द्र', od: 'ଚନ୍ଦ୍ର' },
+    'राशि': { hi: 'ରାଶି', od: 'ରାଶି' },
     'Relationship chart': { hi: 'संबंध कुंडली', od: 'ସମ୍ପର୍କ କୁଣ୍ଡଳୀ' },
     'Composite': { hi: 'समग्र', od: 'ସମଗ୍ର' },
     'Davison': { hi: 'डेविसन', od: 'ଡେଭିସନ' },

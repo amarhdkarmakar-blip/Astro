@@ -23,7 +23,8 @@
   const YEAR = window.SatyaYearAhead;
   const C = window.SatyaCharts;
   const SYN = window.SatyaSynastry;
-  const CT = window.SatyaChartTypes;  // exact transit contacts for the next 12 months
+  const CT = window.SatyaChartTypes;
+  const TD = window.SatyaToday;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -58,7 +59,7 @@
 
   const state = {
     profile: L.getProfile() || DEFAULT_PROFILE,
-    tab: 'chart',
+    tab: 'today',
     chartStyle: 'north',
     rotate: 1,
     selectedHouse: 1,
@@ -72,6 +73,8 @@
     varga: 'D1',
     partner: L.getPartner() || null,
     matchResult: null,
+    today: null,
+    next: null,
     synastry: null,
     derived: 'natal',
     overlayKind: 'overlay',
@@ -496,6 +499,123 @@
       </g>`;
     }
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="North Indian style birth chart: houses fixed, house 1 top centre">${body}</svg>`;
+  }
+
+  /* ---------------- Today ---------------- */
+  function todayData(c) {
+    const today = new Date().toISOString().slice(0, 10);
+    const key = [profileKey(state.profile), today].join('|');
+    if (state.today && state.today.key === key) return state.today.value;
+    let value;
+    try { value = TD.brief(c, Date.now()); }
+    catch (err) {
+      value = null;
+    }
+    state.today = { key, value };
+    return value;
+  }
+
+  function nextDates(c) {
+    const today = new Date().toISOString().slice(0, 10);
+    const key = [profileKey(state.profile), today].join('|');
+    if (state.next && state.next.key === key) return state.next.value;
+    let value = [];
+    try {
+      const near = YEAR.contacts(c, { from: Date.now(), months: 2, grahas: ['Saturn', 'Jupiter'] });
+      value = near.contacts.concat(near.ingresses)
+        .sort((a, b) => a.at - b.at)
+        .slice(0, 3)
+        .map(r => ({
+          date: r.date,
+          text: r.point
+            ? `${DEVA[r.graha] || r.graha} ${r.graha}${r.retrograde ? ' \u211e' : ''} ${r.aspectLabel} ${r.pointLabel}`
+            : `${DEVA[r.graha] || r.graha} ${r.graha}${r.retrograde ? ' \u211e' : ''} ${r.fromSignName} \u2192 ${r.toSignName}`
+        }));
+    } catch (err) { value = []; }
+    state.next = { key, value };
+    return value;
+  }
+
+  function viewToday() {
+    const c = safeChart();
+    const t = todayData(c);
+    if (!t) {
+      return `<div class="empty"><div class="big">☀</div><div>Today's sky could not be computed for this birth place.<br>Check the profile's latitude and time zone.</div></div>`;
+    }
+    const next = nextDates(c);
+    const p = t.panchang;
+    const panchangRow = (label, value) => `<div class="kv"><span class="k">${esc(label)}</span><span class="v num">${esc(value || '\u2014')}</span></div>`;
+    const skyRows = t.sky.map(r => `<div class="kv">
+        <span class="k">${esc(r.deva)} ${esc(r.graha)} ${r.retrograde ? '\u211e' : ''}
+          <em class="deva" style="opacity:.7"> \u00b7 ${r.fromMoon}m/${r.fromLagna}l</em></span>
+        <span class="v tiny num ${r.movedSign || r.flipped ? 'gold-text' : 'muted'}">${esc(r.signName)} ${r.degree.toFixed(2)}\u00b0${r.movedSign ? ' \u00b7 sign' : ''}${r.flipped ? ' \u00b7 \u211e' : ''}</span>
+      </div>`).join('');
+    const changedBlock = t.changed.length
+      ? t.changed.map(r => `<div class="kv"><span class="k">${esc(r.deva)} ${esc(r.graha)}</span><span class="v tiny">${
+          [r.movedSign ? 'entered ' + esc(r.signName) : '', r.flipped ? (r.retrograde ? 'turned retrograde' : 'turned direct') : ''].filter(Boolean).join(' \u00b7 ')
+        }</span></div>`).join('')
+      : '<p class="small muted">No graha changed sign and none turned retrograde in the last 24 hours. Most days are like this.</p>';
+    const labelBlock = t.labels.length
+      ? t.labels.map(l => `<div class="kv"><span class="k">${esc(l.name)}</span><span class="v tiny ${l.tone === 'good' ? 'gold-text' : 'muted'}">${esc(l.tone)}</span></div>`).join('')
+      : '<p class="small muted">No classical transit flag applies today. That is the usual answer, and it is not a bad one.</p>';
+    const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
+
+    return `
+      <div class="section-title">आज \u00b7 Today</div>
+      <div class="card gold">
+        <div class="row between wrap">
+          <div><div class="tiny muted" style="letter-spacing:2px">\u0965 \u0926\u0948\u0928\u093f\u0915 \u0965</div>
+            <h1 style="margin:2px 0 0">${esc(t.date)} \u00b7 ${esc(weekdayName)}</h1></div>
+          <span class="pill gold">${esc(t.place)}</span>
+        </div>
+        <div class="row wrap" style="margin-top:9px">
+          <span class="pill">\u0924\u093f\u0925\u093f ${esc(p.tithi || '\u2014')}</span>
+          <span class="pill">\u0928\u0915\u094d\u0937\u0924\u094d\u0930 ${esc(p.nakshatra || '\u2014')}</span>
+          <span class="pill">\u091a\u0902\u0926\u094d\u0930 ${esc(t.moon.signName)}</span>
+          <span class="pill">\u0930\u093e\u0936\u093f ${esc(t.natal.moonSignName)}</span>
+        </div>
+        <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u00b7 Panchang today</h2><span class="pill">${esc(p.paksha || '')}</span></div>
+        ${panchangRow('Tithi', p.tithi)}
+        ${panchangRow('Nakshatra', p.nakshatra ? p.nakshatra + (p.nakshatraLord ? ' \u00b7 ' + p.nakshatraLord : '') : '\u2014')}
+        ${p.yoga && p.yoga.name ? panchangRow('Yoga', p.yoga.name) : ''}
+        ${p.karana && p.karana.name ? panchangRow('Karana', p.karana.name) : ''}
+        ${panchangRow('Sunrise / Sunset', p.sunrise ? p.sunrise + ' / ' + p.sunset : 'polar day or night')}
+        ${panchangRow('Rahu Kaal', p.rahuKaal || (p.polar ? 'no sunrise, so no Rahu Kaal' : '\u2014'))}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u0906\u0915\u093e\u0936 \u0905\u092d\u0940 \u00b7 The sky now</h2><span class="pill">from Moon \u00b7 from Lagna</span></div>
+        ${skyRows}
+        <p class="tiny muted" style="margin-top:7px">The two small numbers after each graha are its whole-sign houses: <strong>m</strong> from your natal Moon (the gochar reading) and <strong>l</strong> from your Lagna (the chart reading).</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u0915\u0932 \u0938\u0947 \u0915\u094d\u092f\u093e \u092c\u0926\u0932\u093e \u00b7 What changed since yesterday</h2>
+          <span class="pill ${t.changed.length ? 'gold' : ''}">${t.changed.length} change${t.changed.length === 1 ? '' : 's'}</span></div>
+        ${changedBlock}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u0917\u094b\u091a\u0930 \u0938\u0902\u0915\u0947\u0924 \u00b7 Transit flags</h2><span class="pill">rule-named</span></div>
+        ${labelBlock}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>\u0906\u0917\u0947 \u0915\u0940 \u0924\u093e\u0930\u0940\u0916\u093c\u0947\u0902 \u00b7 Next exact dates</h2><span class="pill">the next 2 months</span></div>
+        ${next.length
+          ? next.map(r => `<div class="kv"><span class="k num"><strong>${esc(r.date)}</strong></span><span class="v tiny">${esc(r.text)}</span></div>`).join('')
+          : '<p class="small muted">No Saturn or Jupiter contact in the next two months.</p>'}
+        <p class="tiny muted" style="margin-top:7px">Bisected to the second from the same ephemeris as everything else; the Chart tab has the full year. Hash <code>${esc(t.determinismHash)}</code>.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>What this screen will not do</h2><span class="pill">no daily prediction</span></div>
+        <ul class="list-clean">${t.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}</ul>
+      </div>`;
   }
 
   /* ---------------- Views ---------------- */
@@ -1507,7 +1627,7 @@
   }
 
   function render() {
-    const views = { chart: viewChart, match: viewMatch, ask: viewAsk, ledger: viewLedger, audit: viewAudit, more: viewMore };
+    const views = { today: viewToday, chart: viewChart, match: viewMatch, ask: viewAsk, ledger: viewLedger, audit: viewAudit, more: viewMore };
     const screen = document.getElementById('screen');
     const scroll = screen.scrollTop;
     const changedTab = state.lastTab !== state.tab;

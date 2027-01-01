@@ -22,7 +22,7 @@ test('i18n: six languages, and English is the fallback', () => {
   assert.equal(I.normalise('fr'), 'en');
   assert.equal(I.normalise(''), 'en');
   assert.equal(I.normalise(null), 'en');
-  assert.deepEqual(Object.keys(I.TABS), ['chart', 'match', 'ask', 'ledger', 'audit', 'more']);
+  assert.deepEqual(Object.keys(I.TABS), ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more']);
   for (const words of Object.values(I.TABS)) {
     for (const code of NON_EN) assert.ok(words[code], 'tab word missing for ' + code);
   }

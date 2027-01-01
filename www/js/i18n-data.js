@@ -25,6 +25,7 @@
 
   /** Tab words, one short word each. */
   const TABS = {
+    today: { ta: 'இன்று', te: 'నేడు', bn: 'আজ' },
     chart: { ta: 'ஜாதகம்', te: 'జాతకం', bn: 'জাতক' },
     match: { ta: 'பொருத்தம்', te: 'పొంతన', bn: 'মিলন' },
     ask: { ta: 'கேள்வி', te: 'ప్రశ్న', bn: 'প্রশ্ন' },
@@ -68,6 +69,17 @@
     'opposite': { ta: 'எதிர்', te: 'వ్యతిరేక', bn: 'বিপরীত' },
     'square': { ta: 'நாற்கோணம்', te: 'చతుష్కోణం', bn: 'চতুষ্কোণ' },
     'sign ingress': { ta: 'ராசி மாற்றம்', te: 'రాశి ప్రవేశం', bn: 'রাশি পরিবর্তন' },
+    'आज · Today': { ta: 'இன்று · Today', te: 'నేడు · Today', bn: 'আজ · Today' },
+    '॥ दैनिक ॥': { ta: '॥ தினசரி ॥', te: '॥ దైనికం ॥', bn: '॥ দৈনিক ॥' },
+    'पंचांग · Panchang today': { ta: 'பஞ்சாங்கம் · Panchang today', te: 'పంచాంగం · Panchang today', bn: 'পঞ্জিকা · Panchang today' },
+    'आकाश अभी · The sky now': { ta: 'இப்போதைய வானம் · The sky now', te: 'ఇప్పటి ఆకాశం · The sky now', bn: 'এখনকার আকাশ · The sky now' },
+    'कल से क्या बदला · What changed since yesterday': { ta: 'நேற்றிலிருந்து என்ன மாறியது · What changed since yesterday', te: 'నిన్నటి నుండి ఏం మారింది · What changed since yesterday', bn: 'গতকাল থেকে কী বদলাল · What changed since yesterday' },
+    'गोचर संकेत · Transit flags': { ta: 'கோச்சார குறிகள் · Transit flags', te: 'గోచర సంకేతాలు · Transit flags', bn: 'গোচর সংকেত · Transit flags' },
+    'आगे की तारीख़ें · Next exact dates': { ta: 'அடுத்த தேதிகள் · Next exact dates', te: 'తదుపరి తేదీలు · Next exact dates', bn: 'পরবর্তী তারিখ · Next exact dates' },
+    'तिथि': { ta: 'திதி', te: 'తిథి', bn: 'তিথি' },
+    'नक्षत्र': { ta: 'நட்சத்திரம்', te: 'నక్షత్రం', bn: 'নক্ষত্র' },
+    'चन्द्र': { ta: 'சந்திரன்', te: 'చంద్రుడు', bn: 'চন্দ্র' },
+    'राशि': { ta: 'ராசி', te: 'రాశి', bn: 'রাশি' },
     'Relationship chart': { ta: 'உறவு வரைபடம்', te: 'సంబంధ చార్ట్', bn: 'সম্পর্ক চার্ট' },
     'Composite': { ta: 'கூட்டு', te: 'సమగ్ర', bn: 'সমষ্টি' },
     'Davison': { ta: 'டேவிசன்', te: 'డేవిసన్', bn: 'ডেভিসন' },

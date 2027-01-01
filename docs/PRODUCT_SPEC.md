@@ -33,6 +33,7 @@ The principles above are unchanged; this is what actually ships against them.
 
 | Area | What exists |
 |---|---|
+| Today | Landing screen: panchang at the birth place, the live sky with houses from Moon and Lagna, real changes since yesterday, classical transit flags with their rules, and the next exact contacts — with an explicit "no daily prediction" statement |
 | Chart | D1 in four regional layouts (North Indian houses-fixed with tap-to-rotate; South Indian signs-fixed, Pisces top-left; East Indian split-corner frame; sidereal wheel with aspect chords), all drawn from one tested geometry module, full Shodashavarga, D9, 4 ayanamsas, whole-sign houses, KP Placidus cusps |
 | Strength | Shadbala in rupas vs the BPHS minimums with every sub-bala printed, Vimshopaka in all four Parashari schemes, Ashtakavarga (BAV + 337-bindu SAV) |
 | Time | Vimshottari to five levels, Yogini, Ashtottari + Shodashottari with each eligibility test shown, transits + Sade Sati, Varshphal |
