@@ -33,6 +33,7 @@ The principles above are unchanged; this is what actually ships against them.
 
 | Area | What exists |
 |---|---|
+| Muhurta | Marriage muhurta search: four cited day screens (nakshatra, tithi, vara, benefic-in-lagna) + Rahu Kaal exclusion, offering real clock windows in the next 3/6/12 months |
 | Numerology | Janma/bhagya/name numbers with printed reductions, Pythagorean and Chaldean tables, soul urge & personality, and each number's graha placed in the natal chart |
 | Calendar | Panchang month grid computed for the birth place: tithi at sunrise, nakshatra, festivals, month paging, day detail with Rahu Kaal |
 | Rashifal | All twelve Moon signs from the classical gochar table (Phaladeepika 26), each graha's house and classification printed, Rahu/Ketu marked disputed, counts rather than predictions |

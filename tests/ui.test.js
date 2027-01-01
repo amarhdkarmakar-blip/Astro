@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot(opts) {
   const errors = [];
@@ -77,6 +77,27 @@ if (JSDOM) {
     assert.match(text, /Hash [0-9a-f]{8}/);
     assert.match(text, /no daily prediction/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the marriage muhurta card lists windows and the rules behind them', () => {
+    const { doc, click, screen, errors } = boot({ tab: 'match' });
+    const text = screen();
+    assert.match(text, /Marriage muhurta/);
+    assert.match(text, /When the sky actually allows it/);
+    assert.match(text, /\d+ days? in 3 months/);
+    // a window is a clock range with a lagna and the benefic standing in it
+    const windows = [...text.matchAll(/(\d{2}:\d{2})\s*–\s*(\d{2}:\d{2})\s+(\d+)\s+min\s+(\w+)\s+lagna/g)];
+    assert.ok(windows.length >= 1, 'at least one window is offered');
+    for (const m of windows) assert.ok(Number(m[3]) >= 15, 'a window is a real interval');
+    // the rules, with their sources, are on the card
+    assert.match(text, /What was checked, and where it comes from/);
+    assert.match(text, /Muhurta Chintamani/);
+    assert.match(text, /computed here/);
+    // widening the search changes the answer
+    click('[data-action="vivaha-months"][data-value="6"]');
+    assert.match(screen(), /days? in 6 months/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
 

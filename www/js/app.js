@@ -27,7 +27,8 @@
   const TD = window.SatyaToday;
   const RF = window.SatyaRashifal;
   const CAL = window.SatyaCalendar;
-  const NUM = window.SatyaNumerology;  // exact transit contacts for the next 12 months
+  const NUM = window.SatyaNumerology;
+  const VIV = window.SatyaVivaha;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -83,6 +84,8 @@
     calDay: null,
     calendar: null,
     numerology: null,
+    vivahaMonths: 3,
+    vivaha: null,
     synastry: null,
     derived: 'natal',
     overlayKind: 'overlay',
@@ -542,6 +545,53 @@
     } catch (err) { value = []; }
     state.next = { key, value };
     return value;
+  }
+
+  function vivahaData() {
+    const key = [profileKey(state.profile), state.vivahaMonths, TD.localDate(Date.now(), Number(state.profile.utcOffsetMinutes) || 0)].join('|');
+    if (state.vivaha && state.vivaha.key === key) return state.vivaha.value;
+    let value = null;
+    try {
+      value = VIV.windows({
+        from: TD.localDate(Date.now(), Number(state.profile.utcOffsetMinutes) || 0),
+        months: state.vivahaMonths,
+        latitude: state.profile.latitude, longitude: state.profile.longitude,
+        utcOffsetMinutes: state.profile.utcOffsetMinutes, ayanamsa: state.profile.ayanamsa,
+        limit: 5
+      });
+    } catch (err) { value = null; }
+    state.vivaha = { key, value };
+    return value;
+  }
+
+  function vivahaCard() {
+    const v = vivahaData();
+    if (!v) return '';
+    const dayBlock = d => `<div style="margin-top:11px">
+        <div class="row between wrap">
+          <strong class="num">${esc(d.date)} · ${esc(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.weekday])}</strong>
+          <span class="row" style="gap:5px">${d.checks.map(ch => `<span class="pill ${ch.disputed ? 'gold' : 'teal'}">${esc(ch.name)} ✓</span>`).join('')}${d.disputed ? '<span class="pill gold">disputed</span>' : ''}</span>
+        </div>
+        <div class="tiny muted">${esc(d.tithi)} · ${esc(d.nakshatra)}</div>
+        ${d.windows.map(w => `<div class="kv"><span class="k num">${esc(w.from)} – ${esc(w.to)} <span class="muted tiny">${w.minutes} min</span></span>
+          <span class="v" style="text-align:right">${esc(w.lagnaSignName)} lagna <span class="deva">${esc(w.beneficDeva.join(' · '))}</span> <span class="muted tiny">${esc(w.benefics.join(', '))} rising</span></span></div>`).join('')}
+        ${d.disputed ? `<p class="tiny muted" style="margin-top:3px">${esc(d.checks.filter(ch => ch.disputed).map(ch => ch.disputed).join(' '))}</p>` : ''}
+      </div>`;
+    return `<div class="section-title">विवाह मुहूर्त · Marriage muhurta</div>
+      <div class="card">
+        <div class="card-head"><h2>When the sky actually allows it</h2>
+          <span class="pill ${v.found ? 'gold' : 'danger'}">${v.found} day${v.found === 1 ? '' : 's'} in ${v.months} months</span></div>
+        <div class="row wrap" style="margin-bottom:6px">
+          ${[3, 6, 12].map(m => `<button class="btn sm ${state.vivahaMonths === m ? 'primary' : ''}" data-action="vivaha-months" data-value="${m}">${m} months</button>`).join('')}
+          <span class="tiny muted">searched ${esc(v.from)} → ${esc(v.to)} · ${v.rejected} days failed a screen</span>
+        </div>
+        ${v.found ? v.days.map(dayBlock).join('') : `<p class="small muted">No day in this range passes all four screens. Widen the range rather than lowering the rules — a muhurta that violates its own conditions is not a muhurta.</p>`}
+        <div class="section-title" style="margin-top:12px">What was checked, and where it comes from</div>
+        ${v.rules.map(r => `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v" style="text-align:right;max-width:64%">${esc(r.rule)} <span class="muted tiny">— ${esc(r.source)}</span></span></div>`).join('')}
+        <p class="tiny muted" style="margin-top:8px">${esc(v.notes[0])}</p>
+        <p class="tiny muted">${esc(v.notes[2])}</p>
+        <p class="tiny muted">${esc(v.notes[3])} Hash <code>${esc(v.determinismHash)}</code>.</p>
+      </div>`;
   }
 
   function numerologyData(c) {
@@ -1103,6 +1153,7 @@
         <p class="tiny muted" style="margin-top:8px">Your own chart (${esc(state.profile.name)}, ${esc((state.profile.birthDateTime || '').slice(0, 16).replace('T', ' '))}) supplies the other half. Both charts are computed on this device and neither leaves it.</p>
       </div>
       ${result}
+      ${vivahaCard()}
     `;
   }
 
@@ -1886,6 +1937,7 @@
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
       case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
       case 'cal-day': state.calDay = el.dataset.value; render(); break;
+      case 'vivaha-months': state.vivahaMonths = Number(el.dataset.value); render(); break;
       case 'cal-prev':
       case 'cal-next': {
         const [y, m] = calMonthKey().split('-').map(Number);
