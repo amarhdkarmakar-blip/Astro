@@ -25,7 +25,8 @@
   const SYN = window.SatyaSynastry;
   const CT = window.SatyaChartTypes;
   const TD = window.SatyaToday;
-  const RF = window.SatyaRashifal;  // exact transit contacts for the next 12 months
+  const RF = window.SatyaRashifal;
+  const CAL = window.SatyaCalendar;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -77,6 +78,9 @@
     today: null,
     next: null,
     rashiSign: null,
+    calMonth: null,
+    calDay: null,
+    calendar: null,
     synastry: null,
     derived: 'natal',
     overlayKind: 'overlay',
@@ -538,6 +542,73 @@
     return value;
   }
 
+  function calMonthKey() {
+    if (state.calMonth) return state.calMonth;
+    const iso = new Date(Date.now() + (Number(state.profile.utcOffsetMinutes) || 0) * 60000).toISOString();
+    return iso.slice(0, 7);
+  }
+
+  function calendarData(c) {
+    const key = [profileKey(state.profile), calMonthKey()].join('|');
+    if (state.calendar && state.calendar.key === key) return state.calendar.value;
+    let value = null;
+    try {
+      const [y, m] = calMonthKey().split('-').map(Number);
+      const today = TD.localDate(Date.now(), Number(state.profile.utcOffsetMinutes) || 0);
+      value = CAL.month(y, m - 1, {
+        latitude: state.profile.latitude, longitude: state.profile.longitude,
+        utcOffsetMinutes: state.profile.utcOffsetMinutes,
+        ayanamsa: state.profile.ayanamsa, today
+      });
+    } catch (err) { value = null; }
+    state.calendar = { key, value };
+    return value;
+  }
+
+  function calendarCard() {
+    const m = calendarData();
+    if (!m) return '';
+    const today = m.today;
+    const sel = state.calDay || today || (m.days[0] && m.days[0].date);
+    const head = m.weekdays.map(w => `<div class="cal-head">${esc(w[0])}</div>`).join('');
+    const cell = d => {
+      if (!d) return '<div class="cal-cell blank"></div>';
+      const t = d.tithiNumber
+        ? (d.tithiNumber <= 15 ? 'S' : 'K') + (d.tithiNumber <= 15 ? d.tithiNumber : d.tithiNumber - 15)
+        : '\u00b7';
+      const cls = ['cal-cell', d.isToday ? 'today' : '', sel === d.date ? 'sel' : '', d.festivals.length ? 'has-fest' : ''].filter(Boolean).join(' ');
+      return `<button class="${cls}" data-action="cal-day" data-value="${d.date}" title="${esc((d.tithi || '') + ' \u00b7 ' + (d.nakshatra || '') + (d.festivals.length ? ' \u00b7 ' + d.festivals.map(f => f.name).join(', ') : ''))}">
+        <span class="cal-day">${d.day}</span>
+        <span class="cal-tithi">${esc(t)}</span>
+        <span class="cal-nak">${esc((d.nakshatra || '').slice(0, 3))}</span>
+        <span class="cal-dot"></span>
+      </button>`;
+    };
+    const grid = m.weeks.map(w => w.map(cell).join('')).join('');
+    const selDay = m.days.find(d => d.date === sel);
+    const detail = selDay ? `<div class="card">
+        <div class="card-head"><h2>${esc(selDay.date)} \u00b7 ${esc(selDay.weekdayName)}</h2>
+          <span class="pill ${selDay.festivals.length ? 'gold' : ''}">${selDay.festivals.length ? esc(selDay.festivals.map(f => f.name).join(', ')) : 'no festival'}</span></div>
+        <div class="kv"><span class="k">Tithi</span><span class="v">${esc(selDay.tithi || '\u2014')}</span></div>
+        <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(selDay.nakshatra || '\u2014')}</span></div>
+        <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${selDay.sunrise ? esc(selDay.sunrise) + ' / ' + esc(selDay.sunset) : 'polar day or night'}</span></div>
+        <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(selDay.rahuKaal || '\u2014')}</span></div>
+        ${selDay.festivals.map(f => `<p class="tiny" style="margin-top:7px"><strong>${esc(f.name)}</strong> <span class="deva">${esc(f.deva || '')}</span><br><span class="muted">${esc(f.rule || '')} \u2014 ${esc(f.note || '')}</span></p>`).join('')}
+      </div>` : '';
+    return `<div class="card">
+        <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u092a\u0924\u094d\u0930\u093f\u0915\u093e \u00b7 Panchang calendar</h2>
+          <span class="pill">${m.festivals.length} festival${m.festivals.length === 1 ? '' : 's'}</span></div>
+        <div class="row between" style="margin-bottom:8px">
+          <button class="btn sm ghost" data-action="cal-prev" aria-label="Previous month">\u2039</button>
+          <span class="small num" style="font-weight:700">${esc(m.label)}</span>
+          <button class="btn sm ghost" data-action="cal-next" aria-label="Next month">\u203a</button>
+        </div>
+        <div class="cal">${head}${grid}</div>
+        <p class="tiny muted" style="margin-top:8px">Each cell is the tithi at sunrise (S = Shukla, K = Krishna, then the number within the fortnight) and the first three letters of the nakshatra; a gold dot marks a festival. Tap a day for its panchang. Hash <code>${esc(m.determinismHash)}</code>.</p>
+      </div>
+      ${detail}`;
+  }
+
   function rashifalData() {
     const today = new Date().toISOString().slice(0, 10);
     const key = [profileKey(state.profile), today].join('|');
@@ -643,6 +714,7 @@
       </div>
 
       ${rashifalCard(c)}
+      ${calendarCard()}
 
       <div class="card">
         <div class="card-head"><h2>\u0906\u0917\u0947 \u0915\u0940 \u0924\u093e\u0930\u0940\u0916\u093c\u0947\u0902 \u00b7 Next exact dates</h2><span class="pill">the next 2 months</span></div>
@@ -1779,6 +1851,16 @@
       case 'derived': state.derived = el.dataset.value; state.derivedCache = null; render(); break;
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
       case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
+      case 'cal-day': state.calDay = el.dataset.value; render(); break;
+      case 'cal-prev':
+      case 'cal-next': {
+        const [y, m] = calMonthKey().split('-').map(Number);
+        const idx = (y * 12 + (m - 1)) + (el.dataset.action === 'cal-next' ? 1 : -1);
+        state.calMonth = String(Math.floor(idx / 12)) + '-' + String((idx % 12) + 1).padStart(2, '0');
+        state.calDay = null;
+        render();
+        break;
+      }
       case 'varshphal-year':
         state.varshphalYear = Number(el.dataset.value) || 1;
         state.tab = 'more';

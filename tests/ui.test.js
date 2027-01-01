@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot(opts) {
   const errors = [];
@@ -76,6 +76,38 @@ if (JSDOM) {
     assert.match(text, /Next exact dates/);
     assert.match(text, /Hash [0-9a-f]{8}/);
     assert.match(text, /no daily prediction/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the panchang calendar pages months and opens any day', () => {
+    const { doc, click, screen, errors } = boot({ tab: 'today' });
+    assert.match(screen(), /Panchang calendar/);
+    const heads = doc.querySelectorAll('.cal-head');
+    assert.equal(heads.length, 7, 'seven weekday columns');
+    const cells = [...doc.querySelectorAll('[data-action="cal-day"]')];
+    assert.ok(cells.length >= 28 && cells.length <= 31, 'a month of cells: ' + cells.length);
+    // the first cell of the month is the 1st, and today is marked
+    const firstDay = cells.map(c => Number(c.dataset.value.slice(8))).sort((a, b) => a - b)[0];
+    assert.equal(firstDay, 1);
+    assert.equal(doc.querySelectorAll('.cal-cell.today').length, 1, 'today is marked once');
+    // a month back and forward again returns the same label
+    const label = () => doc.querySelector('.cal').previousElementSibling.textContent.trim();
+    const start = label();
+    click('[data-action="cal-prev"]');
+    const prev = label();
+    assert.notEqual(prev, start);
+    click('[data-action="cal-next"]');
+    assert.equal(label(), start, 'next undoes prev');
+    // opening a day shows its panchang, and the day is marked selected
+    const cell = doc.querySelector('[data-action="cal-day"]');
+    const date = cell.dataset.value;
+    click(cell);
+    assert.equal(doc.querySelector('.cal-cell.sel').dataset.value, date);
+    const text = screen();
+    assert.ok(text.includes(date), 'the detail names the date');
+    assert.match(text, /Tithi|Rahu Kaal/);
+    assert.match(text, /Hash [0-9a-f]{8}/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
     assert.deepEqual(errors, []);
   });
