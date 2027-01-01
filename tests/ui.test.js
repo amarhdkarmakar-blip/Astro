@@ -16,7 +16,13 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+
+// The scripts the real page loads, derived from index.html itself — never a
+// hand-copied list. A module that index.html forgets to <script> would leave
+// its global undefined in the browser; evaluating a hardcoded list instead
+// would silently load it anyway and mask exactly that bug.
+const INDEX_HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const ASSETS = [...INDEX_HTML.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
 
 function boot(opts) {
   const errors = [];
@@ -729,7 +735,9 @@ if (JSDOM) {
     click('[data-action="sample-audit"]');
     click('[data-action="run-audit"]');
     assert.match(screen(), /Manipulation signals/);
+    assert.match(screen(), /Audit hash/, 'audit result carries a determinism hash');
     click('[data-tab="ledger"]');
+    assert.match(screen(), /Rule-level track record/, 'per-rule track record is shown');
     click('[data-action="export-ledger"]');   // must not throw without a real download
     click('[data-action="clear-ledger"]');
     assert.equal(window.SatyaLedger.getEntries().length, 0);

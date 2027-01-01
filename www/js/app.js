@@ -1270,6 +1270,13 @@
     const s = L.scorecard(), entries = L.getEntries();
     const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
       `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
+    // Rule-level track record: the engine already tallies each cited rule, so
+    // the reader can see which classical rule is earning its keep — and which
+    // is not — instead of only an aggregate by topic.
+    const byRule = Object.entries(s.byRule)
+      .sort((a, b) => b[1].total - a[1].total)
+      .map(([rule, d]) =>
+        `<div class="kv"><span class="k"><code>${esc(rule)}</code></span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
     return `
       <div class="section-title">पंजी · Prediction Ledger</div>
       <div class="card gold">
@@ -1283,6 +1290,7 @@
         ${s.resolved ? `<div class="bar" style="margin-top:12px"><span style="width:${s.accuracy}%"></span></div><p class="tiny muted" style="margin-top:5px">${s.correct} of ${s.resolved} resolved claims confirmed by you.</p>` : ''}
       </div>
       ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
+      ${byRule ? `<div class="card"><div class="card-head"><h2>Rule-level track record</h2><span class="pill teal">Self-reported</span></div>${byRule}<p class="tiny muted" style="margin-top:8px">Each rule Satya cited, scored by whether the claim it produced held up when its window passed. Sorted by how often it has been tested.</p></div>` : ''}
       <div class="row wrap" style="margin-bottom:12px">
         <button class="btn sm" data-action="export-ledger">Export JSON</button>
         <button class="btn sm" data-action="import-ledger">Import JSON</button>
@@ -1329,6 +1337,7 @@
         <div class="section-title">What your chart actually says</div>
         <div class="card">${a.references.length ? a.references.map(r => `<div class="kv"><span class="v">${esc(r)}</span></div>`).join('') : '<p class="small muted">No planet names detected in the pasted text, so no chart placements could be cross-checked.</p>'}
           <div class="notice" style="margin-top:10px">${esc(a.birthTimeNote)}</div>
+          <p class="tiny muted" style="margin-top:8px">Audit hash <code>${esc(a.determinismHash)}</code> · same pasted reading and chart always give the same verdict.</p>
         </div>
         <div class="notice"><strong>Satya's promise:</strong> ${esc(a.promise)}</div>
       ` : ''}

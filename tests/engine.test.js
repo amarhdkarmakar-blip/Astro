@@ -120,6 +120,27 @@ test('audit: flags fear and remedy upsells, rewards neutral text', () => {
   assert.equal(refs.references.length, 2);
 });
 
+test('audit: cross-checks grahas named in any of the six interface languages', () => {
+  const c = E.buildChart(PROFILE);
+  // English names still resolve, and the result carries a determinism hash.
+  const en = V.auditReading('The Sun and Saturn are in your chart.', c);
+  assert.equal(en.references.length, 2);
+  assert.ok(en.determinismHash, 'audit result carries a determinism hash');
+  assert.equal(en.determinismHash, V.auditReading('The Sun and Saturn are in your chart.', c).determinismHash,
+    'same text + chart gives the same audit hash');
+  // A Devanagari reading is cross-checked, not skipped.
+  const hi = V.auditReading('गुरु और शनि आपकी कुंडली में हैं।', c);
+  assert.equal(hi.references.length, 2, 'Hindi graha names are cross-checked');
+  assert.ok(hi.references.some(r => r.startsWith('Jupiter')), 'Jupiter resolved from Hindi');
+  assert.ok(hi.references.some(r => r.startsWith('Saturn')), 'Saturn resolved from Hindi');
+  // A weekday that merely extends a graha name is not misread as a planet.
+  const wd = V.auditReading('गुरुवार शनिवार की बात है।', c);
+  assert.equal(wd.references.length, 0, 'weekday-only text names no graha');
+  // Other scripts resolve too.
+  const ta = V.auditReading('குரு மற்றும் சனி உங்கள் ஜாதகத்தில் உள்ளன.', c);
+  assert.equal(ta.references.length, 2, 'Tamil graha names are cross-checked');
+});
+
 test('panchang: deterministic, structurally complete, daylight hours sane', () => {
   const a = E.panchangForDate('2026-12-31', 20.2961, 85.8245, 330, 'Lahiri');
   const b = E.panchangForDate('2026-12-31', 20.2961, 85.8245, 330, 'Lahiri');
@@ -192,6 +213,14 @@ test('ledger: dedupes claims, resolves outcomes, computes accuracy, clears', () 
   assert.equal(sc.resolved, 2);
   assert.equal(sc.correct, 1);
   assert.equal(sc.accuracy, 50);
+  // The engine tallies a per-rule track record so the reader can see which
+  // cited rule held up, not just an aggregate by topic.
+  assert.ok(sc.byRule && Object.keys(sc.byRule).length >= 1, 'per-rule track record is computed');
+  for (const r of Object.values(sc.byRule)) {
+    assert.ok(r.total >= 1);
+    assert.ok(r.correct <= r.total);
+    assert.equal(Math.round(100 * r.correct / r.total) >= 0, true);
+  }
   const parsed = JSON.parse(L.exportEntries());
   assert.equal(parsed.app, 'Satya');
   assert.equal(parsed.entries.length, reading.claims.length);
