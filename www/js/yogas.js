@@ -187,5 +187,87 @@
     return ('0000000' + h.toString(16)).slice(-8);
   }
 
-  return { YOGAS, detect };
+  /**
+   * The same sky seen from a different Lagna. A graha's SIGN is a fact of the
+   * heavens and does not move when the birth time is corrected — only its HOUSE
+   * does, and houses are pure arithmetic from the Lagna sign. So this renumbers
+   * the chart without touching the ephemeris, which makes the whole window scan
+   * cheap enough to run during a render.
+   */
+  function chartWithLagna(chart, lagnaSign) {
+    // the twelve houses are a rotation of the twelve signs, so the original
+    // chart already carries every sign's name and lord — no zodiac table needed
+    const meta = {};
+    for (const h of chart.houses) meta[h.sign] = { signName: h.signName, lord: h.lord };
+    const houseOfSign = sign => mod(sign - lagnaSign, 12) + 1;
+    const planets = chart.planets.map(p => Object.assign({}, p, { house: houseOfSign(p.sign) }));
+    return Object.assign({}, chart, {
+      ascendantSign: lagnaSign,
+      ascendantSignName: meta[lagnaSign].signName,
+      byName: Object.fromEntries(planets.map(p => [p.name, p])),
+      planets,
+      houses: chart.houses.map((h, i) => {
+        const sign = mod(lagnaSign + i, 12);
+        return { house: i + 1, sign, signName: meta[sign].signName, lord: meta[sign].lord,
+          planets: planets.filter(p => p.sign === sign).map(p => p.name) };
+      })
+    });
+  }
+
+  /**
+   * Yoga detection qualified by the birth-time window.
+   *
+   * A printed yoga is one claim, but an unsettled Lagna makes it a set of them.
+   * This re-runs every rule under each candidate Lagna and reports, for each
+   * conclusion, how many of the admitted Lagnas produce it. Two errors are
+   * corrected at once: a dosha that only holds for *some* Lagnas is no longer
+   * printed as a fact, and a dosha the shown chart happens to miss is still
+   * named — an unknown birth time hides conclusions as well as inventing them.
+   *
+   * @param {object} chart       buildChart output
+   * @param {object} [vargas]    SatyaVargas, for the vargottama rule
+   * @param {number[]} [lagnaSigns] candidates from SatyaSensitivity.lagnaWindow
+   */
+  function detectWithWindow(chart, vargas, lagnaSigns) {
+    const base = detect(chart, vargas);
+    const candidates = (Array.isArray(lagnaSigns) && lagnaSigns.length > 1) ? lagnaSigns : null;
+    if (!candidates) return Object.assign({}, base, { windowed: false, lagnaCount: 1 });
+
+    // Vargottama compares D1 and D9 SIGNS, so it is untouched by the Lagna —
+    // running it under every candidate rather than skipping it makes that
+    // visible in the data (holdsIn == ofLagnas) instead of needing a special case.
+    const seen = new Map();
+    for (const lagna of candidates) {
+      const variant = detect(chartWithLagna(chart, lagna), vargas);
+      for (const item of variant.all) {
+        if (!seen.has(item.id)) seen.set(item.id, { item, hits: 0 });
+        seen.get(item.id).hits++;
+      }
+    }
+    for (const existing of base.all) {
+      if (!seen.has(existing.id)) seen.set(existing.id, { item: existing, hits: 0 });
+    }
+
+    const scored = [...seen.values()].map(({ item, hits }) => Object.assign({}, item, {
+      holdsIn: hits, ofLagnas: candidates.length,
+      provisional: hits > 0 && hits < candidates.length,
+      // true when the chart we show does not produce it, but another admitted Lagna does
+      absentFromShownChart: hits > 0 && !base.all.some(b => b.id === item.id)
+    })).sort((a, b) => (b.holdsIn - a.holdsIn) || a.id.localeCompare(b.id));
+
+    const yogas = scored.filter(f => f.kind === 'yoga');
+    const doshas = scored.filter(f => f.kind === 'dosha');
+    return {
+      yogas, doshas, all: scored,
+      windowed: true, lagnaCount: candidates.length,
+      determinismHash: hash(JSON.stringify(scored.map(f => [f.id, f.holdsIn, f.facts]))),
+      lagnaNote: `Every house-based conclusion below was re-tested against the ${candidates.length} Lagna`
+        + `s your stated birth time allows, and each badge carries the count. A yoga or dosha that forms in `
+        + 'only some of them is a coin-flip, not a finding — and one your chart does not show may still '
+        + 'apply, because an uncertain birth time hides conclusions as often as it invents them. '
+        + 'Sign-based conclusions such as vargottama are unaffected.'
+    };
+  }
+
+  return { YOGAS, detect, detectWithWindow, chartWithLagna };
 });

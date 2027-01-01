@@ -16,6 +16,67 @@
   const OFFSCREEN = [-60, -30, -15, -5, 0, 5, 15, 30, 60];
 
   /**
+   * How many minutes either side of the stated time the profile's own
+   * birth-time confidence actually admits to. 'Unknown' is null because it is
+   * not a window: the time is not known at all, so any minute of the day is a
+   * candidate. Kept next to OFFSCREEN so the two cannot drift apart.
+   */
+  const UNCERTAINTY_MINUTES = { 'Exact': 0, '±15 min': 15, '±1 hour': 60, 'Unknown': null };
+
+  /** Minutes of doubt a profile declares, defaulting to the most trusting. */
+  function uncertaintyMinutes(certainty) {
+    if (certainty == null) return 0;
+    const key = String(certainty).trim();
+    if (Object.prototype.hasOwnProperty.call(UNCERTAINTY_MINUTES, key)) return UNCERTAINTY_MINUTES[key];
+    // free-text the profile editor does not offer but an imported JSON may carry
+    const m = /(\d+)\s*min/i.exec(key);
+    if (m) return Number(m[1]);
+    if (/unknown|don'?t know|approx/i.test(key)) return null;
+    return 0;
+  }
+
+  /**
+   * Which Lagna signs the birth could actually have, given the profile's own
+   * birth-time confidence. This is the cheap question — only the ascendant
+   * moves with an unknown *time*; the grahas stay where they are — so it scans
+   * the horizon minute by minute instead of rebuilding charts, which keeps it
+   * in single-digit milliseconds and safe to call from a render.
+   *
+   * 'Unknown' is not a scan: with no time at all every minute of the day is a
+   * candidate, and every sign rises within a day, so all twelve are possible.
+   *
+   * @param {object} profile  the same profile buildChart takes
+   * @returns {{signs:number[], names:string[], certain:boolean, minutes:number|null, basis:string}}
+   */
+  function lagnaWindow(profile) {
+    const all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const certainty = (profile && profile.birthTimeCertainty) || 'Exact';
+    const minutes = uncertaintyMinutes(certainty);
+    const names = s => s.map(i => E.SIGNS[i].name);
+
+    if (minutes === null) {
+      return { signs: all, names: names(all), certain: false, minutes: null, basis: certainty };
+    }
+    const base = E.buildChart(profile);
+    if (minutes === 0) {
+      return { signs: [base.ascendantSign], names: names([base.ascendantSign]), certain: true, minutes: 0, basis: certainty };
+    }
+    const off = Number(profile.utcOffsetMinutes) || 0;
+    const baseMs = E.toUtcMs(profile.birthDateTime, off);
+    const ay = profile.ayanamsa || 'Lahiri';
+    const lat = Number(profile.latitude), lon = Number(profile.longitude);
+    const found = new Set([base.ascendantSign]);
+    for (let m = -minutes; m <= minutes; m++) {
+      if (!m) continue;
+      const jd = E.julianDay(baseMs + m * 60000);
+      found.add(Math.floor(E.mod(E.ascendantLongitude(jd, lat, lon, ay), 360) / 30));
+    }
+    // keep them in zodiac order so the output never depends on scan order
+    const signs = all.filter(s => found.has(s));
+    return { signs, names: names(signs), certain: signs.length === 1, minutes, basis: certainty };
+  }
+
+  /**
    * Recompute the chart at offsets around the stated birth time and report what changes.
    * @param {object} profile Ephemeris profile
    * @param {number[]} [offsets] minutes relative to the stated time
@@ -128,5 +189,5 @@
     return `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
   }
 
-  return { analyse, shift, OFFSCREEN };
+  return { analyse, shift, lagnaWindow, uncertaintyMinutes, OFFSCREEN, UNCERTAINTY_MINUTES };
 });

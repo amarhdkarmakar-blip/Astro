@@ -223,8 +223,15 @@
     ${uduBody}`;
 
     /* ---------------- Yogas ---------------- */
+    // A printed yoga is one claim, but an unsettled birth time makes it a set of
+    // them — the page says how many of the admitted Lagnas actually form it.
     const yogaItems = yogas ? yogas.all.map(y =>
-      `<li><strong>${esc(y.name)}</strong> <span class="tag">${y.kind}</span><br>${esc(y.facts)}<br><em>${esc(y.source)}</em></li>`).join('') : '';
+      `<li><strong>${esc(y.name)}</strong> <span class="tag">${esc(y.kind)}</span>`
+      + (y.provisional ? ` <span class="tag">uncertain · ${y.holdsIn}/${y.ofLagnas} Lagnas</span>` : '')
+      + `<br>${esc(y.facts)}`
+      + (y.absentFromShownChart ? '<br>Not formed by the chart as drawn; some Lagnas the birth time allows do form it.' : '')
+      + `<br><em>${esc(y.source)}</em></li>`).join('') : '';
+    const yogaWindowNote = yogas && yogas.windowed ? `<p class="note">${esc(yogas.lagnaNote)}</p>` : '';
 
     /* ---------------- Transits ---------------- */
     const gocharBody = gochar ? `
@@ -282,7 +289,7 @@
       { title: 'Vimshopaka Bala · विंशोपक', body: vimBody },
       { title: 'KP · sub-lords and cusps', body: kpBody },
       { title: 'Dashas · दशा', body: dashaBody },
-      { title: 'Yogas & doshas · योग एवं दोष', body: yogaItems ? `<h2>योग एवं दोष · Yogas &amp; doshas</h2><ul>${yogaItems}</ul>` : '' },
+      { title: 'Yogas & doshas · योग एवं दोष', body: yogaItems ? `<h2>योग एवं दोष · Yogas &amp; doshas</h2>${yogaWindowNote}<ul>${yogaItems}</ul>` : '' },
       { title: 'Transits · गोचर', body: gocharBody },
       { title: 'Birth-time sensitivity', body: sensBody },
       { title: 'Provenance', body: provenanceBody }
