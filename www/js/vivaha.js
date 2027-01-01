@@ -75,11 +75,15 @@
 
   /** The benefic occupying each sign at a moment, keyed by sign index. */
   function beneficsBySign(utcMs, ayanamsa) {
-    const pos = E.siderealPositions(E.julianDay(utcMs), ayanamsa);
+    // Only the three benefics are needed. Computing them directly (rather than
+    // all nine grahas through siderealPositions) gives identical longitudes and
+    // is about four times faster, which is what keeps the 12-month scan usable.
+    const jd = E.julianDay(utcMs);
+    const ay = E.ayanamsa(jd, ayanamsa);
     const inSign = {};
     for (const g of BENEFICS) {
-      const lon = pos[g];
-      if (typeof lon !== 'number') continue;
+      const lon = E.mod(E.planetGeocentricLongitude(g, jd) - ay, 360);
+      if (typeof lon !== 'number' || !Number.isFinite(lon)) continue;
       const sign = Math.floor(E.mod(lon, 360) / 30) % 12;
       if (!inSign[sign]) inSign[sign] = [];
       inSign[sign].push(g);

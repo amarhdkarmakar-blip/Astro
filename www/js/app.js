@@ -63,6 +63,7 @@
 
   const state = {
     profile: L.getProfile() || DEFAULT_PROFILE,
+    profileFallback: null,   // set when the saved birth profile could not be used (see safeChart)
     tab: 'today',
     chartStyle: 'north',
     rotate: 1,
@@ -296,7 +297,11 @@
       return lastGood;
     } catch (err) {
       if (lastGood) return lastGood;
+      // The saved profile could not be used. Show the sample chart, but say so on
+      // every screen: a stranger's chart must never look like the user's own.
+      // The saved profile is left in storage so it can be corrected, not erased.
       state.profile = Object.assign({}, DEFAULT_PROFILE);
+      state.profileFallback = { reason: err && err.message ? err.message : 'unreadable profile' };
       lastGood = E.buildChart(state.profile);
       return lastGood;
     }
@@ -1850,7 +1855,13 @@
     const screen = document.getElementById('screen');
     const scroll = screen.scrollTop;
     const changedTab = state.lastTab !== state.tab;
-    screen.innerHTML = (views[state.tab] || viewChart)();
+    // Render the view first: building it is what can set profileFallback.
+    const body = (views[state.tab] || viewChart)();
+    const fallback = state.profileFallback ? `<div class="notice profile-fallback" role="alert">
+        <strong>This is not your chart.</strong> Your saved birth details could not be read (${esc(state.profileFallback.reason)}), so Satya is showing the sample profile for ${esc(DEFAULT_PROFILE.name)}.
+        <button class="btn sm" data-action="edit-profile">Enter your details</button>
+      </div>` : '';
+    screen.innerHTML = fallback + body;
     screen.scrollTop = changedTab ? 0 : scroll;
     state.lastTab = state.tab;
     document.querySelectorAll('.tab').forEach(b => {
@@ -2199,6 +2210,7 @@
           localStorage.removeItem('satya.profile.v1');
           L.clear();
           state.profile = DEFAULT_PROFILE;
+          state.profileFallback = null;
           state.tab = 'chart'; render(); toast('All local data erased');
         }
         break;
@@ -2316,6 +2328,7 @@
     catch (err) { toast('Check the birth details: ' + err.message); return; }
 
     state.profile = next;
+    state.profileFallback = null;
     L.saveProfile(state.profile);
     state.reading = null; state.auditResult = null; state.rotate = 1; state.selectedHouse = 1;
     closeSheet(); render();
