@@ -25,6 +25,7 @@
   const SYN = window.SatyaSynastry;
   const CT = window.SatyaChartTypes;
   const TD = window.SatyaToday;
+  const TT = window.SatyaTimeTravel; // sky at any moment, read against the natal chart
   const RF = window.SatyaRashifal;
   const CAL = window.SatyaCalendar;
   const NUM = window.SatyaNumerology;
@@ -102,7 +103,9 @@
     vimshopaka: null,
     udu: null,
     varshphal: null,
-    varshphalYear: null
+    varshphalYear: null,
+    skyAt: null,
+    sky: null
   };
 
   function esc(s) {
@@ -275,14 +278,23 @@
     return `${zoneId} · UTC${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}${dst ? ' · daylight saving applied' : ''}`;
   }
 
+  let lastGoodKey = null;
   function safeChart() {
+    // A render calls this from many cards, and buildChart recomputes the
+    // planets plus 120 years of dasha every time. Memoize on the profile
+    // fields that actually enter the calculation (profileKey); name/place
+    // changes rebuild nothing because they change nothing.
+    const key = profileKey(state.profile);
+    if (lastGood && key === lastGoodKey) return lastGood;
     try {
       lastGood = E.buildChart(state.profile);
+      lastGoodKey = key;
       return lastGood;
     } catch (err) {
       if (lastGood) return lastGood;
       state.profile = Object.assign({}, DEFAULT_PROFILE);
       lastGood = E.buildChart(state.profile);
+      lastGoodKey = profileKey(state.profile);
       return lastGood;
     }
   }
@@ -727,6 +739,88 @@
       </div>`;
   }
 
+  /** Local datetime-local value ('YYYY-MM-DDTHH:MM') for a UTC instant at the profile offset. */
+  function localInputValue(utcMs) {
+    const off = Number(state.profile.utcOffsetMinutes) || 0;
+    return new Date(utcMs + off * 60000).toISOString().slice(0, 16);
+  }
+
+  /** The instant the sky explorer is showing: the chosen moment, else now. */
+  function skyMomentMs(c) {
+    if (state.skyAt) {
+      try {
+        const ms = E.toUtcMs(state.skyAt, Number(state.profile.utcOffsetMinutes) || 0);
+        if (isFinite(ms)) return ms;
+      } catch (err) { /* fall through to now */ }
+    }
+    return Date.now();
+  }
+
+  function skyData(c) {
+    const ms = skyMomentMs(c);
+    const key = [profileKey(state.profile), Math.floor(ms / 60000)].join('|');
+    if (state.sky && state.sky.key === key) return state.sky.value;
+    let value = null;
+    try { value = TT.explore(c, ms); } catch (err) { value = null; }
+    state.sky = { key, value };
+    return value;
+  }
+
+  function skyCard(c) {
+    const s = skyData(c);
+    if (!s) return '';
+    const off = Number(state.profile.utcOffsetMinutes) || 0;
+    const timeLocal = new Date(s.at + off * 60000).toISOString().slice(11, 16);
+    const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][s.weekday];
+    const dashaText = s.beforeBirth
+      ? 'before birth — no dasha running'
+      : `${s.dasha.maha} / ${s.dasha.antara} dasha`;
+    const rows = s.sky.map(r => `<div class="kv">
+        <span class="k">${esc(r.deva)} ${esc(r.graha)} ${r.retrograde ? '\u211e' : ''}
+          <em class="deva" style="opacity:.7"> \u00b7 ${r.fromMoon}m/${r.fromLagna}l</em></span>
+        <span class="v tiny num">${esc(r.signName)} ${r.degree.toFixed(2)}\u00b0${r.sameSignAsNatal ? '' : ' <span class="gold-text">\u00b7 not natal sign</span>'}</span>
+      </div>`).join('');
+    const contacts = s.contacts.slice(0, 10);
+    const contactBlock = contacts.length
+      ? contacts.map(x => `<div class="kv">
+          <span class="k">${esc(x.transitDeva)} ${esc(x.transit)} <em class="deva" style="opacity:.7">\u00b7 ${esc(x.label)}</em></span>
+          <span class="v tiny num">natal ${esc(x.natalDeva)} ${esc(x.natal)} <span class="muted">\u00b7 orb ${x.orb.toFixed(2)}\u00b0</span></span>
+        </div>`).join('')
+      : '<p class="small muted">No transiting graha is within orb of a natal point at this instant.</p>';
+    const labelBlock = s.labels.length
+      ? s.labels.map(l => `<div class="kv"><span class="k">${esc(l.name)}</span><span class="v tiny ${l.tone === 'good' ? 'gold-text' : 'muted'}">${esc(l.tone)}</span></div>`).join('')
+      : '';
+    const p = s.panchang;
+    const panchangBlock = p ? `<div class="section-title" style="margin:11px 0 4px">That day\u2019s panchang</div>
+        <div class="kv"><span class="k">Tithi</span><span class="v num">${esc(p.tithi || '\u2014')}</span></div>
+        <div class="kv"><span class="k">Nakshatra at sunrise</span><span class="v num">${esc(p.nakshatra || '\u2014')}</span></div>
+        <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${p.sunrise ? esc(p.sunrise) + ' / ' + esc(p.sunset) : 'polar day or night'}</span></div>
+        <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(p.rahuKaal || '\u2014')}</span></div>` : '';
+    return `<div class="card">
+        <div class="card-head"><h2>\u0915\u093e\u0932 \u092f\u093e\u0924\u094d\u0930\u093e \u00b7 Sky at any moment</h2><span class="pill gold num">${esc(s.date)} ${esc(timeLocal)}</span></div>
+        <div class="row wrap" style="margin-bottom:9px">
+          <input id="skyAtInput" type="datetime-local" value="${esc(state.skyAt || localInputValue(s.at))}" aria-label="Moment to measure">
+          <button class="btn sm primary" data-action="sky-cast">Measure sky</button>
+          <button class="btn sm ghost" data-action="sky-preset" data-value="now">Now</button>
+          <button class="btn sm ghost" data-action="sky-preset" data-value="birth">Birth moment</button>
+          <button class="btn sm ghost" data-action="sky-preset" data-value="+30d">+30 days</button>
+          <button class="btn sm ghost" data-action="sky-preset" data-value="+365d">+1 year</button>
+        </div>
+        <div class="kv"><span class="k">Moment</span><span class="v num">${esc(s.date)} \u00b7 ${esc(weekdayName)} \u00b7 ${esc(timeLocal)} at ${esc(s.place)}</span></div>
+        <div class="kv"><span class="k">Age then</span><span class="v num">${s.beforeBirth ? Math.abs(s.ageYears).toFixed(2) + ' years before birth' : s.ageYears.toFixed(2) + ' years'}</span></div>
+        <div class="kv"><span class="k">Running then</span><span class="v">${esc(dashaText)}</span></div>
+        ${s.skyAscendant ? `<div class="kv"><span class="k">Lagna at that moment</span><span class="v num">${esc(s.skyAscendant.signName)} ${s.skyAscendant.degree.toFixed(2)}\u00b0 <span class="muted tiny">at the birth place, then</span></span></div>` : ''}
+        <div class="kv"><span class="k">Moon then</span><span class="v num">${esc(s.moon.signName)} \u00b7 ${esc(s.moon.nakshatra)} \u00b7 ${s.moon.illumination}% lit</span></div>
+        <div class="section-title" style="margin:11px 0 4px">Transit grahas against your chart</div>
+        ${rows}
+        <div class="section-title" style="margin:11px 0 4px">Tightest contacts at that instant</div>
+        ${contactBlock}
+        ${labelBlock ? `<div class="section-title" style="margin:11px 0 4px">Classical flags then</div>${labelBlock}` : ''}
+        ${panchangBlock}
+        <p class="tiny muted" style="margin-top:8px">${esc(s.notes[0])} ${esc(s.notes[1])} Hash <code>${esc(s.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
   function viewToday() {
     const c = safeChart();
     const t = todayData(c);
@@ -805,6 +899,8 @@
           : '<p class="small muted">No Saturn or Jupiter contact in the next two months.</p>'}
         <p class="tiny muted" style="margin-top:7px">Bisected to the second from the same ephemeris as everything else; the Chart tab has the full year. Hash <code>${esc(t.determinismHash)}</code>.</p>
       </div>
+
+      ${skyCard(c)}
 
       <div class="card">
         <div class="card-head"><h2>What this screen will not do</h2><span class="pill">no daily prediction</span></div>
@@ -1938,6 +2034,25 @@
       case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
       case 'cal-day': state.calDay = el.dataset.value; render(); break;
       case 'vivaha-months': state.vivahaMonths = Number(el.dataset.value); render(); break;
+      case 'sky-cast': {
+        const inp = document.getElementById('skyAtInput');
+        state.skyAt = inp && inp.value ? inp.value : null;
+        render();
+        break;
+      }
+      case 'sky-preset': {
+        const c = safeChart();
+        const base = skyMomentMs(c);
+        const preset = el.dataset.value;
+        const ms = preset === 'now' ? Date.now()
+          : preset === 'birth' ? c.utcMs
+          : preset === '+30d' ? base + 30 * 86400000
+          : preset === '+365d' ? base + 365 * 86400000
+          : base;
+        state.skyAt = localInputValue(ms);
+        render();
+        break;
+      }
       case 'cal-prev':
       case 'cal-next': {
         const [y, m] = calMonthKey().split('-').map(Number);
@@ -2309,6 +2424,7 @@
   document.addEventListener('input', ev => {
     if (ev.target.id === 'questionInput') state.question = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
+    if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
   });
 
   render();

@@ -103,6 +103,31 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  test('ui: the sky explorer measures any moment against the natal chart', () => {
+    const { doc, window, click, screen, errors } = boot({ tab: 'today' });
+    assert.match(screen(), /Sky at any moment/);
+    assert.ok(window.SatyaTimeTravel, 'SatyaTimeTravel is loaded by the page');
+
+    // a preset moves the moment (and re-renders without throwing)
+    click('[data-action="sky-preset"][data-value="+30d"]');
+    assert.match(screen(), /Sky at any moment/);
+    assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
+
+    // typing a moment and casting shows that moment's sky, dasha and date
+    const input = doc.getElementById('skyAtInput');
+    assert.ok(input, 'datetime input present');
+    input.value = '2000-01-01T12:00';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    click('[data-action="sky-cast"]');
+    const text = screen();
+    assert.match(text, /2000-01-01/, 'the chosen date is shown');
+    assert.match(text, /Running then/, 'the dasha of that moment is printed');
+    assert.match(text, /Tightest contacts at that instant/);
+    assert.match(text, /Hash [0-9a-f]{8}/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
   test('ui: the marriage muhurta card lists windows and the rules behind them', () => {
     const { doc, click, screen, errors } = boot({ tab: 'match' });
     const text = screen();

@@ -115,6 +115,7 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/match.js            # Ashtakoota (36 gunas) + manglik, with per-koota evidence
   js/synastry.js         # Overlay, composite and Davison: cross-aspects, house overlays, shared clock
   js/today.js            # Today: panchang, live sky, what changed, transit flags
+  js/timetravel.js       # Sky at any moment: transit sky vs natal chart, contacts, dasha then
   js/rashifal.js         # The twelve Moon signs: classical gochar table, cited per graha
   js/calendar.js         # Panchang month grid: tithi + nakshatra at sunrise, festivals, day detail
   js/numerology.js       # Janma/bhagya/name numbers, both letter tables, chart cross-check
@@ -215,6 +216,7 @@ npm test           # node --test tests/*.test.js
 - [x] Panchang calendar: a computed month grid (tithi at sunrise, nakshatra, festivals) with day detail and month paging
 - [x] Numerology with the working shown, both letter tables, and each number's graha checked against the real chart
 - [x] Marriage muhurta: four cited day screens plus a minute-accurate benefic-in-lagna window, clear of Rahu Kaal
+- [x] Sky at any moment: pick any date and measure that sky against the natal chart — transit positions and houses, tightest contacts under the wheel's own orbs, the dasha and age at that instant, and that day's panchang, all hash-stamped and labelled a snapshot, never a forecast
 - [x] All 16 divisional charts (D5/D6/D8/D11 left out on purpose — the sources conflict), Shadbala, Varshphal
 - [x] Kundli print page, 123-city atlas with DST auto-correction, muhurat search, festival calendar, Prashna for unknown birth times
 - [x] The 14-page A4 report: paginated, both chart styles, every module, a provenance page, no paywall
