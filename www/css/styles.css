@@ -830,3 +830,12 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 .chart-house:focus { outline: none; }
 .chart-house:focus .house-bg,
 .chart-house:focus path.house-bg { stroke: rgba(214, 164, 74, .95); stroke-width: 1.8; }
+
+/* ---- In-app kundli preview ---- */
+.report-frame {
+  width: 100%;
+  height: 64dvh;
+  border: 1px solid rgba(228, 176, 74, .4);
+  border-radius: 12px;
+  background: #fff;
+}
