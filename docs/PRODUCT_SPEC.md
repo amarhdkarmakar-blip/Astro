@@ -39,6 +39,7 @@ The principles above are unchanged; this is what actually ships against them.
 | Matching | Ashtakoota (36 gunas) with per-koota evidence and manglik, then a chart overlay: cross-aspects with orbs, house overlays both ways, shared mahadasha clock, no invented score |
 | Divination | Prashna with a ±5-minute stability check, muhurta search over 45 days, 30-festival calendar computed from tithi |
 | Reading | Rule-cited reading engine, Prediction Ledger with resolution, Reading Audit (0–100 manipulation score), birth-time sensitivity |
+| Derived views | Natal, 9th harmonic (= navamsa, verified), draconic, secondary progressions including the ascendant, and true solar arc — each with its formula printed and its own hash |
 | Time ahead | The next 12 months as dated receipts: Saturn/Jupiter/Mars/Rahu/Ketu contacts with Lagna, Moon and Sun (conjunct, opposite, square) plus slow-graha sign ingresses, each bisected to the second, printed with the natal degree touched and ℞ where measured, capped by a determinism hash, and exportable as a hand-written RFC 5545 calendar file with stable UIDs so re-exporting updates instead of duplicating. Each row also names the Vimshottari period running at that instant and is marked *activated* only with a printed reason |
 | Interface | Six languages; paginated 14-page A4 report free with no paywall; keyboard/screen-reader support; offline cache with honest status |
 | Trust | No `INTERNET` permission, zero network calls in the app core, determinism hashes on every computed card, JSON export and one-tap erase |

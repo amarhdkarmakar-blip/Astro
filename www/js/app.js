@@ -22,7 +22,8 @@
   const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
   const YEAR = window.SatyaYearAhead;
   const C = window.SatyaCharts;
-  const SYN = window.SatyaSynastry;  // exact transit contacts for the next 12 months
+  const SYN = window.SatyaSynastry;
+  const CT = window.SatyaChartTypes;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -72,6 +73,7 @@
     partner: L.getPartner() || null,
     matchResult: null,
     synastry: null,
+    derived: 'natal',
     yogas: null,
     sensitivity: null,
     bala: null,
@@ -572,6 +574,8 @@
           ? 'Houses are fixed in this style, so tap any house to rotate it into the Lagna (1st) position and inspect its grahas.'
           : 'Signs are fixed in this style, so the Lagna cell is marked \u0932 and never moves; tap any cell to inspect its house.'}</p>
       </div>
+
+      ${derivedCard(c)}
 
       <div class="card">
         <div class="card-head"><h2>जन्म पंचांग · Panchang at birth</h2><span class="pill">${esc(birthPanch.weekday)}</span></div>
@@ -1220,6 +1224,38 @@
 
 
 
+  function derivedData(c) {
+    const kind = state.derived || 'natal';
+    if (kind === 'natal') return { kind, chart: c, note: CT.KINDS[0].note, determinismHash: null };
+    const today = new Date().toISOString().slice(0, 10);
+    const key = [profileKey(state.profile), kind, today].join('|');
+    if (state.derivedCache && state.derivedCache.key === key) return state.derivedCache.value;
+    let value;
+    try { value = CT.build(c, kind, { at: Date.now() }); }
+    catch (err) { value = { kind, chart: c, note: 'This view could not be computed for this chart.', determinismHash: null }; }
+    state.derivedCache = { key, value };
+    return value;
+  }
+
+  function derivedCard(c) {
+    const d = derivedData(c);
+    const kind = CT.KINDS.find(k => k.key === d.kind) || CT.KINDS[0];
+    return `<div class="section-title">\u0935\u094d\u092f\u0941\u0924\u094d\u092a\u0928\u094d\u0928 \u0915\u0941\u0902\u0921\u0932\u0940 \u00b7 Derived charts</div>
+      <div class="card">
+        <div class="card-head"><h2>One sky, five ways of looking at it</h2><span class="pill">${esc(kind.deva)} ${esc(kind.label)}</span></div>
+        <div class="row wrap" style="gap:6px;margin-bottom:10px">
+          ${CT.KINDS.map(k => `<button class="btn sm ${state.derived === k.key ? 'primary' : ''}" data-action="derived" data-value="${k.key}" title="${esc(k.note)}" aria-pressed="${state.derived === k.key}">${esc(k.label)}</button>`).join('')}
+        </div>
+        <div class="chart-wrap">${chartSvg(d.chart, { interactive: false, selected: 1 })}</div>
+        <p class="tiny muted" style="margin-top:8px">${esc(d.note)}</p>
+        <div class="row between wrap" style="margin-top:6px">
+          <span class="tiny muted">Lagna ${esc(d.chart.ascendantSignName)} ${d.chart.ascendantDegreeInSign.toFixed(2)}\u00b0</span>
+          <span class="tiny muted num">${d.determinismHash ? 'Hash <code>' + esc(d.determinismHash) + '</code>' : 'Birth chart, unmodified'}</span>
+        </div>
+        <p class="tiny muted" style="margin-top:6px">A derived chart is arithmetic on the birth chart, not a second opinion: the same longitudes transformed by a stated rule. Dignity, houses and nakshatras are recomputed from the transformed longitudes rather than carried over.</p>
+      </div>`;
+  }
+
   function yearAheadCard() {
     const c = safeChart();
     const y = yearAheadData(c);
@@ -1558,6 +1594,7 @@
       case 'edit-profile': profileSheet(); break;
       case 'close-sheet': closeSheet(); break;
       case 'style': state.chartStyle = el.dataset.value; render(); break;
+      case 'derived': state.derived = el.dataset.value; state.derivedCache = null; render(); break;
       case 'varshphal-year':
         state.varshphalYear = Number(el.dataset.value) || 1;
         state.tab = 'more';

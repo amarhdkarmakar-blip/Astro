@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/synastry.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot() {
   const errors = [];
@@ -103,6 +103,31 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  test('ui: the derived-chart card switches views and never claims to be natal', () => {
+    const { doc, click, screen, errors } = boot();
+    assert.match(screen(), /Derived charts/);
+    const natalHouses = doc.querySelectorAll('[data-action="select-house"]').length;
+    assert.equal(natalHouses, 12, 'the natal chart stays interactive');
+    for (const kind of ['harmonic', 'draconic', 'progressed', 'solararc']) {
+      click(`[data-action="derived"][data-value="${kind}"]`);
+      const text = screen();
+      assert.match(text, /Derived charts/);
+      assert.match(text, /Hash [0-9a-f]{8}/, kind + ' prints its hash');
+      assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+      // the derived chart is a picture, not a second interactive chart
+      assert.equal(doc.querySelectorAll('[data-action="select-house"]').length, 12, kind + ' adds no house taps');
+      // what the view is, is stated on the card
+      const pill = /One sky, five ways of looking at it([\s\S]{0,40})/.exec(text);
+      assert.ok(pill, kind + ': card head present');
+      const pressed = [...doc.querySelectorAll('[data-action="derived"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
+      assert.equal(pressed.length, 1);
+      assert.equal(pressed[0].dataset.value, kind);
+    }
+    click('[data-action="derived"][data-value="natal"]');
+    assert.match(screen(), /Birth chart, unmodified/);
+    assert.deepEqual(errors, []);
+  });
+
   test('ui: the Matching tab overlays the two charts after Ashtakoota', () => {
     const { doc, click, window, screen, errors } = boot();
     click('[data-tab="match"]');
@@ -184,7 +209,8 @@ if (JSDOM) {
     click('[data-action="varga"][data-value="D9"]');
     assert.match(screen(), /D9 Navamsa chart/);
     assert.match(screen(), /Lagna Cancer/);
-    assert.equal(doc.querySelectorAll('.chart-house').length, 12);
+    // the varga chart itself: twelve houses (the derived card below draws its own)
+    assert.equal(doc.querySelector('.chart-wrap').querySelectorAll('.chart-house').length, 12);
     assert.deepEqual(errors, []);
   });
 
