@@ -28,7 +28,7 @@
   const RF = window.SatyaRashifal;
   const CAL = window.SatyaCalendar;
   const NUM = window.SatyaNumerology;
-  const VIV = window.SatyaVivaha;  // exact transit contacts for the next 12 months
+  const VIV = window.SatyaVivaha;  // marriage muhurta windows
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;

@@ -16,7 +16,15 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/calendar.js', 'js/numerology.js', 'js/vivaha.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+
+// Boot with EXACTLY the scripts index.html loads, in index.html's order. This
+// used to be a hand-copied list, and the copy included four modules (rashifal,
+// calendar, numerology, vivaha) that index.html never loaded — so every UI
+// test passed while those four cards were silently dead in the browser and
+// the APK. Deriving the list from the page makes that drift impossible;
+// tests/assets.test.js additionally pins the page list to the files on disk.
+const INDEX_HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const ASSETS = [...INDEX_HTML.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
 
 function boot(opts) {
   const errors = [];
@@ -77,6 +85,21 @@ if (JSDOM) {
     assert.match(text, /Hash [0-9a-f]{8}/);
     assert.match(text, /no daily prediction/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: every module app.js expects is actually loaded by the page', () => {
+    // Regression: index.html once omitted rashifal/calendar/numerology/vivaha.
+    // app.js catches the resulting TypeErrors and renders '' for those cards,
+    // so the failure was silent. boot() now loads only what the page loads,
+    // and this test pins the four modules (and their two Today cards) in place.
+    const { window, screen, errors } = boot({ tab: 'today' });
+    for (const g of ['SatyaRashifal', 'SatyaCalendar', 'SatyaNumerology', 'SatyaVivaha']) {
+      assert.ok(window[g], g + ' is defined');
+    }
+    const text = screen();
+    assert.match(text, /All twelve Moon signs/, 'the rashifal card renders on Today');
+    assert.match(text, /Panchang calendar/, 'the calendar card renders on Today');
     assert.deepEqual(errors, []);
   });
 
@@ -764,6 +787,11 @@ if (JSDOM) {
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 
+// These two boot the app, so they belong under the same jsdom guard as the
+// rest of the suite above — outside it they failed with
+// "VirtualConsole is not a constructor" whenever jsdom was not installed,
+// instead of skipping. The stylesheet test below needs no DOM and stays out.
+if (JSDOM) {
 test('ui: the app is reachable by keyboard, and says so', () => {
   const { doc, window, click } = boot();
 
@@ -822,6 +850,7 @@ test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back'
   assert.equal(sheet.classList.contains('hidden'), true);
   assert.equal(doc.activeElement, chip, 'focus returned to the control that opened it');
 });
+}
 
 test('ui: the stylesheet ships focus rings, motion that respects preferences and contrast support', () => {
   assert.match(CSS, /:focus-visible/, 'keyboard focus ring');
