@@ -764,7 +764,8 @@ if (JSDOM) {
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 
-test('ui: the app is reachable by keyboard, and says so', () => {
+test('ui: the app is reachable by keyboard, and says so', t => {
+  if (!JSDOM) return t.skip('jsdom not installed — run npm install');
   const { doc, window, click } = boot();
 
   // a skip link is the first thing in the tab order
@@ -801,7 +802,8 @@ test('ui: the app is reachable by keyboard, and says so', () => {
   assert.equal(toast.getAttribute('aria-live'), 'polite');
 });
 
-test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', () => {
+test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', t => {
+  if (!JSDOM) return t.skip('jsdom not installed — run npm install');
   const { doc, window, click } = boot();
   const chip = doc.getElementById('profileChip');
   chip.focus();
