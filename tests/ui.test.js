@@ -30,6 +30,9 @@ function boot(opts) {
   window.confirm = () => true;
   if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
   if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
+  // a profile can be seeded before app.js boots, so a test can exercise the
+  // uncertain-birth-time paths without driving the whole profile editor
+  if (opts && opts.profile) window.localStorage.setItem('satya.profile.v1', JSON.stringify(opts.profile));
   for (const f of ASSETS) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
   const doc = window.document;
   const click = sel => {
@@ -653,6 +656,100 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  const PROFILE = (certainty, extra) => Object.assign({
+    name: 'Aarav', birthDateTime: '1996-05-14T06:35', place: 'Bhubaneswar', latitude: 20.2961,
+    longitude: 85.8245, utcOffsetMinutes: 330, zoneId: 'Asia/Kolkata', autoDst: true,
+    ayanamsa: 'Lahiri', birthTimeCertainty: certainty
+  }, extra || {});
+
+  // submit the partner form in the UI, the way a user does
+  const matchWith = (doc, window, certainty) => {
+    const form = doc.getElementById('matchForm');
+    form.querySelector('[name="name"]').value = 'Priya';
+    form.querySelector('[name="date"]').value = '1994-11-02';
+    form.querySelector('[name="time"]').value = '14:20';
+    form.querySelector('[name="latitude"]').value = '20.2961';
+    form.querySelector('[name="longitude"]').value = '85.8245';
+    form.querySelector('[name="utcOffsetMinutes"]').value = '330';
+    form.querySelector('[name="birthTimeCertainty"]').value = certainty;
+    form.requestSubmit();
+  };
+
+  test('ui: an unknown birth time stops the app asserting a Manglik dosha', () => {
+    const exact = boot({ tab: 'match', profile: PROFILE('Exact') });
+    matchWith(exact.doc, exact.window, 'Exact');
+    // with a settled time the classical claim is printed plainly, in the dosha colour
+    assert.match(exact.screen(), /Manglik \(Mars in \d+\)/, 'exact time still states its finding');
+    assert.match(exact.doc.getElementById('screen').innerHTML,
+      /class="pill danger"[^>]*>Manglik \(Mars/, 'a settled dosha keeps its red pill');
+    assert.deepEqual(exact.errors, []);
+
+    const unknown = boot({ tab: 'match', profile: PROFILE('Unknown') });
+    matchWith(unknown.doc, unknown.window, 'Unknown');
+    const html = unknown.doc.getElementById('screen').innerHTML;
+    assert.match(unknown.screen(), /Manglik undetermined/, 'the card admits it cannot answer');
+    assert.doesNotMatch(unknown.screen(), /Manglik \(Mars in \d+\)/, 'no fabricated dosha house');
+    // the fear colour is reserved for doshas the chart can actually settle
+    assert.doesNotMatch(html, /class="pill danger"[^>]*>Manglik/, 'no red pill on an undetermined dosha');
+    assert.match(html, /class="pill gold"[^>]*>Manglik undetermined/, 'it reads as uncertain instead');
+    assert.match(unknown.screen(), /cannot be settled without a better birth time/);
+    assert.match(unknown.screen(), /counts from the two Moons, not from a Lagna/);
+    assert.deepEqual(unknown.errors, []);
+  });
+
+  test('ui: an unknown birth time leaves the 36-guna score itself alone', () => {
+    const scores = ['Exact', 'Unknown'].map(certainty => {
+      const b = boot({ tab: 'match', profile: PROFILE(certainty) });
+      matchWith(b.doc, b.window, certainty);
+      const m = /(\d+)\/36 gunas/.exec(b.screen());
+      return { certainty, total: m && m[1], kootas: [...b.doc.querySelectorAll('.koota-score')].map(e => e.textContent) };
+    });
+    assert.equal(scores[0].total, '22');
+    assert.equal(scores[1].total, scores[0].total, 'guna score is Moon-based, so time doubt must not move it');
+    assert.deepEqual(scores[1].kootas, scores[0].kootas, 'not one koota shifts');
+  });
+
+  test('ui: Today marks Lagna-derived houses as provisional when the time is unknown', () => {
+    const b = boot({ tab: 'today', profile: PROFILE('Unknown') });
+    const html = b.doc.getElementById('screen').innerHTML;
+    assert.match(html, /\d+m\/\d+l\?/, 'the from-Lagna numbers carry a question mark');
+    assert.match(b.screen(), /provisional/, 'and the card says so in words');
+    assert.match(b.screen(), /do not depend on the time of birth/, 'the trustworthy half is kept');
+    assert.deepEqual(b.errors, []);
+
+    const firm = boot({ tab: 'today', profile: PROFILE('Exact') });
+    assert.doesNotMatch(firm.doc.getElementById('screen').innerHTML, /\d+m\/\d+l\?/, 'an exact time is not hedged');
+    assert.deepEqual(firm.errors, []);
+  });
+
+  test('ui: the yoga card counts Lagnas instead of asserting doshas when the time is unknown', () => {
+    const b = boot({ profile: PROFILE('Unknown') });
+    const html = b.doc.getElementById('screen').innerHTML;
+    assert.match(b.screen(), /re-tested against the 12 Lagnas/);
+    assert.match(b.screen(), /\d+ uncertain/, 'the header tallies the hedged findings separately');
+    assert.match(html, /class="pill gold">\d+\/12 Lagnas/, 'each finding carries its own count');
+    assert.doesNotMatch(html, /class="pill danger">dosha</, 'no dosha is printed as settled');
+    assert.deepEqual(b.errors, []);
+
+    const firm = boot({ profile: PROFILE('Exact') });
+    assert.match(firm.doc.getElementById('screen').innerHTML, /class="pill danger">dosha</, 'an exact time still says dosha plainly');
+    assert.doesNotMatch(firm.screen(), /re-tested against the/, 'and hedges nothing');
+    assert.deepEqual(firm.errors, []);
+  });
+
+  test('ui: changing birth-time confidence alone re-computes the Lagna-dependent cards', () => {
+    const b = boot({ profile: PROFILE('Exact') });
+    b.click('[data-tab="chart"]');
+    assert.match(b.screen(), /Kuja Dosha \(Manglik\)/);
+    const firmPill = b.doc.getElementById('screen').innerHTML;
+    assert.doesNotMatch(firmPill, /Lagnas<\/span>/, 'nothing is counted at first');
+    // same sky, same saved time, only the declared confidence changes
+    b.window.localStorage.setItem('satya.profile.v1', JSON.stringify(PROFILE('±1 hour')));
+    b.window.eval(fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8'));
+    b.doc.querySelector('[data-tab="chart"]').dispatchEvent(new b.window.MouseEvent('click', { bubbles: true }));
+    assert.match(b.doc.getElementById('screen').innerHTML, /\/2 Lagnas/, 'the window is now two Lagnas wide');
+  });
+
   test('ui: copy-my-details prefills the partner form with the saved profile', () => {
     const { doc, click, window, errors } = boot();
     click('[data-tab="match"]');
@@ -764,7 +861,9 @@ if (JSDOM) {
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 
-test('ui: the app is reachable by keyboard, and says so', () => {
+const NEEDS_DOM = { skip: JSDOM ? false : 'jsdom not installed' };
+
+test('ui: the app is reachable by keyboard, and says so', NEEDS_DOM, () => {
   const { doc, window, click } = boot();
 
   // a skip link is the first thing in the tab order
@@ -801,7 +900,7 @@ test('ui: the app is reachable by keyboard, and says so', () => {
   assert.equal(toast.getAttribute('aria-live'), 'polite');
 });
 
-test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', () => {
+test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', NEEDS_DOM, () => {
   const { doc, window, click } = boot();
   const chip = doc.getElementById('profileChip');
   chip.focus();

@@ -171,6 +171,153 @@ test('match: nadi dosha and manglik are reported honestly', () => {
   assert.match(manglik.note, /no puja|no fee/i);
 });
 
+/* ---- birth-time uncertainty must reach the Lagna-dependent claims ---- */
+
+const UNKNOWN = Object.assign({}, BASE, { birthTimeCertainty: 'Unknown' });
+const LOOSE = Object.assign({}, BASE, { birthTimeCertainty: '±1 hour' });
+const FIFTEEN = Object.assign({}, BASE, { birthTimeCertainty: '±15 min' });
+
+test('sensitivity: the Lagna window follows the profile\'s own confidence', () => {
+  const exact = S.lagnaWindow(BASE);
+  assert.equal(exact.certain, true, 'an exact time settles the Lagna');
+  assert.deepEqual(exact.signs, [chart.ascendantSign]);
+  assert.equal(exact.minutes, 0);
+
+  const loose = S.lagnaWindow(LOOSE);
+  assert.equal(loose.minutes, 60);
+  assert.ok(loose.signs.length >= 1);
+  assert.ok(loose.signs.includes(chart.ascendantSign), 'the stated time is always a candidate');
+
+  const unknown = S.lagnaWindow(UNKNOWN);
+  assert.equal(unknown.certain, false);
+  assert.equal(unknown.signs.length, 12, 'no time at all leaves every Lagna open');
+  assert.deepEqual(unknown.signs, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 'kept in zodiac order');
+
+  // a window can never be narrower than a smaller claim about the same birth
+  assert.ok(S.lagnaWindow(FIFTEEN).signs.length <= loose.signs.length);
+});
+
+test('sensitivity: the Lagna scan agrees with the charts it stands in for', () => {
+  // every sign the scanner reports must be a sign an actual chart can have,
+  // and vice versa — otherwise the window is decoration, not arithmetic
+  const w = S.lagnaWindow(LOOSE);
+  const built = new Set();
+  for (let m = -60; m <= 60; m++) {
+    built.add(E.buildChart(Object.assign({}, LOOSE, { birthDateTime: S.shift(BASE.birthDateTime, m) })).ascendantSign);
+  }
+  assert.deepEqual([...w.signs].sort((a, b) => a - b), [...built].sort((a, b) => a - b));
+});
+
+test('match: Manglik degrades to "undetermined" when the Lagna is not settled', () => {
+  const w = S.lagnaWindow(UNKNOWN);
+  const m = M.manglikOf(chart, w.signs);
+  assert.equal(m.settled, false);
+  assert.equal(m.provisional, true);
+  assert.equal(m.status, 'Indeterminate');
+  assert.deepEqual(m.houses, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.match(m.label, /undetermined/i);
+  assert.doesNotMatch(m.label, /^Manglik \(Mars in \d\)$/, 'must not read as a confirmed dosha');
+  assert.match(m.note, /cannot be settled without a better birth time/i);
+  assert.match(m.note, /no puja, no gemstone, no fee/i);
+});
+
+test('match: Manglik stays settled where the window cannot move Mars in or out', () => {
+  // an exact time must behave exactly as it always did
+  const exact = M.manglikOf(chart, S.lagnaWindow(BASE).signs);
+  assert.equal(exact.settled, true);
+  assert.equal(exact.provisional, false);
+  assert.equal(exact.manglik, M.manglikOf(chart).manglik, 'back-compatible with the 1-arg call');
+  // a single candidate Lagna is the whole-sign house of Mars, counted by hand
+  const mars = chart.byName.Mars;
+  assert.equal(exact.house, ((mars.sign - chart.ascendantSign) % 12 + 12) % 12 + 1);
+});
+
+test('match: the 36 gunas do not move when the birth time does — only Manglik does', () => {
+  const partner = E.buildChart(PARTNER);
+  const strict = M.ashtakoota(chart, partner, { boyLagna: [chart.ascendantSign], girlLagna: [partner.ascendantSign] });
+  const wide = M.ashtakoota(chart, partner, { boyLagna: S.lagnaWindow(UNKNOWN).signs, girlLagna: S.lagnaWindow(UNKNOWN).signs });
+  // every koota counts from the Moons, so the score is untouched by Lagna doubt
+  assert.equal(wide.total, strict.total);
+  assert.equal(wide.percent, strict.percent);
+  assert.equal(wide.verdict, strict.verdict);
+  assert.deepEqual(wide.kootas.map(k => k.points), strict.kootas.map(k => k.points));
+  assert.equal(wide.determinismHash, strict.determinismHash);
+  // ...while the Lagna-derived claim does change, and says why
+  assert.equal(strict.manglik.boy.provisional, false);
+  assert.equal(wide.manglik.boy.provisional, true);
+  assert.match(wide.manglikNote, /provisional/);
+  assert.match(wide.manglikNote, /counts from the two Moons, not from a Lagna/);
+  assert.match(strict.manglikNote, /settled by the birth times given/);
+});
+
+test('yogas: renumbering by Lagna is arithmetic, not a re-observation of the sky', () => {
+  // the whole window scan rests on this: a graha's SIGN never changes when the
+  // birth time is corrected, only its house does, and the house is whole-sign
+  for (let L = 0; L < 12; L++) {
+    const s = Y.chartWithLagna(chart, L);
+    assert.equal(s.ascendantSign, L);
+    assert.equal(s.ascendantSignName, E.SIGNS[L].name);
+    for (const p of s.planets) {
+      assert.equal(p.sign, chart.byName[p.name].sign, p.name + ' sign must not move');
+      assert.equal(p.house, ((p.sign - L) % 12 + 12) % 12 + 1, p.name + ' house from lagna ' + L);
+    }
+    for (let i = 0; i < 12; i++) {
+      const sign = (L + i) % 12;
+      assert.equal(s.houses[i].sign, sign, 'house ' + (i + 1) + ' sign');
+      assert.equal(s.houses[i].lord, E.SIGNS[sign].lord, 'house ' + (i + 1) + ' lord');
+      assert.deepEqual([...s.houses[i].planets].sort(),
+        chart.planets.filter(p => p.sign === sign).map(p => p.name).sort(), 'house ' + (i + 1) + ' occupants');
+    }
+  }
+});
+
+test('yogas: an exact birth time leaves the yoga card exactly as it was', () => {
+  const plain = Y.detect(chart, G);
+  const one = Y.detectWithWindow(chart, G, [chart.ascendantSign]);
+  assert.equal(one.windowed, false);
+  assert.equal(one.lagnaCount, 1);
+  assert.deepEqual(one.all.map(y => y.id), plain.all.map(y => y.id));
+  assert.deepEqual(one.determinismHash, plain.determinismHash);
+  for (const y of one.all) assert.equal(y.provisional, undefined, 'nothing is hedged when nothing is open');
+  // no candidates at all must behave like the single true Lagna, not like all twelve
+  assert.deepEqual(Y.detectWithWindow(chart, G, []).all.map(y => y.id), plain.all.map(y => y.id));
+});
+
+test('yogas: an unsettled Lagna turns house-based claims into counts', () => {
+  const wide = Y.detectWithWindow(chart, G, S.lagnaWindow(UNKNOWN).signs);
+  assert.equal(wide.windowed, true);
+  assert.equal(wide.lagnaCount, 12);
+  for (const y of wide.all) {
+    assert.equal(y.ofLagnas, 12);
+    assert.ok(y.holdsIn >= 0 && y.holdsIn <= 12, y.id + ' holds within range');
+    assert.equal(y.provisional, y.holdsIn > 0 && y.holdsIn < 12, y.id + ' provisional iff some-but-not-all');
+  }
+  // Kuja dosha is the one that matters here: Mars in the 12th from *this* Lagna
+  const kuja = wide.all.find(y => y.id === 'manglik');
+  assert.ok(kuja, 'manglik still listed');
+  assert.equal(kuja.holdsIn, 6, 'Mars sits in a dosha house for exactly half the Lagnas');
+  assert.equal(kuja.provisional, true);
+  assert.notEqual(wide.doshas.filter(d => !d.provisional).length, wide.doshas.length, 'no dosha is firm');
+  // vargottama compares D1/D9 signs, so every Lagna must agree — it is the one
+  // finding the birth time genuinely cannot touch
+  const vt = wide.all.find(y => y.id === 'vargottama');
+  if (vt) {
+    assert.equal(vt.holdsIn, 12, 'a sign-based finding holds under every Lagna');
+    assert.equal(vt.provisional, false, 'and is never hedged');
+    assert.equal(vt.absentFromShownChart, false);
+  }
+  assert.match(wide.lagnaNote, /hides conclusions as often as it invents them/);
+  assert.match(wide.determinismHash, /^[0-9a-f]{8}$/);
+});
+
+test('yogas: the window scan is deterministic and does not depend on candidate order', () => {
+  const a = Y.detectWithWindow(chart, G, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  const b = Y.detectWithWindow(chart, G, [7, 3, 11, 0, 5, 1, 9, 4, 2, 10, 6, 8]);
+  assert.deepEqual(a.all.map(y => [y.id, y.holdsIn]), b.all.map(y => [y.id, y.holdsIn]));
+  assert.deepEqual(Y.detectWithWindow(chart, G, [0, 1]).all.map(y => y.id),
+    Y.detectWithWindow(chart, G, [0, 1]).all.map(y => y.id));
+});
+
 test('yogas: sample chart detects its classical yogas with sources', () => {
   const y = Y.detect(chart, G);
   const names = y.all.map(x => x.name);
@@ -349,4 +496,28 @@ test('report: the exported kundli page is self-contained and complete', () => {
   assert.ok(html.includes('337'), 'SAV total present');
   assert.match(html, /<td>Sun<\/td><td>\d+\.\d<\/td>/, 'shadbala row for the Sun');
   assert.ok(html.includes('vs minimum'), 'the classical minimum is printed next to each graha');
+});
+
+test('report: an unsettled birth time is visible on the printed yoga page', () => {
+  const wide = Y.detectWithWindow(chart, G, S.lagnaWindow(UNKNOWN).signs);
+  const html = R.kundliDocument({
+    profile: UNKNOWN,
+    chart,
+    panchang: E.panchangForDate('1996-05-14', UNKNOWN.latitude, UNKNOWN.longitude, 330, 'Lahiri'),
+    yogas: wide,
+    ashtakavarga: B.sarvashtakavarga(chart),
+    vargas: G,
+    dasha: D.vimshottariAt(BASE, Date.UTC(2026, 11, 31)),
+    sensitivity: S.analyse(UNKNOWN)
+  });
+  assert.match(html, /uncertain · \d+\/12 Lagnas/, 'each hedged yoga carries its count');
+  assert.match(html, /re-tested against the 12 Lagnas/, 'the page says what was done');
+  // and the exact-time export stays clean of hedging
+  const firm = R.kundliDocument({
+    profile: BASE, chart,
+    panchang: E.panchangForDate('1996-05-14', BASE.latitude, BASE.longitude, 330, 'Lahiri'),
+    yogas: Y.detect(chart, G), ashtakavarga: B.sarvashtakavarga(chart), vargas: G,
+    dasha: D.vimshottariAt(BASE, Date.UTC(2026, 11, 31)), sensitivity: S.analyse(BASE)
+  });
+  assert.doesNotMatch(firm, /Lagnas your stated birth time allows/, 'an exact time is not hedged');
 });

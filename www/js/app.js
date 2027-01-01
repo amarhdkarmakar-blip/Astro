@@ -91,6 +91,8 @@
     overlayKind: 'overlay',
     yogas: null,
     sensitivity: null,
+    lagnaWindow: null,
+    partnerLagnaWindow: null,
     bala: null,
     dashaDepth: null,
     gochar: null,
@@ -116,9 +118,11 @@
 
   /** Yogas for the current chart, computed once per profile. */
   function yogaData(c) {
-    const key = profileKey(state.profile);
+    const key = profileKey(state.profile) + '|' + (state.profile.birthTimeCertainty || 'Exact');
     if (!state.yogas || state.yogas.key !== key) {
-      state.yogas = { key, data: YOGA.detect(c, G) };
+      // every house rule is re-tested against the Lagnas the birth time allows,
+      // so a dosha that only some of them form is never printed as a fact
+      state.yogas = { key, data: YOGA.detectWithWindow(c, G, lagnaWindowFor(state.profile).signs) };
     }
     return state.yogas.data;
   }
@@ -244,6 +248,28 @@
       state.sensitivity = { key, data: SENS.analyse(state.profile) };
     }
     return state.sensitivity.data;
+  }
+
+  /**
+   * Candidate Lagna signs a profile's own birth-time confidence admits to.
+   * Keyed on the profile *including* its certainty field, because changing
+   * "Exact" to "Unknown" changes the answer even when the sky does not.
+   */
+  function lagnaWindowFor(profile) {
+    const key = profileKey(profile) + '|' + (profile.birthTimeCertainty || 'Exact');
+    if (!state.lagnaWindow || state.lagnaWindow.key !== key) {
+      state.lagnaWindow = { key, data: SENS.lagnaWindow(profile) };
+    }
+    return state.lagnaWindow.data;
+  }
+
+  /** The same, for the partner's profile (never memoised onto the user's). */
+  function partnerLagnaWindow(profile) {
+    const key = profileKey(profile) + '|' + (profile.birthTimeCertainty || 'Exact');
+    if (!state.partnerLagnaWindow || state.partnerLagnaWindow.key !== key) {
+      state.partnerLagnaWindow = { key, data: SENS.lagnaWindow(profile) };
+    }
+    return state.partnerLagnaWindow.data;
   }
 
   /** Chart for rendering: falls back to the last good chart if the profile is invalid. */
@@ -735,10 +761,15 @@
     }
     const next = nextDates(c);
     const p = t.panchang;
+    // The Moon's house (m) is a fact about the sky; the Lagna's (l) is a fact
+    // about the birth *time*. When the time is not settled, mark the l numbers
+    // as provisional rather than printing them with the same confidence.
+    const lagnaWin = lagnaWindowFor(state.profile);
+    const lagnaShaky = !lagnaWin.certain;
     const panchangRow = (label, value) => `<div class="kv"><span class="k">${esc(label)}</span><span class="v num">${esc(value || '\u2014')}</span></div>`;
     const skyRows = t.sky.map(r => `<div class="kv">
         <span class="k">${esc(r.deva)} ${esc(r.graha)} ${r.retrograde ? '\u211e' : ''}
-          <em class="deva" style="opacity:.7"> \u00b7 ${r.fromMoon}m/${r.fromLagna}l</em></span>
+          <em class="deva" style="opacity:.7"> \u00b7 ${r.fromMoon}m/${r.fromLagna}l${lagnaShaky ? '?' : ''}</em></span>
         <span class="v tiny num ${r.movedSign || r.flipped ? 'gold-text' : 'muted'}">${esc(r.signName)} ${r.degree.toFixed(2)}\u00b0${r.movedSign ? ' \u00b7 sign' : ''}${r.flipped ? ' \u00b7 \u211e' : ''}</span>
       </div>`).join('');
     const changedBlock = t.changed.length
@@ -779,9 +810,11 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h2>\u0906\u0915\u093e\u0936 \u0905\u092d\u0940 \u00b7 The sky now</h2><span class="pill">from Moon \u00b7 from Lagna</span></div>
+        <div class="card-head"><h2>\u0906\u0915\u093e\u0936 \u0905\u092d\u0940 \u00b7 The sky now</h2><span class="pill">from Moon \u00b7 from Lagna${lagnaShaky ? ' (?)' : ''}</span></div>
         ${skyRows}
-        <p class="tiny muted" style="margin-top:7px">The two small numbers after each graha are its whole-sign houses: <strong>m</strong> from your natal Moon (the gochar reading) and <strong>l</strong> from your Lagna (the chart reading).</p>
+        <p class="tiny muted" style="margin-top:7px">The two small numbers after each graha are its whole-sign houses: <strong>m</strong> from your natal Moon (the gochar reading) and <strong>l</strong> from your Lagna (the chart reading).${lagnaShaky
+          ? ` Your birth time is <strong>${esc(lagnaWin.basis)}</strong>, so the Lagna is not settled — the <strong>l</strong> numbers carry a <strong>?</strong> and are provisional. The <strong>m</strong> numbers and every sign and degree on this card stand regardless: they do not depend on the time of birth.`
+          : ''}</p>
       </div>
 
       <div class="card">
@@ -942,10 +975,20 @@
 
   /* ---------------- Yogas, sensitivity, matching ---------------- */
   function yogaItem(item) {
+    // A conclusion that only holds for some of the admitted Lagnas is a coin-flip,
+    // so it must not wear the same badge as one the whole window agrees on.
+    const shaky = item.provisional;
+    const tally = shaky || item.absentFromShownChart
+      ? `<span class="pill gold">${item.holdsIn}/${item.ofLagnas} Lagnas</span>`
+      : '';
+    const badge = item.kind === 'dosha'
+      ? (shaky ? 'dosha · uncertain' : 'dosha')
+      : (shaky ? 'yoga · uncertain' : 'yoga');
     return `<div class="yoga-item">
       <div class="row between wrap"><span class="yoga-name">${esc(item.deva || '')} ${esc(item.name)}</span>
-        <span class="pill ${item.kind === 'dosha' ? 'danger' : 'teal'}">${item.kind === 'dosha' ? 'dosha' : 'yoga'}</span></div>
+        <span class="row" style="gap:5px">${tally}<span class="pill ${shaky ? 'gold' : item.kind === 'dosha' ? 'danger' : 'teal'}">${badge}</span></span></div>
       <div class="yoga-facts">${esc(item.facts)}</div>
+      ${item.absentFromShownChart ? `<div class="tiny muted" style="margin-top:5px">Not formed by the chart as drawn — but ${item.holdsIn} of the Lagnas your birth-time confidence allows do form it, so it cannot be ruled out either.</div>` : ''}
       ${item.note ? `<div class="tiny muted" style="margin-top:5px">${esc(item.note)}</div>` : ''}
       <div class="evidence" style="margin-top:6px"><code>${esc(item.source)}</code></div>
     </div>`;
@@ -953,10 +996,17 @@
 
   function yogaCard(y) {
     const found = y.all || [];
+    // count only what the window settles; provisional lines are shown, not tallied as fact
+    const firmDoshas = y.doshas.filter(d => !d.provisional).length;
+    const firmYogas = y.yogas.filter(g => !g.provisional).length;
+    const pillText = y.windowed
+      ? `${firmYogas} yoga · ${firmDoshas} dosha${found.length > firmYogas + firmDoshas ? ` · ${found.length - firmYogas - firmDoshas} uncertain` : ''}`
+      : `${y.yogas.length} yoga · ${y.doshas.length} dosha`;
     return `<div class="section-title">योग एवं दोष · Yogas &amp; doshas</div>
       <div class="card">
         <div class="card-head"><h2>${found.length ? found.length + ' found in this chart' : 'No classical yoga detected'}</h2>
-          <span class="pill ${y.doshas.length ? 'danger' : 'teal'}">${y.yogas.length} yoga · ${y.doshas.length} dosha</span></div>
+          <span class="pill ${y.windowed ? 'gold' : firmDoshas ? 'danger' : 'teal'}">${esc(pillText)}</span></div>
+        ${y.windowed && y.lagnaNote ? `<p class="tiny" style="margin-top:-2px">${esc(y.lagnaNote)}</p>` : ''}
         ${found.length
           ? found.map(yogaItem).join('')
           : '<p class="small muted">Satya evaluated every rule it knows (Gaja Kesari, Budha-Aditya, Chandra-Mangala, Raja, Dhana, Vipreet, Kemadruma, Sakata, Kaal Sarp, Kuja dosha, vargottama) and none is formed by this chart. No yoga is invented to make a reading feel richer.</p>'}
@@ -1100,6 +1150,11 @@
         </div>`).join('')}
       </div>` : '';
 
+    // A dosha the birth time cannot settle must not wear the red of a confirmed one:
+    // "Manglik" is the most monetised fear in this market, and an undetermined
+    // result printed as a danger pill would be the incumbent's tactic, not a receipt.
+    const manglikPill = m => `<span class="pill ${m.provisional ? 'gold' : m.manglik ? 'danger' : ''}">${esc(m.label)}</span>`;
+
     const result = r ? `
       <div class="section-title">मिलान · ${esc(r.boy.name)} × ${esc(r.girl.name)}</div>
       <div class="card gold">
@@ -1109,9 +1164,15 @@
         <div class="row wrap" style="margin-top:9px">
           <span class="pill">${esc(r.boy.nakName)} · ${esc(r.boy.signName)}</span>
           <span class="pill">${esc(r.girl.nakName)} · ${esc(r.girl.signName)}</span>
-          <span class="pill ${r.manglik.boy.manglik ? 'danger' : ''}">${esc(r.manglik.boy.label)}</span>
-          <span class="pill ${r.manglik.girl.manglik ? 'danger' : ''}">${esc(r.manglik.girl.label)}</span>
+          ${manglikPill(r.manglik.boy)}
+          ${manglikPill(r.manglik.girl)}
         </div>
+        ${r.manglikNote ? `<p class="tiny muted" style="margin-top:9px">${esc(r.manglikNote)}</p>` : ''}
+        ${(r.manglik.boy.provisional || r.manglik.girl.provisional) ? `
+          <div class="evidence" style="margin-top:8px">
+            ${r.manglik.boy.provisional ? `<div class="tiny"><strong>${esc(r.boy.name)}</strong> — ${esc(r.manglik.boy.note)}</div>` : ''}
+            ${r.manglik.girl.provisional ? `<div class="tiny" style="margin-top:5px"><strong>${esc(r.girl.name)}</strong> — ${esc(r.manglik.girl.note)}</div>` : ''}
+          </div>` : ''}
         ${r.weak.length ? `<p class="tiny muted" style="margin-top:9px">Weakest kootas to actually discuss: ${r.weak.map(esc).join(', ')}.</p>` : ''}
         <p class="tiny muted" style="margin-top:6px">Matching hash <code>${r.determinismHash}</code> · same inputs always give ${r.total}/36.</p>
       </div>
@@ -2235,7 +2296,10 @@
       let partnerChart;
       try { partnerChart = E.buildChart(partner); }
       catch (err) { toast('Check the partner birth details: ' + err.message); return; }
-      const res = MATCH.ashtakoota(safeChart(), partnerChart);
+      const res = MATCH.ashtakoota(safeChart(), partnerChart, {
+        boyLagna: lagnaWindowFor(state.profile).signs,
+        girlLagna: partnerLagnaWindow(partner).signs
+      });
       res.boy = Object.assign({}, res.boy, { name: state.profile.name });
       res.girl = Object.assign({}, res.girl, { name: partner.name });
       state.partner = partner;
