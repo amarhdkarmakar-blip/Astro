@@ -24,7 +24,8 @@
   const C = window.SatyaCharts;
   const SYN = window.SatyaSynastry;
   const CT = window.SatyaChartTypes;
-  const TD = window.SatyaToday;  // exact transit contacts for the next 12 months
+  const TD = window.SatyaToday;
+  const RF = window.SatyaRashifal;  // exact transit contacts for the next 12 months
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
 
   const ATLAS = window.SatyaPlaces;
@@ -75,6 +76,7 @@
     matchResult: null,
     today: null,
     next: null,
+    rashiSign: null,
     synastry: null,
     derived: 'natal',
     overlayKind: 'overlay',
@@ -536,6 +538,42 @@
     return value;
   }
 
+  function rashifalData() {
+    const today = new Date().toISOString().slice(0, 10);
+    const key = [profileKey(state.profile), today].join('|');
+    if (state.rashi && state.rashi.key === key) return state.rashi.value;
+    let value = null;
+    try { value = RF.all(Date.now(), { ayanamsa: state.profile.ayanamsa, moonSign: null }); }
+    catch (err) { value = null; }
+    state.rashi = { key, value };
+    return value;
+  }
+
+  function rashifalCard(c) {
+    const r = rashifalData();
+    if (!r) return '';
+    const mine = c.byName.Moon.sign;
+    const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+    const row = r.signs[sign];
+    const signButtons = r.signs.map(s => `<button class="btn sm ${s.sign === sign ? 'primary' : ''}" data-action="rashi" data-value="${s.sign}" title="${esc(s.tally)}">${esc(s.signDeva)}${s.sign === mine ? ' \u2022' : ''}</button>`).join('');
+    const rows = row.rows.map(x => `<div class="kv">
+        <span class="k">${esc(x.deva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} <em class="deva" style="opacity:.65">· ${esc(x.signName)}</em></span>
+        <span class="v tiny num">${x.house}${x.house === 1 ? 'st' : x.house === 2 ? 'nd' : x.house === 3 ? 'rd' : 'th'}
+          <span class="${x.favourable ? 'gold-text' : 'muted'}">${x.favourable ? '\u00b7 favourable' : '\u00b7 not favourable'}</span>
+          ${x.disputed ? '<em class="deva" style="opacity:.6">· disputed</em>' : ''}</span>
+      </div>`).join('');
+    return `<div class="card">
+        <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 All twelve Moon signs</h2><span class="pill">today</span></div>
+        <div class="row wrap" style="gap:5px;margin-bottom:10px">${signButtons}</div>
+        <div class="row between wrap" style="margin-bottom:6px">
+          <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your Moon' : ''}</span>
+          <span class="tiny muted">${esc(row.tally)}</span>
+        </div>
+        ${rows}
+        <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the Moon sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
   function viewToday() {
     const c = safeChart();
     const t = todayData(c);
@@ -603,6 +641,8 @@
         <div class="card-head"><h2>\u0917\u094b\u091a\u0930 \u0938\u0902\u0915\u0947\u0924 \u00b7 Transit flags</h2><span class="pill">rule-named</span></div>
         ${labelBlock}
       </div>
+
+      ${rashifalCard(c)}
 
       <div class="card">
         <div class="card-head"><h2>\u0906\u0917\u0947 \u0915\u0940 \u0924\u093e\u0930\u0940\u0916\u093c\u0947\u0902 \u00b7 Next exact dates</h2><span class="pill">the next 2 months</span></div>
@@ -1738,6 +1778,7 @@
       case 'style': state.chartStyle = el.dataset.value; render(); break;
       case 'derived': state.derived = el.dataset.value; state.derivedCache = null; render(); break;
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
+      case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
       case 'varshphal-year':
         state.varshphalYear = Number(el.dataset.value) || 1;
         state.tab = 'more';

@@ -16,7 +16,7 @@ try {
 }
 
 const ROOT = path.join(__dirname, '..', 'www');
-const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
+const ASSETS = ['js/vendor/astro-data.js', 'js/vendor/precise.js', 'js/vargas.js', 'js/ephemeris.js', 'js/match.js', 'js/yogas.js', 'js/sensitivity.js', 'js/dasha.js', 'js/bala.js', 'js/report.js', 'js/places.js', 'js/prashna.js', 'js/muhurat.js', 'js/festival.js', 'js/panchang-plus.js', 'js/gochar.js', 'js/shadbala.js', 'js/vimshopaka.js', 'js/udu.js', 'js/kp.js', 'js/yearahead.js', 'js/charts.js', 'js/charttypes.js', 'js/synastry.js', 'js/today.js', 'js/rashifal.js', 'js/vedic.js', 'js/i18n-data.js', 'js/i18n.js', 'js/ledger.js', 'js/app.js'];
 
 function boot(opts) {
   const errors = [];
@@ -77,6 +77,32 @@ if (JSDOM) {
     assert.match(text, /Hash [0-9a-f]{8}/);
     assert.match(text, /no daily prediction/);
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: the rashifal card pages through all twelve Moon signs', () => {
+    const { doc, click, screen, errors } = boot({ tab: 'today' });
+    assert.match(screen(), /All twelve Moon signs/);
+    const buttons = doc.querySelectorAll('[data-action="rashi"]');
+    assert.equal(buttons.length, 12, 'one button per sign');
+    // the app opens on your own Moon sign and says so
+    assert.match(screen(), /your Moon/);
+    let seen = new Set();
+    for (let s = 0; s < 12; s++) {
+      click(`[data-action="rashi"][data-value="${s}"]`);
+      const text = screen();
+      const tally = /(\d) of 9 transits in the classically favourable houses/.exec(text);
+      assert.ok(tally, 'sign ' + s + ' has a tally');
+      seen.add(tally[1] + '|' + s);
+      assert.match(text, /favourable/);
+      assert.match(text, /Phaladeepika 26/);
+      assert.match(text, /disputed/);
+      const pressed = [...doc.querySelectorAll('[data-action="rashi"]')].filter(b => b.classList.contains('primary'));
+      assert.equal(pressed.length, 1);
+      assert.equal(pressed[0].dataset.value, String(s));
+      assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+    }
+    assert.equal(seen.size, 12, 'every sign produced its own line');
     assert.deepEqual(errors, []);
   });
 
