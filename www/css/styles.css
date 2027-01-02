@@ -891,6 +891,30 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
   background: #fff;
 }
 
+/* ---- Daily briefing, moon, glance, timeline, learn, check-in ---- */
+.moon-svg { width: 60px; height: 60px; flex: 0 0 auto; filter: drop-shadow(0 0 10px rgba(246,206,120,.35)); }
+.glance-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.glance { padding: 9px 10px; border-radius: 10px; background: rgba(0,0,0,.24); border: 1px solid rgba(228,176,74,.18); min-width: 0; }
+.glance-k { font-size: 9.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--muted-2); }
+.glance-v { font-size: 12.5px; font-weight: 700; color: var(--text); margin-top: 3px; overflow-wrap: anywhere; }
+.glance-s { font-size: 10.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.timeline { display: flex; gap: 2px; height: 34px; margin-top: 6px; }
+.tl-block { display: flex; align-items: center; justify-content: center; min-width: 18px; border-radius: 6px; background: rgba(255,255,255,.06); border: 1px solid rgba(228,176,74,.22); color: var(--muted); font-size: 8.5px; font-weight: 700; letter-spacing: .3px; overflow: hidden; }
+.tl-block.past { opacity: .55; }
+.tl-block.current { background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #2A0B12; border-color: rgba(255,255,255,.35); box-shadow: 0 0 14px rgba(242,163,60,.45); }
+.learn-item { padding: 10px 2px; border-bottom: 1px dashed rgba(228,176,74,.16); }
+.learn-item:last-child { border-bottom: 0; }
+.mood-btn { flex: 0 0 auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .moon-svg { animation: moon-glow 4s ease-in-out infinite alternate; }
+  @keyframes moon-glow { from { filter: drop-shadow(0 0 6px rgba(246,206,120,.25)); } to { filter: drop-shadow(0 0 14px rgba(246,206,120,.5)); } }
+  .tl-block.current { animation: tl-pulse 2.4s ease-in-out infinite; }
+  @keyframes tl-pulse { 0%,100% { box-shadow: 0 0 10px rgba(242,163,60,.35); } 50% { box-shadow: 0 0 18px rgba(242,163,60,.6); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moon-svg, .tl-block.current { animation: none; }
+}
+
 /* =========================================================================
    Observatory refresh
    A responsive, quiet interface around the same deterministic engine.
@@ -1453,9 +1477,6 @@ details summary { color: var(--muted); }
   .mobile-brand > span:last-child { display: none; }
   .profile-chip { max-width: 90px; }
 }
-
-
-
 /* ===========================================================
    The homecoming update — splash, first-run welcome, the Today hero,
    voice readings, shareable receipts, marigold petals.
@@ -1700,6 +1721,7 @@ details summary { color: var(--muted); }
 .search-hit-sub { font-size: 11px; color: var(--muted); line-height: 1.4; }
 .share-preview { border: 1px solid var(--gold-line); border-radius: 14px; overflow: hidden; background: #240A10; }
 .share-preview svg { width: 100%; height: auto; display: block; }
+
 /* ------------------------------------------------------------- Sky Lab */
 .tab { min-width: 0; }
 .tab-label { max-width: 100%; }
