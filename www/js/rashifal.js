@@ -91,6 +91,7 @@
       ? (saturnRow.house === 12 ? 'rising' : saturnRow.house === 1 ? 'peak' : 'setting')
       : null;
     const fav = rows.filter(r => r.favourable).length;
+    const disputedFav = rows.filter(r => r.favourable && r.disputed).length;
     return {
       sign: signIndex,
       signName: E.SIGNS[signIndex].name,
@@ -99,7 +100,11 @@
       rows,
       favourable: fav,
       total: rows.length,
-      disputedFavourable: rows.filter(r => r.favourable && r.disputed).length,
+      disputedFavourable: disputedFav,
+      // the honest headline count: favourable transits the texts agree on.
+      // Rahu/Ketu favourable rows are counted separately (disputedFavourable)
+      // and never folded into the number a new visitor reads first.
+      settledFavourable: fav - disputedFav,
       sadeSati,
       // a one-line tally, deliberately a count rather than a verdict
       tally: `${fav} of ${rows.length} transits in the classically favourable houses${sadeSati ? '; Sade Sati ' + sadeSati : ''}`
@@ -138,5 +143,68 @@
     return result;
   }
 
-  return { FAVOURABLE, GRAHAS, DEVA, SIGN_DEVA, forSign, all, hash };
+  /**
+   * The all-twelve overview a first-time visitor actually scans: one row per
+   * sign with the settled favourable count (nodes excluded), the disputed
+   * count kept apart, and the Sade Sati phase where one runs. Zodiac order —
+   * ranking would quietly turn a classification into a league table.
+   */
+  function overview(atMs, opts) {
+    const o = opts || {};
+    const at = isFinite(atMs) ? atMs : Date.now();
+    const ay = o.ayanamsa || 'Lahiri';
+    const pos = G.positionsAt(at, ay).positions;
+    const signs = [];
+    for (let s = 0; s < 12; s++) {
+      const one = forSign(s, at, { ayanamsa: ay });
+      signs.push({
+        sign: s,
+        signName: one.signName,
+        signDeva: one.signDeva,
+        settledFavourable: one.settledFavourable,
+        disputedFavourable: one.disputedFavourable,
+        favourable: one.favourable,
+        total: one.total,
+        sadeSati: one.sadeSati,
+        tally: one.tally
+      });
+    }
+    return {
+      at, ayanamsa: ay, signs,
+      moonNow: { sign: pos.Moon.sign, signName: E.SIGNS[pos.Moon.sign].name },
+      moonSign: isFinite(o.moonSign) ? o.moonSign : null,
+      determinismHash: hash(JSON.stringify({
+        day: Math.floor(at / 86400000), ay,
+        rows: signs.map(s => [s.sign, s.settledFavourable, s.disputedFavourable, s.sadeSati || '-'])
+      }))
+    };
+  }
+
+  const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
+
+  /**
+   * A shareable plain-text rashifal for one sign — the receipt a visitor
+   * sends onward without ever making an account. `basis` says honestly
+   * which sign the reader picked ('Moon sign' from a chart, or 'Sun sign'
+   * they chose from their birthday when they do not know their Moon).
+   * Every graha row is printed with its house and classification, so the
+   * text can be argued with line by line, exactly like the card.
+   */
+  function shareText(signResult, opts) {
+    const o = opts || {};
+    const r = signResult;
+    if (!r || !r.rows) throw new Error('shareText needs a forSign result');
+    const date = (isFinite(r.at) ? new Date(r.at) : new Date()).toISOString().slice(0, 10);
+    const basis = o.basis ? String(o.basis) : 'Moon sign';
+    const lines = [
+      `Satya rashifal · ${r.signDeva} ${r.signName} (${basis}) · ${date}`,
+      r.tally + '.',
+      ...r.rows.map(x => `${x.deva} ${x.graha}${x.retrograde ? ' R' : ''} — ${ORDINAL[x.house - 1]} from this sign · ${x.favourable ? 'favourable' : 'not favourable'}${x.disputed ? ' (disputed)' : ''}`),
+      `Settled favourable: ${r.settledFavourable} of ${r.total} transits (Rahu/Ketu counted separately: ${r.disputedFavourable} disputed).`,
+      'Classical gochar classification (Phaladeepika 26), not a forecast. Computed offline in Satya — no meter, no ads.'
+    ];
+    return lines.join('\n');
+  }
+
+  return { FAVOURABLE, GRAHAS, DEVA, SIGN_DEVA, forSign, all, overview, shareText, hash };
 });

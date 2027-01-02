@@ -44,6 +44,7 @@
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
   const SHARE = window.SatyaShare;    // shareable receipt images
   const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
+  const DP = window.SatyaDayPlanner;  // today planner (full day arc) + next-30-days outlook + .ics
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -87,6 +88,29 @@
     bootProfileId = PROF.activeId();
   } catch (err) { bootProfileId = null; }
 
+  /* Sign-first rashifal (1.2): the sign a visitor picks — Moon sign from a
+   * chart, or Sun sign from a birthday when the Moon sign is unknown — is
+   * pinned on this device so returning readers land on their sign without a
+   * birth form. The pick and its basis are labelled wherever they print. */
+  const RASHI_PIN_KEY = 'satya.rashiSign.v1';
+  const RASHI_BASIS_KEY = 'satya.rashiBasis.v1';
+  function loadPinnedSign() {
+    try {
+      const v = Number(localStorage.getItem(RASHI_PIN_KEY));
+      return Number.isInteger(v) && v >= 0 && v < 12 ? v : null;
+    } catch (err) { return null; }
+  }
+  function loadRashiBasis() {
+    try { return localStorage.getItem(RASHI_BASIS_KEY) === 'Sun' ? 'Sun' : 'Moon'; } catch (err) { return 'Moon'; }
+  }
+  function saveRashiPin(sign, basis) {
+    try {
+      if (sign === null || sign === undefined) localStorage.removeItem(RASHI_PIN_KEY);
+      else localStorage.setItem(RASHI_PIN_KEY, String(sign));
+      localStorage.setItem(RASHI_BASIS_KEY, basis === 'Sun' ? 'Sun' : 'Moon');
+    } catch (err) { /* private mode: the pick lasts this session */ }
+  }
+
   const state = {
     profile: PROF.active() || L.getProfile() || DEFAULT_PROFILE,
     profileId: bootProfileId,
@@ -99,6 +123,9 @@
     rotate: 1,
     selectedHouse: 1,
     showDegrees: false,
+    rashiBasis: loadRashiBasis(),
+    plannerLens: 'all',
+    outlookAll: false,
     topic: 'career',
     question: '',
     reading: null,
@@ -111,7 +138,7 @@
     today: null,
     currentDasha: null,
     next: null,
-    rashiSign: null,
+    rashiSign: loadPinnedSign(),
     calMonth: null,
     calDay: null,
     calendar: null,
@@ -1214,24 +1241,135 @@
     const r = rashifalData();
     if (!r) return computeError('राशिफल · All twelve Moon signs', state.rashi && state.rashi.error);
     const mine = c.byName.Moon.sign;
-    const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+    const pinned = state.rashiSign !== null && state.rashiSign !== undefined;
+    const sign = pinned ? state.rashiSign : mine;
     const row = r.signs[sign];
-    const signButtons = r.signs.map(s => `<button class="btn sm ${s.sign === sign ? 'primary' : ''}" data-action="rashi" data-value="${s.sign}" title="${esc(s.tally)}">${esc(s.signDeva)}${s.sign === mine ? ' \u2022' : ''}</button>`).join('');
+    const basis = state.rashiBasis === 'Sun' ? 'Sun' : 'Moon';
+    // Sign-first tiles (1.2): English + Devanagari name, the settled count as
+    // a bar, and a Sade Sati badge where one runs — the ten-second scan a
+    // first-time visitor does, with the disputed node rows kept out of the
+    // headline number. Exactly one tile per sign.
+    const signTiles = r.signs.map(s => {
+      const pct = Math.round((s.settledFavourable / 7) * 100);
+      return `<button class="sign-tile${s.sign === sign ? ' sel' : ''}" type="button" data-action="rashi" data-value="${s.sign}" aria-pressed="${s.sign === sign ? 'true' : 'false'}" title="${esc(s.tally)}">
+        <span class="st-deva">${esc(s.signDeva)}</span>
+        <span class="st-name">${esc(s.signName)}${s.sign === mine ? ' \u2022' : ''}</span>
+        <span class="st-count">${s.settledFavourable}/7 settled favourable${s.disputedFavourable ? ' + ' + s.disputedFavourable + ' disputed' : ''}</span>
+        <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+        ${s.sadeSati ? `<span class="st-sade">Sade Sati \u00b7 ${esc(s.sadeSati)}</span>` : ''}
+      </button>`;
+    }).join('');
     const rows = row.rows.map(x => `<div class="kv">
         <span class="k">${esc(x.deva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} <em class="deva" style="opacity:.65">· ${esc(x.signName)}</em></span>
         <span class="v tiny num">${x.house}${x.house === 1 ? 'st' : x.house === 2 ? 'nd' : x.house === 3 ? 'rd' : 'th'}
           <span class="${x.favourable ? 'gold-text' : 'muted'}">${x.favourable ? '\u00b7 favourable' : '\u00b7 not favourable'}</span>
           ${x.disputed ? '<em class="deva" style="opacity:.6">· disputed</em>' : ''}</span>
       </div>`).join('');
-    return `<div class="card jump-target" id="today-rashifal">
-        <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 All twelve Moon signs</h2><span class="pill">today</span></div>
-        <div class="row wrap" style="gap:5px;margin-bottom:10px">${signButtons}</div>
+    const basisBtn = (v, label) => `<button class="btn sm ${basis === v ? 'primary' : ''}" type="button" data-action="rashi-basis" data-value="${v}" aria-pressed="${basis === v ? 'true' : 'false'}">${label}</button>`;
+    return `<div class="card jump-target" id="today-rashifal" tabindex="-1">
+        <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 Your sign today \u00b7 All twelve Moon signs \u2014 no birth details needed</h2><span class="pill">today</span></div>
+        <p class="tiny muted" style="margin-bottom:8px">Tap your sign: your <strong>Moon sign</strong> if you know it (the \u2022 marks the chart\u2019s Moon), or your <strong>Sun sign</strong> from your birthday if you don\u2019t. Your pick is remembered on this device only. The count reads <em>settled</em> favourable transits \u2014 Rahu/Ketu are disputed in the texts and counted separately, never folded into the headline.</p>
+        <div class="row wrap" style="gap:5px;margin-bottom:8px" role="group" aria-label="Which sign you picked">
+          ${basisBtn('Moon', 'Moon sign')}
+          ${basisBtn('Sun', 'Sun sign (from my birthday)')}
+          ${pinned && sign !== mine ? `<button class="btn sm ghost" type="button" data-action="rashi-mine">Use my chart Moon \u00b7 ${esc(r.signs[mine].signName)}</button>` : ''}
+        </div>
+        <div class="sign-tiles">${signTiles}</div>
         <div class="row between wrap" style="margin-bottom:6px">
-          <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your Moon' : ''}</span>
+          <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your chart\u2019s Moon' : ''} \u00b7 ${basis} sign as picked</span>
           <span class="tiny muted">${esc(row.tally)}</span>
         </div>
         ${rows}
-        <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the Moon sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="share-rashi">Share this sign\u2019s receipt</button>
+          <button class="btn sm ghost" type="button" data-action="rashi-mine" ${pinned && sign !== mine ? '' : 'hidden'}>Back to my Moon sign</button>
+        </div>
+        <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  /* -------- Day planner + next 30 days (1.2): cached like the glance -------- */
+  function plannerData() {
+    const tc = todayCoords();
+    const key = [localToday(), todayPlaceKey(), state.profile.ayanamsa || 'Lahiri'].join('|');
+    if (state.planner && state.planner.key === key) return state.planner.value;
+    let value = null, error = null;
+    try { value = DP.planForDate(localToday(), tc.latitude, tc.longitude, tc.utcOffsetMinutes, state.profile.ayanamsa, Date.now()); }
+    catch (err) { error = err; }
+    state.planner = { key, value, error };
+    return value;
+  }
+
+  function plannerCard() {
+    const plan = plannerData();
+    if (!plan) return computeError('दिन योजना · Day planner', state.planner && state.planner.error);
+    const tc = todayCoords();
+    const lensKind = state.plannerLens || 'all';
+    const segs = DP.lens(plan, lensKind);
+    const lensBtn = (v, label) => `<button class="btn sm ${lensKind === v ? 'primary' : ''}" type="button" data-action="planner-lens" data-value="${v}" aria-pressed="${lensKind === v ? 'true' : 'false'}">${label}</button>`;
+    const segRow = s => `<div class="plan-row${s.past ? ' past' : ''}${s.isNow ? ' now' : ''}">
+        <span class="pr-time num">${esc(s.start)}\u2013${esc(s.end)}</span>
+        <span class="pr-body"><span class="pr-name">${esc(s.deva)} ${esc(s.name)}${s.isNow ? '<span class="plan-now-badge">NOW</span>' : ''}</span>
+        <span class="pr-sub"><span class="${s.quality === 'best' ? 'q-best' : s.quality === 'avoid' ? 'q-avoid' : ''}">${esc(s.quality)}</span> \u00b7 lord ${esc(s.lord || '\u2014')} \u00b7 ${esc(s.period)}${s.flags.length ? ' \u00b7 overlaps ' + esc(s.flags.join(', ')) : ''}</span></span>
+      </div>`;
+    const headFacts = plan.polar
+      ? '<p class="small muted">No sunrise or sunset at this latitude today (polar day/night), so there are no sunrise-anchored windows to lay out \u2014 Satya prints that instead of a generic table.</p>'
+      : `<div class="kv"><span class="k">Sunrise / Sunset</span><span class="v tiny num">${esc(plan.sunrise)} / ${esc(plan.sunset)} \u00b7 next sunrise ${esc(plan.nextSunrise || '\u2014')}</span></div>
+        <div class="kv"><span class="k">Rahu Kaal</span><span class="v tiny num">${esc(plan.rahuKaal || '\u2014')}${plan.now.inRahuKaal ? ' \u00b7 <strong class="gold-text">active now</strong>' : ''}</span></div>
+        ${plan.now.hora ? `<div class="kv"><span class="k">Hora now</span><span class="v tiny">${esc(plan.now.hora.lord)} \u00b7 ${esc(plan.now.hora.start)}\u2013${esc(plan.now.hora.end)}</span></div>` : ''}
+        ${plan.nextGood ? `<div class="kv"><span class="k">${plan.nextGood.isNow ? 'Good to begin now' : 'Good to begin next'}</span><span class="v tiny">${esc(plan.nextGood.deva)} ${esc(plan.nextGood.name)} \u00b7 ${esc(plan.nextGood.start)}\u2013${esc(plan.nextGood.end)} (${esc(plan.nextGood.quality)})</span></div>` : ''}`;
+    return `<div class="card jump-target" id="today-planner" tabindex="-1">
+        <div class="card-head"><h2>\u0926\u093f\u0928 \u092f\u094b\u091c\u0928\u093e \u00b7 Day planner</h2><span class="pill">${esc(tc.label)}</span></div>
+        ${headFacts}
+        <div class="row wrap" style="gap:5px;margin:9px 0" role="group" aria-label="Planner lens">
+          ${lensBtn('all', 'All day')}
+          ${lensBtn('good', 'Good to begin')}
+          ${lensBtn('avoid', 'Avoid windows')}
+        </div>
+        ${segs.length ? segs.map(segRow).join('') : '<p class="small muted">No segments match this lens today.</p>'}
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="share-plan">Share today\u2019s planner</button>
+        </div>
+        <p class="tiny muted" style="margin-top:7px">${esc(plan.notes[1])} Computed for ${esc(tc.label)} on ${esc(plan.date)}. Hash <code>${esc(plan.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  function outlookData(c) {
+    const tc = todayCoords();
+    const key = [profileKey(state.profile), localToday(), todayPlaceKey()].join('|');
+    if (state.outlookCache && state.outlookCache.key === key) return state.outlookCache.value;
+    let value = null, error = null;
+    try {
+      value = DP.outlook(c, Date.now(), {
+        days: 30, latitude: tc.latitude, longitude: tc.longitude,
+        utcOffsetMinutes: tc.utcOffsetMinutes, ayanamsa: state.profile.ayanamsa
+      });
+    } catch (err) { error = err; }
+    state.outlookCache = { key, value, error };
+    return value;
+  }
+
+  function outlookCard(c) {
+    const out = outlookData(c);
+    if (!out) return computeError('अगले 30 दिन · Next 30 days', state.outlookCache && state.outlookCache.error);
+    const showAll = !!state.outlookAll;
+    const list = showAll ? out.events : out.events.slice(0, 12);
+    const KIND_LABEL = { contact: 'Contact', ingress: 'Ingress', station: 'Station', dasha: 'Dasha', festival: 'Festival', grahan: 'Grahan' };
+    const rows = list.map(e => `<div class="kv">
+        <span class="k num"><strong>${esc(e.date)}</strong> <span class="outlook-kind">${esc(KIND_LABEL[e.kind] || e.kind)}</span></span>
+        <span class="v tiny" style="text-align:right;max-width:64%"><strong>${esc(e.title)}</strong>${e.detail ? '<br><span class="muted">' + esc(e.detail) + '</span>' : ''}</span>
+      </div>`).join('');
+    const countsLine = Object.entries(out.counts || {}).map(([k, n]) => `${n} ${(KIND_LABEL[k] || k).toLowerCase()}${n === 1 ? '' : 's'}`).join(' \u00b7 ');
+    return `<div class="card jump-target" id="today-outlook" tabindex="-1">
+        <div class="card-head"><h2>\u0905\u0917\u0932\u0947 30 \u0926\u093f\u0928 \u00b7 Next 30 days, dated</h2><span class="pill gold">${out.events.length} dated facts</span></div>
+        <p class="tiny muted" style="margin-bottom:6px">${esc(out.fromDate)} \u2192 ${esc(out.toDate)} \u00b7 ${esc(countsLine)}. The monthly page other apps sell as prose, answered with dates you can check in the sky.</p>
+        ${rows || '<p class="small muted">Nothing dated falls in this window \u2014 which is itself the honest answer some months.</p>'}
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="outlook-ics">Add to my calendar (.ics)</button>
+          <button class="btn sm" type="button" data-action="share-outlook">Share the list</button>
+          ${out.events.length > 12 ? `<button class="btn sm ghost" type="button" data-action="outlook-toggle" aria-expanded="${showAll ? 'true' : 'false'}">${showAll ? 'Show fewer' : 'Show all ' + out.events.length}</button>` : ''}
+        </div>
+        <p class="tiny muted" style="margin-top:7px">${esc(out.notes[1])} Hash <code>${esc(out.determinismHash)}</code>.</p>
       </div>`;
   }
 
@@ -1621,7 +1759,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Overview'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Overview'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-rashifal', 'Your sign'], ['today-planner', 'Day planner'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-outlook', 'Next 30 days'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
@@ -1702,6 +1840,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
 
       ${glanceCard(c, t)}
       ${liveCard}
+      ${rashifalCard(c)}
+      ${plannerCard()}
       ${dailyGlanceCard(c, t, d)}
       ${dayNumbersCard(d)}
       ${checkinCard()}
@@ -1755,7 +1895,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
       </div>
 
-      ${rashifalCard(c)}
+      ${outlookCard(c)}
       ${calendarCard()}
       ${grahanTodayCard(c)}
 
@@ -3162,7 +3302,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['Interface language', esc(I18N.current())]
     ];
     return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
-      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.todayPlace.v1</code> (only if you asked for your current place), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
+      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.todayPlace.v1</code> (only if you asked for your current place), <code>satya.rashiSign.v1</code> + <code>satya.rashiBasis.v1</code> (only if you pinned a rashifal sign), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
   }
 
   function varshphalCard(v) {
@@ -3715,6 +3855,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'What changed since yesterday', hint: 'Today', tab: 'today', target: 'today-changed', q: 'changed yesterday sign retrograde flip news' },
     { title: 'Transit flags (Sade Sati & co.)', hint: 'Today · rule-named', tab: 'today', target: 'today-flags', q: 'sade sati flags transit classical kantaka jupiter gochar rules' },
     { title: 'Rashifal — all twelve Moon signs', hint: 'Today · Phaladeepika table', tab: 'today', target: 'today-rashifal', q: 'rashifal daily horoscope moon sign rashi twelve signs favourable' },
+    { title: 'Day planner — the whole day, hour by hour', hint: 'Today · good-to-begin & avoid windows at your place', tab: 'today', target: 'today-planner', q: 'day planner hour by hour today good time to begin avoid windows rahu kaal when shubh amrit labh yog schedule timing' },
+    { title: 'Next 30 days, dated — plus calendar export', hint: 'Today · contacts, Moon ingresses, stations, dasha changes, festivals, grahan', tab: 'today', target: 'today-outlook', q: 'next 30 days month outlook monthly horoscope when dates calendar ics add to calendar moon enters retrograde station mercury turns dasha changes festivals this month upcoming' },
+    { title: 'Your sign today — rashifal without a birth form', hint: 'Today · pick Moon sign or Sun sign, pinned on this device', tab: 'today', target: 'today-rashifal', q: 'my sign today rashifal no birth details sun sign moon sign birthday pick sign zodiac sign horoscope today fourfold' },
     { title: 'Panchang calendar (month view)', hint: 'Today', tab: 'today', target: 'today-calendar', q: 'calendar month grid panchang festivals tithi nakshatra day' },
     { title: 'Next exact dates', hint: 'Today · next 2 months', tab: 'today', target: 'today-next', q: 'next dates contacts upcoming exact when antardasha' },
     { title: 'Next eclipse (grahan) & sutak', hint: 'Today · computed for where you are', tab: 'today', target: 'today-grahan', q: 'grahan eclipse next solar lunar surya chandra sutak sparsha moksha visible' },
@@ -4052,6 +4195,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'dismiss-welcome': markWelcomed(); render(); break;
       case 'welcome-create': markWelcomed(); dismissWelcome(); haptic(12); profileSheet(); break;
       case 'welcome-sample': markWelcomed(); dismissWelcome(); toast('Exploring the sample chart — enter your own birth details when ready'); break;
+      case 'welcome-sign': {
+        // the ten-second door: no birth form, land on the sign picker
+        markWelcomed(); dismissWelcome();
+        state.tab = 'today';
+        render();
+        const target = document.getElementById('today-rashifal');
+        if (target) {
+          if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+          if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+        }
+        toast('Tap your Moon sign — or your Sun sign from your birthday');
+        break;
+      }
       case 'share-today': {
         const t = todayData(safeChart());
         if (!t) { toast('The sky is not computed yet'); break; }
@@ -4149,7 +4305,49 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       }
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
-      case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
+      case 'rashi':
+        state.rashiSign = Number(el.dataset.value);
+        saveRashiPin(state.rashiSign, state.rashiBasis);
+        render(); break;
+      case 'rashi-basis':
+        state.rashiBasis = el.dataset.value === 'Sun' ? 'Sun' : 'Moon';
+        if (state.rashiSign !== null && state.rashiSign !== undefined) saveRashiPin(state.rashiSign, state.rashiBasis);
+        render(); break;
+      case 'rashi-mine':
+        state.rashiSign = null; state.rashiBasis = 'Moon';
+        saveRashiPin(null, 'Moon');
+        render(); break;
+      case 'share-rashi': {
+        const c = safeChart();
+        const r = rashifalData();
+        if (!r) { toast('Rashifal is not computed yet'); break; }
+        const mine = c.byName.Moon.sign;
+        const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+        const basis = state.rashiBasis === 'Sun' ? 'Sun sign (as picked)' : (sign === mine ? 'your Moon sign' : 'Moon sign (as picked)');
+        shareText(RF.shareText(r.signs[sign], { basis }), 'Satya rashifal');
+        break;
+      }
+      case 'planner-lens': state.plannerLens = el.dataset.value || 'all'; render(); break;
+      case 'share-plan': {
+        const plan = plannerData();
+        if (!plan) { toast('Planner is not computed yet'); break; }
+        shareText(DP.plannerText(plan, { placeLabel: todayCoords().label }), 'Satya day planner');
+        break;
+      }
+      case 'outlook-ics': {
+        const out = outlookData(safeChart());
+        if (!out) { toast('Next 30 days is not computed yet'); break; }
+        download(`satya-next30-${out.fromDate}.ics`, DP.toICS(out, { name: state.profile.name }), 'text/calendar');
+        toast('Calendar file downloaded — import it in your calendar app');
+        break;
+      }
+      case 'share-outlook': {
+        const out = outlookData(safeChart());
+        if (!out) { toast('Next 30 days is not computed yet'); break; }
+        shareText(DP.outlookText(out, { limit: 15 }), 'Satya · next 30 days');
+        break;
+      }
+      case 'outlook-toggle': state.outlookAll = !state.outlookAll; render(); break;
       case 'cal-day': state.calDay = el.dataset.value; render(); break;
       case 'vivaha-months': state.vivahaMonths = Number(el.dataset.value); render(); break;
       case 'sky-cast': {
@@ -4488,6 +4686,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           state.profile = Object.assign({}, DEFAULT_PROFILE);
           state.profileId = null;
           clearTodayPlace();
+          state.rashiSign = null; state.rashiBasis = 'Moon';
           state.partner = null;
           state.synastry = null;
           state.profileFallback = null;

@@ -4,6 +4,20 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.2.0 — the two screens everyone opens at 9 a.m., answered with dates
+
+Incumbents win two moments: the visitor with **no birth details handy**, and the daily **"when is the good time / what does this month hold?"** check. 1.2.0 takes both — still with no ads, no meter, no account and no invented prose:
+
+| Incumbent strength | Satya 1.2.0 answer |
+|---|---|
+| A sign horoscope behind a birth form (or a paragraph written for a twelfth of the country) | **Sign-first rashifal**: a third door on the welcome screen — *No birth details handy? Pick your sign* ☾ — lands on twelve tiles (English + Devanagari, the settled favourable count as a bar, a Sade Sati badge where one runs). Tap your Moon sign, or your **Sun sign** from your birthday; the basis is labelled wherever it prints and the pick is pinned on-device only (wiped by Erase everything). The headline count excludes Rahu/Ketu, which the texts dispute — they are counted separately, never folded in. One tap shares the sign's full receipt as text (`js/rashifal.js`: `overview`, `shareText`) |
+| "Shubh time today" from a generic table for another city | **दिन योजना · Day planner** (new `js/dayplanner.js`): today laid out hour by hour *at your place* — all 16 sunrise-anchored choghadiya segments (8 day + 8 night) with their classical quality, each flagged where Rahu Kaal, Yamaganda, Gulika or Abhijit overlaps it, marked NOW, with the running hora and the next good window. Three lenses — All day / **Good to begin** (best/good choghadiya with no Rahu/Yamaganda overlap, the same exclusion the muhurta finder applies) / Avoid windows — and a shareable planner receipt |
+| A "monthly horoscope" page of prose | **अगले 30 दिन · Next 30 days, dated**: the coming month as checkable facts from engines already in the app — exact slow-graha contacts and ingresses bisected to the second, every Moon sign ingress, retrograde/direct **stations** ("Mercury turns retrograde ℞ — stationary at Gemini 12.13°"), Vimshottari change dates off the chart's own tiling, computed festivals, and grahan with visibility at your place. Sorted, deduplicated, hash-stamped — and **Add to my calendar (.ics)** exports them to the reader's own calendar with stable UIDs, because Satya sends no reminders and holds no calendar of yours |
+
+All of it is covered by new suites (`tests/dayplanner.test.js`, rashifal 1.2 cases, and jsdom click-throughs for the sign tiles, planner lenses, calendar export, Ctrl+K landings and the welcome's third door) on top of the 1.1.0 coverage.
+
+---
+
 ## New in 1.1.0 — closing the last gaps the incumbents actually win on
 
 The engine already out-computed the big apps; what they still won on was the **first sixty seconds** and **shareability**. 1.1.0 closes those — merging the parallel family-kundlis / Find-anything work that landed on `main` (PR #13) with the glance, windows, timeline and share-card work from this branch — still with no ads, no meter and no invented predictions:
@@ -195,6 +209,7 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/gochar.js           # Transits, Sade Sati windows, Varshphal (solar return)
   js/report.js           # Self-contained printable kundli document
   js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
+  js/dayplanner.js     # 1.2 day planner (16-segment day arc + lenses) + next-30-days outlook + .ics
   js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
   js/sharecard.js        # designed 1080x1350 kundli share card (SVG -> PNG)
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
