@@ -3,6 +3,7 @@
   'use strict';
   const E = window.SatyaEphemeris;
   const V = window.SatyaVedic;
+  const QA = window.SatyaQA;      // question understanding: the words pick the reading
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
   const MATCH = window.SatyaMatch;   // ashtakoota
@@ -74,6 +75,11 @@
   const DEVA = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
   const DEVA_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
   const devaNum = n => String(n).split('').map(d => DEVA_DIGITS[Number(d)] || d).join('');
+  /** 1 -> "1st", 7 -> "7th", 11 -> "11th" — for the question-focus cards. */
+  const ordWord = n => {
+    const v = Number(n), s = ['th', 'st', 'nd', 'rd'], k = v % 100;
+    return v + (s[(k - 20) % 10] || s[k] || s[0]);
+  };
 
   // Family kundlis boot: reconcile the collection with the mirror key
   // (satya.profile.v1) before anything reads a profile, so a pre-profiles
@@ -102,6 +108,7 @@
     topic: 'career',
     question: '',
     reading: null,
+    readingAt: null,         // the instant a reading was computed at, reused by the determinism check
     auditText: '',
     auditResult: null,
     determinismOk: null,
@@ -2229,6 +2236,42 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     wellbeing: ['How is my mind right now?', 'What does my 1st house say?', 'What helps my sleep?']
   };
 
+  /** Chips describing how the question was read: area, houses, grahas, time. */
+  function qaChips(p) {
+    if (!p) return '';
+    const chips = [`<span class="pill">${esc(V.TOPICS[p.topic] ? V.TOPICS[p.topic].label : p.topic)}</span>`];
+    p.houses.forEach(h => chips.push(`<span class="pill">${ordWord(h)} house</span>`));
+    p.planets.forEach(g => chips.push(`<span class="pill">${esc(g)}</span>`));
+    if (p.time && p.time.label) chips.push(`<span class="pill">${esc(p.time.label)}</span>`);
+    return chips.join('');
+  }
+
+  /** The transparent "we read your question as…" card. A wrong read is visible. */
+  function qaParsedCard(p) {
+    if (!p) return '';
+    const tone = p.confidence === 'high' ? 'teal' : p.confidence === 'medium' ? 'gold' : '';
+    return `<div class="card">
+      <div class="card-head"><h2>How we read your question</h2><span class="pill ${tone}">${esc(p.confidence)} confidence</span></div>
+      <p class="small">${esc(p.summary)}</p>
+      <div class="row wrap" style="margin-top:8px">${qaChips(p)}</div>
+      <p class="tiny muted" style="margin-top:8px">The words in your question choose the area, the houses and the grahas this reading looks at. No AI writes the wording and no run differs from the last — the same question and chart always produce the same answer.</p>
+    </div>`;
+  }
+
+  /** The exact placements the question named — evidence, not extra predictions. */
+  function qaFocusCard(focus) {
+    if (!focus || (!focus.houses.length && !focus.planets.length)) return '';
+    const rows = [];
+    for (const h of focus.houses) {
+      rows.push(`<div class="kv"><span class="k">${ordWord(h.house)} house · ${esc(h.signName)}</span><span class="v small">${esc(h.statement)}</span></div>`);
+    }
+    for (const g of focus.planets) {
+      rows.push(`<div class="kv"><span class="k">${esc(g.planet)}</span><span class="v small">${esc(g.statement)}</span></div>`);
+    }
+    return `<div class="card"><div class="card-head"><h2>What we looked at</h2><span class="pill">chart facts</span></div>${rows.join('')}
+      <p class="tiny muted" style="margin-top:8px">These are the exact placements the question named — the evidence the reading above is built on, not additional predictions.</p></div>`;
+  }
+
   function viewAsk() {
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
@@ -2245,6 +2288,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
         </div>
       </div>
+      ${qaParsedCard(r.parsed)}${qaFocusCard(r.focus)}
       ${r.claims.map((cl, i) => `
         <div class="claim split">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
@@ -2256,23 +2300,25 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <button class="btn primary grow" data-action="save-claims">Save ${r.claims.length} claims to Ledger</button>
         <button class="btn" data-action="listen-reading">🔊 Listen</button>
         <button class="btn" data-action="verify-determinism">Verify determinism</button>
+        <button class="btn" data-action="share-reading">↗ Share this answer</button>
       </div>
       ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
         : '✗ Determinism check failed — please report this.'}</p>` : ''}
       <p class="tiny muted" style="margin-top:8px">Reading hash <code>${r.determinismHash}</code> · ${r.claims.length} rule-cited claims · 0 remedies sold · 0 minutes metered.</p>
-    ` : `<div class="empty">${emptyArt('ask')}<div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
+    ` : `<div class="empty">${emptyArt('ask')}<div>Ask in your own words, or pick a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
 
     return `
       <div class="section-title">प्रश्न · Ask your chart</div>
       <div class="card gold jump-target" id="ask-top" tabindex="-1">
         <h1>Ask, but show your working.</h1>
-        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. A deterministic rule engine reads your chart and prints its evidence.</p>
+        <p class="small muted" style="margin-top:5px">Type the real question. The words pick the area, the houses and the grahas — a deterministic rule engine reads your chart and prints its evidence. No AI persona, no per-minute timer, no vague mystique.</p>
         <div class="row wrap" style="margin-top:12px">${topics}</div>
         <div class="row wrap" style="margin-top:8px">${quick}</div>
-        <label class="field" style="margin-top:12px"><span>What is on your mind? (optional — labels the ledger entry)</span>
+        <label class="field" style="margin-top:12px"><span>What is on your mind?</span>
           <textarea id="questionInput" placeholder="${esc(V.TOPICS[state.topic].question)}">${esc(state.question)}</textarea></label>
-        <button class="btn primary block" data-action="generate">Generate evidence-backed reading</button>
+        <div id="qaParsed" class="tiny muted" aria-live="polite" style="margin-top:6px">${state.question.trim() ? esc(QA.parse(state.question, { topic: state.topic }).summary) : ''}</div>
+        <button class="btn primary block" data-action="generate" style="margin-top:8px">Generate evidence-backed reading</button>
         <div class="row wrap" style="margin-top:9px">
           <button class="btn grow" data-action="cast-prashna">No known birth time? Cast a Prashna</button>
         </div>
@@ -2336,6 +2382,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <div class="entry ${esc(e.status)}">
           <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
           <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
+          ${e.question ? `<div class="tiny muted" style="margin-top:5px">Asked: ${esc(e.question)}</div>` : ''}
           <div class="evidence"><code>${esc(e.evidence && e.evidence[0] ? e.evidence[0].ruleId : 'rule')}</code> · ${esc(e.evidence && e.evidence[0] ? e.evidence[0].fact : '')}</div>
           <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}</div>
           ${e.profileName ? `<div class="tiny muted" style="margin-top:4px">Kundli: ${esc(e.profileName)}</div>` : ''}
@@ -4226,7 +4273,21 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'share-chart-card': downloadShareCard(); break;
       case 'share-briefing': shareBriefing(); break;
       case 'rel-type': state.relType = el.dataset.value || 'marriage'; render(); break;
-      case 'quick-ask': state.question = el.dataset.value || ''; render(); break;
+      case 'quick-ask': {
+        // The chip *is* the question, so asking it should ask it — not just
+        // fill the box and wait for a second tap.
+        state.question = el.dataset.value || '';
+        try {
+          state.readingAt = Date.now();
+          state.reading = QA.answer(safeChart(), state.question, { topic: state.topic, nowMs: state.readingAt });
+        } catch (err) {
+          toast('Could not compute: ' + err.message);
+          break;
+        }
+        state.determinismOk = null;
+        render();
+        break;
+      }
       case 'checkin-mood': {
         const noteEl = document.getElementById('checkinNote');
         if (noteEl) state.checkinNote = noteEl.value;
@@ -4355,7 +4416,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         const inp = document.getElementById('questionInput');
         state.question = inp ? inp.value : '';
         try {
-          state.reading = V.interpret(safeChart(), state.topic, state.question, Date.now());
+          state.readingAt = Date.now();
+          state.reading = QA.answer(safeChart(), state.question, { topic: state.topic, nowMs: state.readingAt });
         } catch (err) {
           toast('Could not compute: ' + err.message);
           break;
@@ -4366,9 +4428,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = V.interpret(safeChart(), state.topic, state.question, Date.now());
+        const again = QA.answer(safeChart(), state.question, { topic: state.reading.topic, nowMs: state.readingAt || Date.now() });
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
+        break;
+      }
+      case 'share-reading': {
+        if (!state.reading) break;
+        shareReceipt(SHARE.readingReceipt(state.reading), `satya-answer-${state.reading.topic}-${state.reading.determinismHash}.png`);
         break;
       }
       case 'save-claims': {
@@ -4727,7 +4794,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         }
       }
     }
-    if (ev.target.id === 'questionInput') state.question = ev.target.value;
+    if (ev.target.id === 'questionInput') {
+      state.question = ev.target.value;
+      // Live "we read your question as…" preview, updated without a re-render
+      // so typing keeps its cursor and the sheet stays put.
+      const preview = document.getElementById('qaParsed');
+      if (preview && QA) preview.textContent = state.question.trim() ? QA.parse(state.question, { topic: state.topic }).summary : '';
+    }
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
     if (ev.target.id === 'checkinNote') state.checkinNote = ev.target.value;

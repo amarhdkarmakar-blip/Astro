@@ -287,12 +287,13 @@
   const MAX_WINDOW = 3 * MS_YEAR;
 
   /**
-   * Pick the dasha window that carries the topic.
+   * Pick the dasha window that carries a set of houses.
    * Preference order: the running antardasha, then the running mahadasha,
-   * then the next antardasha (within 30 years) whose lord touches a topic house.
+   * then the next antardasha (within 30 years) whose lord touches one of the
+   * houses. Shared by the topic reading and the question-focused reading, so
+   * both pick timing by the same rule.
    */
-  function findWindow(chart, topic, nowMs) {
-    const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
+  function windowFor(chart, houses, nowMs) {
     const horizon = nowMs + 30 * MS_YEAR;
     const current = E.dashaAt(chart.dasha, nowMs);
     const clip = end => iso(Math.min(end, nowMs + MAX_WINDOW));
@@ -345,7 +346,7 @@
     const orientation = positive >= 3 ? 'Supportive' : positive >= 1 ? 'Mixed — effort matters' : 'A period to consolidate';
     const strengthSum = chosen.reduce((s, m) => s + m.strength, 0);
     const confidence = strengthSum >= 4.5 ? 'Moderate' : strengthSum >= 3 ? 'Low–moderate' : 'Low';
-    const window = findWindow(chart, key, at);
+    const window = windowFor(chart, TOPICS[key].houses, at);
 
     const claims = chosen.map((m, i) => ({
       id: `${key}-${m.id}-${i}`,
@@ -470,5 +471,5 @@
     };
   }
 
-  return { TOPICS, RULES, interpret, auditReading, shortHash };
+  return { TOPICS, RULES, interpret, windowFor, auditReading, shortHash, GRAHA_ALIASES, WEEKDAY_NAMES };
 });
