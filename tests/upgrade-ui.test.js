@@ -56,8 +56,8 @@ if (JSDOM) {
     assert.match(text, /Lagna lord Venus/, 'glance rows carry the chart facts');
     assert.match(text, /Running dasha/, 'current dasha is in the summary');
     assert.match(text, /Right now/, 'right-now windows card present');
-    assert.match(text, /Moon tonight/, 'drawn Moon phase present');
-    assert.match(text, /Hora now/, 'hora named with its end');
+    assert.match(text, /Moon phase/, 'Moon phase facts present (cockpit + dial)');
+    assert.match(text, /Hora \(planetary hour\)/, 'hora named with its window');
     assert.ok(doc.querySelector('.moon-svg'), 'the Moon is actually drawn');
     assert.match(text, /Saturn transit|No classical transit flag/, 'transit line present or honestly absent');
     assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);

@@ -40,6 +40,8 @@
     Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध',
     Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु'
   };
+  const MOON_PHASES = ['New Moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full Moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  const SYNODIC_REL_SPEED = 360 / 29.530588;   // Moon-minus-Sun degrees per day, on average
 
   function hash(str) {
     let h = 0x811c9dc5;
@@ -56,6 +58,86 @@
   }
 
   const houseFrom = (sign, baseSign) => mod(sign - baseSign, 12) + 1;
+
+  /** Local clock label and minute-of-day (float) at an instant, for an offset. */
+  function localClock(atMs, offsetMinutes) {
+    const d = new Date(atMs + (offsetMinutes || 0) * 60000);
+    const minutes = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+    return {
+      minutes: Math.round(minutes * 10) / 10,
+      label: `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+    };
+  }
+
+  /**
+   * Moon phase from the Sun–Moon elongation. The illuminated fraction is the
+   * geometric (1 − cos elongation) / 2 used elsewhere in Satya; the phase name
+   * is the 45° sector centred on the exact phase. `daysToNextExact` is the
+   * average-speed estimate to the next new/quarter/full — a calendar fact
+   * about the geometry, never a claim about the day.
+   */
+  function moonPhase(sunLongitude, moonLongitude) {
+    const elongation = mod(moonLongitude - sunLongitude, 360);
+    const illumination = (1 - Math.cos(elongation * Math.PI / 180)) / 2;
+    const sector = Math.floor(mod(elongation + 22.5, 360) / 45) % 8;
+    const exactAt = sector * 45;
+    let toExact = mod(exactAt - elongation, 360);
+    if (toExact > 180) toExact -= 360;              // nearest exact phase, either side
+    return {
+      name: MOON_PHASES[sector],
+      elongation: Math.round(elongation * 100) / 100,
+      illumination: Math.round(illumination * 1000) / 10,
+      waxing: elongation < 180,
+      daysToNextExact: Math.round(Math.abs(toExact) / SYNODIC_REL_SPEED * 10) / 10,
+      exactPhase: MOON_PHASES[sector]
+    };
+  }
+
+  /** Sunrise→sunset (or sunset→next sunrise) progress at an instant. */
+  function liveArc(panchang, atMs, offsetMinutes) {
+    const clock = localClock(atMs, offsetMinutes);
+    const out = {
+      localMinutes: clock.minutes,
+      localTime: clock.label,
+      segment: null,
+      percent: null,
+      endsAt: null,
+      minutesToEnd: null
+    };
+    if (!panchang || panchang.sunriseMin == null || panchang.sunsetMin == null) {
+      out.segment = 'unavailable';
+      return out;
+    }
+    const sunrise = panchang.sunriseMin;
+    const sunset = panchang.sunsetMin;
+    const nextSunrise = panchang.nextSunriseMin;
+    const finish = (segment, start, end, endsAt) => {
+      out.segment = segment;
+      out.endsAt = endsAt;
+      if (isFinite(end) && end > start) {
+        out.percent = Math.max(0, Math.min(100, Math.round((clock.minutes - start) / (end - start) * 1000) / 10));
+        out.minutesToEnd = Math.max(0, Math.round(end - clock.minutes));
+      }
+      return out;
+    };
+    if (clock.minutes >= sunrise && clock.minutes < sunset) {
+      return finish('day', sunrise, sunset, panchang.sunset || PP.toClock(sunset));
+    }
+    if (clock.minutes >= sunset) {
+      if (nextSunrise != null && nextSunrise > sunset) {
+        return finish('night', sunset, nextSunrise, panchang.nextSunrise || PP.toClock(nextSunrise));
+      }
+      out.segment = 'night';
+      out.endsAt = panchang.nextSunrise || null;
+      return out;
+    }
+    // Before today's sunrise: night is still running, but its start (yesterday's
+    // sunset) is not part of this panchang, so report the wait, not a fake %.
+    out.segment = 'night';
+    out.endsAt = panchang.sunrise;
+    out.minutesToEnd = Math.max(0, Math.round(sunrise - clock.minutes));
+    return out;
+  }
 
   /**
    * Everything the Today screen shows.
@@ -117,11 +199,27 @@
     const nak = E.nakshatraFor(now.Moon.longitude);
     const natalNak = chart.byName.Moon.nakshatra || E.nakshatraFor(chart.byName.Moon.longitude);
 
+    // The measured "now" strip: where this instant sits inside the local day,
+    // which classical day-part (hora / choghadiya) is running, whether Rahu
+    // Kaal is actually in force at this minute, and the Moon's phase geometry.
+    // Every field is a clock or ephemeris fact — none of it is an outlook.
+    const arc = liveArc(panchang, at, off);
+    const rahu = panchang && panchang.kaal ? panchang.kaal.rahu : null;
+    const live = Object.assign({}, arc, {
+      moonPhase: moonPhase(now.Sun.longitude, now.Moon.longitude),
+      hora: (panchang && panchang.hora && panchang.hora.current) || null,
+      choghadiya: (panchang && panchang.choghadiya && panchang.choghadiya.current) || null,
+      choghadiyaPeriod: (panchang && panchang.choghadiya && panchang.choghadiya.currentPeriod) || null,
+      rahuKaalActive: !!(rahu && arc.localMinutes >= rahu.startMin && arc.localMinutes < rahu.endMin),
+      rahuKaal: panchang ? panchang.rahuKaal : null
+    });
+
     const result = {
       at, date, offsetMinutes: off,
       weekday: new Date(at + off * 60000).getUTCDay(),
       place: p.place || 'the birth place',
       panchang,
+      live,
       sky,
       changed,
       since,
@@ -147,32 +245,10 @@
     };
     result.determinismHash = hash(JSON.stringify({
       date, off, asc: Math.round(chart.ascendant * 1e6), moon: moonSign,
-      sky: sky.map(r => [r.graha, r.sign, Math.round(r.degree)])
+      sky: sky.map(r => [r.graha, r.sign, Math.round(r.degree)]),
+      live: [live.moonPhase.name, Math.round(live.moonPhase.illumination), live.percent, live.rahuKaalActive]
     }));
     return result;
-  }
-
-  /**
-   * The Moon's phase at an instant, from the Sun–Moon elongation alone:
-   * illumination = (1 − cos elongation) / 2, the same identity the sky
-   * explorer already used. Phase names are the ordinary astronomical ones,
-   * bucketed by elongation — an approximation stated as a bucket edge
-   * (±15°), never dressed up as a tithi (the panchang carries the tithi;
-   * this carries what fraction of the disc is lit and which side).
-   */
-  function moonPhase(sunLongitude, moonLongitude) {
-    const elongation = mod(moonLongitude - sunLongitude, 360);
-    const illumination = Math.round((1 - Math.cos(elongation * Math.PI / 180)) / 2 * 1000) / 10;
-    const waxing = elongation < 180;
-    const name = elongation < 15 || elongation >= 345 ? 'New Moon'
-      : elongation < 75 ? 'Waxing crescent'
-      : elongation < 105 ? 'First quarter'
-      : elongation < 165 ? 'Waxing gibbous'
-      : elongation < 195 ? 'Full Moon'
-      : elongation < 255 ? 'Waning gibbous'
-      : elongation < 285 ? 'Last quarter'
-      : 'Waning crescent';
-    return { elongation: Math.round(elongation * 100) / 100, illumination, waxing, name };
   }
 
   /** The phase at an instant, from the same ephemeris as the rest of the sky. */
@@ -182,5 +258,5 @@
     return moonPhase(pos.Sun.longitude, pos.Moon.longitude);
   }
 
-  return { brief, localDate, houseFrom, hash, moonPhase, moonPhaseAt, GRAHAS, DEVA };
+  return { brief, localDate, houseFrom, hash, GRAHAS, DEVA, MOON_PHASES, moonPhase, moonPhaseAt, localClock, liveArc };
 });

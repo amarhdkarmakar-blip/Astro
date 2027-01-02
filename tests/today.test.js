@@ -170,3 +170,36 @@ test('today: the screen refuses to predict', () => {
     assert.ok(!flat.includes(banned), 'no ' + banned + ' in the payload');
   }
 });
+
+test('today: the live strip measures this moment inside the local day', () => {
+  assert.equal(b.live.localTime, '08:30', 'the local clock follows the birth time zone');
+  assert.equal(b.live.segment, 'day');
+  assert.ok(b.live.percent > 0 && b.live.percent < 100, 'daylight elapsed is a real percentage');
+  assert.equal(b.live.endsAt, b.panchang.sunset, 'the day segment ends at this place\u2019s sunset');
+  assert.ok(b.live.minutesToEnd > 0, 'and says how long is left');
+  assert.ok(b.live.hora && b.live.hora.lord, 'the running hora is named');
+  assert.ok(b.live.choghadiya && b.live.choghadiya.name && b.live.choghadiya.quality, 'the running choghadiya is named with its quality');
+  assert.equal(b.live.rahuKaalActive, false, '08:30 is outside Friday\u2019s Rahu Kaal');
+  assert.ok(b.live.moonPhase.illumination >= 0 && b.live.moonPhase.illumination <= 100);
+  assert.ok(T.MOON_PHASES.includes(b.live.moonPhase.name));
+});
+
+test('today: moonPhase geometry is exact at the cardinal phases', () => {
+  assert.deepEqual([T.moonPhase(10, 10).name, T.moonPhase(10, 10).illumination], ['New Moon', 0]);
+  assert.deepEqual([T.moonPhase(10, 100).name, T.moonPhase(10, 100).illumination], ['First quarter', 50]);
+  assert.deepEqual([T.moonPhase(10, 190).name, T.moonPhase(10, 190).illumination], ['Full Moon', 100]);
+  const crescent = T.moonPhase(0, 45);
+  assert.equal(crescent.name, 'Waxing crescent');
+  assert.ok(crescent.illumination > 10 && crescent.illumination < 20, '45\u00b0 of elongation is mostly dark');
+});
+
+test('today: night and Rahu Kaal are measured, not guessed', () => {
+  const night = T.brief(chart, Date.UTC(2027, 0, 1, 16, 0));   // 21:30 IST
+  assert.equal(night.live.segment, 'night');
+  assert.ok(night.live.percent != null && night.live.percent > 0, 'the night arc runs sunset \u2192 next sunrise');
+  assert.equal(night.live.rahuKaalActive, false);
+  // inside Friday\u2019s Rahu Kaal window for this place
+  const rahu = b.panchang.kaal.rahu;
+  const inside = Date.UTC(2027, 0, 1, 0, 0) + (rahu.startMin + 10 - 330) * 60000;
+  assert.equal(T.brief(chart, inside).live.rahuKaalActive, true, 'Rahu Kaal is flagged only while it runs');
+});

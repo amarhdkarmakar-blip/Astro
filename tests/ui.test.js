@@ -1176,7 +1176,7 @@ test('ui: ledger outcome filters narrow the list and keep their counts', () => {
     seed('flt-3', 'charlie missed claim', 'not_happened', 1)
   ]);
   click('[data-tab="ledger"]');
-  assert.equal(doc.querySelectorAll('[data-action="ledger-filter"]').length, 4, 'four outcome chips');
+  assert.equal(doc.querySelectorAll('[data-action="ledger-filter"]').length, 5, 'five outcome chips (including Due)');
   assert.match(screen(), /alpha pending claim/);
   assert.match(screen(), /bravo confirmed claim/);
   click('[data-action="ledger-filter"][data-value="confirmed"]');
@@ -1244,6 +1244,84 @@ test('ui: a valid saved profile shows no fallback warning', () => {
   const good = { name: 'Test', birthDateTime: '1990-01-01T10:00', place: 'Cuttack', latitude: 20.46, longitude: 85.88, utcOffsetMinutes: 330, ayanamsa: 'Lahiri' };
   const { screen } = boot({ storedProfile: good });
   assert.doesNotMatch(screen(), /This is not your chart/);
+});
+
+test('ui: global search lands on the exact card, from the button and from Ctrl+K', async () => {
+  const { doc, window, click, errors } = boot({ tab: 'today' });
+  click('#searchBtn');
+  const sheet = doc.getElementById('sheet');
+  assert.equal(sheet.classList.contains('hidden'), false, 'search sheet opened');
+  assert.match(sheet.textContent, /Find anything/);
+  const input = doc.getElementById('searchInput');
+  assert.ok(input, 'search input present');
+  input.value = 'shadbala';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.match(doc.getElementById('searchResults').textContent, /Shadbala/);
+  assert.doesNotMatch(doc.getElementById('searchResults').textContent, /Vimshopaka/, 'the filter narrows to the matching tool');
+  click('[data-action="goto"][data-target="more-shadbala"]');
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'more', 'search switched to the More tab');
+  assert.equal(sheet.classList.contains('hidden'), true, 'the sheet closed');
+  await new Promise(r => setTimeout(r, 80));
+  assert.equal(doc.activeElement && doc.activeElement.id, 'more-shadbala', 'focus landed on the Shadbala section');
+
+  // Ctrl+K reopens it from anywhere.
+  doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+  assert.match(doc.getElementById('sheet').textContent, /Find anything/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: tapping a graha opens its inspector receipt', () => {
+  const { doc, click, errors } = boot();
+  click('[data-action="planet"][data-value="Moon"]');
+  const sheet = doc.getElementById('sheet');
+  assert.equal(sheet.classList.contains('hidden'), false, 'inspector opened');
+  const text = sheet.textContent;
+  assert.match(text, /Moon/);
+  assert.match(text, /✓|Nakshatra/, 'nakshatra line present');
+  assert.match(text, /KP chain/, 'KP chain printed');
+  assert.match(text, /Shadbala/, 'strength score cited');
+  assert.match(text, /whole-sign/i, 'the aspect convention is stated');
+  assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  click('[data-action="close-sheet"]');
+  assert.deepEqual(errors, []);
+});
+
+test('ui: Today surfaces due ledger claims and the Due filter isolates them', () => {
+  const { doc, window, click, screen, errors } = boot({ tab: 'today' });
+  const claim = (id, statement, end) => ({
+    id, statement, topic: 'career', status: 'pending',
+    evidence: [{ ruleId: 'BPHS-TEST', fact: 'test fact' }],
+    window: { start: '2000-01-01', end },
+    createdAt: '2020-01-01T00:00:00Z'
+  });
+  window.SatyaLedger.addClaims([
+    claim('due-1', 'the claim whose window has passed', '2001-01-01'),
+    claim('due-2', 'the claim still running', '2999-01-01')
+  ]);
+  click('[data-tab="today"]');   // re-render with the seeded ledger
+  assert.match(screen(), /Right now, measured/);
+  assert.match(screen(), /1 claim ready to resolve/);
+  click('[data-action="goto"][data-filter="due"]');
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'ledger');
+  assert.match(screen(), /Due to resolve \(1\)/);
+  assert.match(screen(), /the claim whose window has passed/);
+  assert.doesNotMatch(screen(), /the claim still running/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: Today renders the live strip — day arc, hora, moon phase, dasha progress', () => {
+  const { screen, errors } = boot({ tab: 'today' });
+  const text = screen();
+  assert.match(text, /Right now, measured/);
+  assert.match(text, /Moon phase/);
+  assert.match(text, /Hora \(planetary hour\)/);
+  assert.match(text, /Choghadiya/);
+  assert.match(text, /Rahu Kaal/);
+  assert.match(text, /Vimshottari now/);
+  assert.match(text, /mahadasha · [\d.]+% elapsed/, 'dasha elapsed share printed');
+  assert.match(text, /Measured, not predicted/);
+  assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  assert.deepEqual(errors, []);
 });
 
 } // end if (JSDOM)
