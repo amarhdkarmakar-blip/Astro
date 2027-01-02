@@ -4,9 +4,21 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
-## New in 1.2.0 — the two screens everyone opens at 9 a.m., answered with dates
+## New in 1.2.0 — a self-verifying engine and a real sky dome
 
-Incumbents win two moments: the visitor with **no birth details handy**, and the daily **"when is the good time / what does this month hold?"** check. 1.2.0 takes both — still with no ads, no meter, no account and no invented prose:
+The two things no astrology app does: **grade its own accuracy honestly**, and **independently check dated astronomical claims**. Both ship offline, on device, with no meter, no account and no network.
+
+| What other apps do | Satya 1.2.0 |
+|---|---|
+| "100% accurate" from one lucky prediction | **प्रमाण · Evidence Lab**: every accuracy figure now carries a **95% Wilson interval**, a **Jeffreys-prior Bayesian shrunk estimate** and an **evidence grade** (No data → Well tested). One confirmation reads 75% shrunk with a 20.7–100% interval — never a settled verdict. Confidence labels are checked against real outcomes (are "Moderate" claims actually more often right than "Low–moderate"?), and every cited rule gets its own interval (new `js/evidence.js`) |
+| Dated claims ("Saturn conjunct your Moon on 14 July 2027") are prose to be believed | **आकाश साक्षी · Sky Witness**: paste any dated contact or ingress — from Satya or a printed almanac — and a **second, independently written solver** (6-hour scan, 250 ms bisection) re-derives the exact instant, the offset in days and the separation in degrees, stamped with its own hash. "Audit all 12 months" cross-checks every Year Ahead date against the first solver (1-day scan, 500 ms bisection); all agree within 82 ms. Interpretive claims are **never** auto-confirmed — outcomes remain a human decision in the ledger |
+| Decorative star backgrounds | **खगोल गुम्बद · Sky Dome**: a horizon-accurate azimuthal-equidistant planetarium drawn from the same topocentric VSOP87/ELP-2000 coordinates as Sky Lab — Sun, Moon with its measured phase, naked-eye planets, the ecliptic above and below the horizon, daylight/twilight/night sky, 3-hour scrub, and **your natal house cusps plotted on tonight's ecliptic** (new `js/skydome.js`) |
+
+Checked by 467 tests (`npm test`) on the merged tree, including new arithmetic, projection, astronomy-agreement and jsdom click-through suites.
+
+### Also in 1.2.0 — the two screens everyone opens at 9 a.m., answered with dates
+
+Incumbents win two moments: the visitor with **no birth details handy**, and the daily **"when is the good time / what does this month hold?"** check. 1.2.0 takes both as well — still with no ads, no meter, no account and no invented prose:
 
 | Incumbent strength | Satya 1.2.0 answer |
 |---|---|
@@ -75,7 +87,7 @@ The engine was never the bottleneck — finding and reading its output was. Four
 3. **Derived charts — one sky, five ways of looking at it** — the birth chart plus the four classical derivations, each shown as a formula on the card rather than a mood: **the 9th harmonic** (every longitude × 9 — which *is* the navamsa, and the test proves it against the varga engine, two different roads to the same sign), **draconic** (measured from the true node, so Rahu sits exactly on 0° Aries and every separation is preserved), **secondary progressions** (a day for a year — the chart cast for birth + one day per year lived, ascendant included instead of frozen) and **solar arc** (the progressed Sun's actual advance applied to every graha, not a flat 1°/year guess). Each view recomputes dignity, houses, nakshatras and retrogrades from the transformed longitudes and prints its own hash, so a derived chart can never quietly pretend to be the natal one.
 
 4. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
-5. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall, per-topic **and per-rule** accuracy (the rule-level track record shows which cited classical rule is actually holding up), add notes, export/import JSON, or wipe everything.
+5. **Prediction Ledger & Evidence Lab** — save claims, confirm or refute them when the window passes, see overall, per-topic **and per-rule** accuracy with Wilson 95% intervals, shrunk estimates, evidence grades and confidence calibration, independently measure dated astronomical claims in the **Sky Witness**, add notes, export/import JSON, or wipe everything.
 6. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, urgency pressure, karmic blame, unsupported certainty and vagueness, and cross-checks named planets — in **any of the six interface languages** — against your real chart placements, with its own determinism hash.
 7. **Full panchang & muhurta** — the five limbs (tithi with %, vara, nakshatra + pada, nitya yoga, karana) at local sunrise, then the day's usable timing: **Choghadiya day and night** with the current slot highlighted, **planetary Hora** (24), **Rahu Kaal / Gulika / Yamaganda** and **Abhijit** — all derived from *this place's* sunrise and sunset, all free.
 8. **Transits, Sade Sati and the annual chart** — every graha's transit house from your Lagna and from your Moon, Saturn/Jupiter special phases, **Sade Sati windows with the actual ingress dates** (computed, bisected to the day), and **Varshphal**: the solar return chart with Muntha and year lord, reproducible to under an arcsecond.
@@ -210,6 +222,8 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/report.js           # Self-contained printable kundli document
   js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
   js/dayplanner.js     # 1.2 day planner (16-segment day arc + lenses) + next-30-days outlook + .ics
+  js/evidence.js       # calibrated accuracy (Wilson intervals, shrunk estimates) + Sky Witness
+  js/skydome.js        # horizon-accurate sky dome projection (azimuthal-equidistant)
   js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
   js/sharecard.js        # designed 1080x1350 kundli share card (SVG -> PNG)
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
