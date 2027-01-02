@@ -1,7 +1,7 @@
 /* Satya service worker — network-first so updates land, cache as offline fallback. */
 const CACHE = 'satya-v46';
 const ASSETS = [
-  './', './index.html', './css/styles.css', './js/vendor/astro-data.js', './js/vendor/precise.js', './js/ephemeris.js', './js/jaimini.js', './js/vargas.js',
+  './', './index.html', './css/styles.css', './js/vendor/astro-data.js', './js/vendor/precise.js', './js/ephemeris.js', './js/jaimini.js', './js/chara-dasha.js', './js/sudarshana.js', './js/vargas.js',
   './js/match.js', './js/yogas.js', './js/sensitivity.js', './js/dasha.js', './js/rectify.js', './js/bala.js', './js/report.js', './js/places.js',
   './js/prashna.js', './js/muhurat.js', './js/festival.js', './js/grahan.js', './js/panchang-plus.js', './js/gochar.js', './js/shadbala.js', './js/vimshopaka.js', './js/udu.js',
   './js/kp.js', './js/yearahead.js', './js/charts.js', './js/charttypes.js', './js/synastry.js', './js/today.js', './js/timetravel.js', './js/rashifal.js',
