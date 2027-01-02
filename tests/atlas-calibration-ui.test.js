@@ -104,7 +104,7 @@ if (JSDOM) {
 
   test('calibration UI: the Ledger tab grades itself and refuses to flatter an empty ledger', () => {
     const { errors, screen } = boot({ tab: 'ledger' });
-    assert.match(screen(), /Calibration Lab/);
+    assert.match(screen(), /Calibration & seals/);
     assert.match(screen(), /No outcomes recorded yet/);
     assert.match(screen(), /nothing to grade|no outcomes yet/i);
     assert.match(screen(), /Brier score/);

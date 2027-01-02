@@ -46,6 +46,8 @@
   const CALIB = window.SatyaCalibration; // Wilson/binomial/Brier grading of the ledger + sealed dossiers
   const SHARE = window.SatyaShare;    // shareable receipt images
   const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
+  const EV = window.SatyaEvidence;    // calibrated accuracy + independent sky witness
+  const DOME = window.SatyaSkyDome;   // horizon-accurate sky dome SVG
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -157,7 +159,10 @@
     learnCat: 'all',
     checkinMood: null,
     checkinNote: null,
-    daily: null
+    daily: null,
+    domeOverlay: true,
+    witnessText: '',
+    witnessResult: null
   };
 
   function esc(s) {
@@ -1496,6 +1501,23 @@
     </div>`;
   }
 
+  /** The horizon dome: real alt/az plus natal house cusps along the ecliptic. */
+  function domeCard(c, s) {
+    const loc = labLocation();
+    const d = DOME.dome(s.at, loc, { chart: c });
+    const above = d.bodies.filter(b => b.aboveHorizon).length;
+    const step = (h, label) => `<button class="btn sm ghost" type="button" data-action="dome-step" data-hours="${h}">${label}</button>`;
+    return `<div class="card sky-dome-card" id="sky-dome" tabindex="-1">
+      <div class="card-head"><h2>खगोल गुम्बद · The sky above you</h2><span class="pill ${d.light.key === 'night' ? 'teal' : 'gold'}">${esc(d.light.label)} · ${above} above</span></div>
+      <div class="sky-dome-frame">${DOME.svg(d, { showHouses: state.domeOverlay })}</div>
+      <div class="row wrap" style="margin-top:9px">
+        ${step(-3, '−3h')} ${step(-1, '−1h')} ${step(0, 'Now')} ${step(1, '+1h')} ${step(3, '+3h')}
+        <button class="btn sm ${state.domeOverlay ? 'primary' : 'ghost'}" type="button" data-action="dome-overlay" aria-pressed="${state.domeOverlay}">Natal cusps ${state.domeOverlay ? 'on' : 'off'}</button>
+      </div>
+      <p class="tiny muted" style="margin-top:8px">Azimuthal equidistant horizon from your saved coordinates: north at top, horizon at the gold ring, Sun altitude ${d.sun.altitude.toFixed(1)}°. ${state.domeOverlay ? 'Teal ticks are your natal house cusps converted to this instant’s ecliptic — where those degrees lie in tonight’s sky, not your birth horizon.' : 'Natal house cusps are hidden.'} Hash <code>${esc(d.determinismHash)}</code>.</p>
+    </div>`;
+  }
+
   function viewSky() {
     const d = labData();
     if (!d) return computeError('आकाश प्रयोगशाला · Sky Lab', state.lab && state.lab.error);
@@ -1529,6 +1551,8 @@
           <span class="pill teal">computed locally</span>
         </div>
       </div>
+
+      ${domeCard(safeChart(), s)}
 
       <div class="card">
         <div class="card-head"><h2>Measure a different moment</h2><span class="pill">your place</span></div>
@@ -2351,12 +2375,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     `;
   }
 
-  /* ---------------- Calibration & Evidence Lab ----------------
-   * Every astrology app shows you a percentage. Almost none tells you how
-   * many claims that percentage rests on, or whether it could have happened
-   * by chance. This does: Wilson interval, exact binomial test against a coin
-   * flip, Brier score against the no-skill baseline, band calibration, and a
-   * SHA-256 seal that makes a dossier tamper-evident. */
+  /* ---------------- Calibration & seals ----------------
+   * The Evidence Lab next door says how much of the record exists (intervals,
+   * shrunk estimates, grades, confidence calibration). This card asks the
+   * harder question: could that record have happened by chance, how good are
+   * the forecasts in scoring terms, and is the record itself intact? Wilson
+   * interval, exact binomial test against a coin flip, Brier score against the
+   * no-skill baseline, integrity checks, and a SHA-256 seal that makes an
+   * exported dossier tamper-evident. */
   function calibrationCard(entries) {
     const r = calibrationData(entries);
     if (!r) return `<div class="card"><div class="card-head"><h2>Calibration</h2><span class="pill danger">unavailable</span></div>
@@ -2366,20 +2392,12 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const need = r.chance.requiredFor10PointEffect;
     const progress = need ? Math.min(100, Math.round(100 * r.resolved / need)) : 0;
     const skill = r.scoring.brierSkill;
-    const bandRows = r.bands.map(b => `<div class="kv">
-        <span class="k">${esc(b.label)} <span class="muted tiny">${pct(b.nominal)} nominal</span></span>
-        <span class="v num tiny">${b.n ? `${b.correct}/${b.n} · ${pct(b.observed)} <span class="muted">(${pct(b.low)}–${pct(b.high)})</span>` : '<span class="muted">untested</span>'}
-        ${b.interpretable && Math.abs(b.gap) > 0.15 ? `<span class="pill gold">${b.gap > 0 ? 'over' : 'under'}</span>` : ''}</span>
-      </div>`).join('');
-    const ruleRows = r.rules.slice(0, 6).map(x => `<div class="kv">
-        <span class="k"><code>${esc(x.rule)}</code> <span class="muted tiny">${esc(x.maturity)}</span></span>
-        <span class="v num tiny">${x.correct}/${x.n} · ${pct(x.low)}–${pct(x.high)} <span class="muted">shrunk ${pct(x.shrunk)}</span></span>
-      </div>`).join('');
     const issues = r.integrity.issues.length
       ? `<div class="notice warn"><strong>Ledger integrity:</strong> ${r.integrity.issues.map(esc).join('; ')}. Fix these before reading the numbers as evidence.</div>`
       : `<p class="tiny muted" style="margin-top:8px">Integrity check clean: no duplicate IDs, no outcomes dated before their window opened, every claim carries a checkable window of three years or less.</p>`;
     return `<div class="card" id="calibration-lab">
-      <div class="card-head"><h2>अंशांकन · Calibration Lab</h2><span class="pill ${r.resolved >= need && r.chance.pValue < 0.05 ? 'teal' : 'gold'}">${r.resolved ? r.resolved + ' resolved' : 'no outcomes yet'}</span></div>
+      <div class="card-head"><h2>अंशांकन · Calibration &amp; seals</h2><span class="pill ${r.resolved >= need && r.chance.pValue < 0.05 ? 'teal' : 'gold'}">${r.resolved ? r.resolved + ' resolved' : 'no outcomes yet'}</span></div>
+      <p class="small muted" style="margin-bottom:8px">The Evidence Lab above says how much record there is. This says whether it could have happened by chance, scores the forecasts, and seals the ledger so an export can be checked without trusting anyone.</p>
       <p class="small" style="margin-bottom:10px">${esc(r.verdict)}</p>
       <div class="grid3">
         <div class="stat"><div class="v num">${r.accuracy === null ? '—' : pct(r.accuracy)}</div><div class="k">Confirmed</div></div>
@@ -2392,11 +2410,6 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       <div class="kv"><span class="k">Brier skill score</span><span class="v num">${skill === null ? '—' : pct(skill)}</span></div>
       <div class="kv"><span class="k">Log loss</span><span class="v num">${r.scoring.logLoss === null ? '—' : r.scoring.logLoss.toFixed(4)}</span></div>
       ${r.scoring.unscored ? `<p class="tiny muted">${r.scoring.unscored} resolved claim${r.scoring.unscored === 1 ? '' : 's'} carried no recognised confidence label and were left out of the scores rather than guessed.</p>` : ''}
-      <div class="section-title" style="margin-top:14px">Are the confidence labels honest?</div>
-      ${bandRows}
-      <p class="tiny muted" style="margin-top:6px">A band is only called over- or under-confident once it has at least five resolved claims; before that the interval is too wide to say anything.</p>
-      ${ruleRows ? `<div class="section-title" style="margin-top:14px">Rule evidence, shrunk for small samples</div>${ruleRows}
-        <p class="tiny muted" style="margin-top:6px">The lower bound is the Wilson 95% floor, and “shrunk” pulls each rule toward your overall hit rate in proportion to how little evidence it has — so one lucky claim cannot outrank a rule tested forty times.</p>` : ''}
       ${issues}
       <p class="tiny muted" style="margin-top:6px">Ledger seal <code>${esc(r.integrity.seal.slice(0, 8))}</code> · <span class="num">${esc(r.integrity.seal.slice(0, 24))}…</span> — SHA-256 over ${esc(String(r.integrity.verifiedFields.length))} canonical fields per claim, sorted by ID, so reordering the ledger never changes it.</p>
       <div class="row wrap" style="margin-top:10px">
@@ -2406,6 +2419,67 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       <details style="margin-top:10px"><summary class="small">What this can and cannot prove</summary>
         <ul class="small muted" style="margin:6px 0 0 16px">${r.caveats.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
       </details>
+    </div>`;
+  }
+
+  const pct = x => x == null || !isFinite(x) ? '—' : Math.round(x * 100) + '%';
+  const intervalText = iv => iv ? pct(iv.lower) + '–' + pct(iv.upper) : '—';
+
+  function witnessHtml(r) {
+    if (!r) return '';
+    if (r.ok === false) return `<p class="small danger-text" style="margin-top:8px">${esc(r.reason)}</p>`;
+    if (r.kind === 'audit') {
+      return `<div class="witness-result" style="margin-top:10px">
+        <div class="row between wrap"><span class="pill ${r.failed === 0 ? 'teal' : 'danger'}">${r.agreed}/${r.total} agreed within 1 second</span><span class="tiny muted num">max ${r.maxDeltaMs} ms</span></div>
+        <p class="small" style="margin-top:7px">Two independently written solvers — Year Ahead’s 1-day scan and the Evidence Lab’s 6-hour scan — were run on every dated contact in the next 12 months. ${r.failed === 0 ? 'Every date re-derives to the same instant to within a second.' : r.failed + ' contact(s) did not agree; those rows are listed below.'}</p>
+        ${r.failed ? r.rows.filter(x => !x.agreesWithinSecond).map(x => `<div class="kv"><span class="k num">${esc(x.date)} ${esc(x.graha)} ${esc(x.aspect)} ${esc(x.point)}</span><span class="v num">${x.deltaMilliseconds} ms</span></div>`).join('') : ''}
+        <p class="tiny muted" style="margin-top:6px">Hash <code>${esc(r.hash)}</code>.</p>
+      </div>`;
+    }
+    const pill = r.verdict === 'confirmed' ? 'teal' : r.verdict === 'off_by_days' ? '' : 'danger';
+    const stamp = r.exactAt ? new Date(r.exactAt + (Number(state.profile.utcOffsetMinutes) || 0) * 60000).toISOString() : '';
+    const when = stamp ? stamp.slice(0, 10) + ' · ' + stamp.slice(11, 16) + ' local' : 'not found in window';
+    return `<div class="witness-result" style="margin-top:10px">
+      <div class="row between wrap"><span class="pill ${pill}">${esc(r.verdict.replace(/_/g, ' '))}</span><span class="tiny muted num">${esc(r.aySystem)} ayanamsa</span></div>
+      <p class="small" style="margin-top:7px">${esc(r.note)}</p>
+      <div class="kv"><span class="k">Measured instant</span><span class="v num">${esc(when)}</span></div>
+      <div class="kv"><span class="k">Offset from claim</span><span class="v num">${r.offsetDays == null ? '—' : (r.offsetDays >= 0 ? '+' : '') + r.offsetDays.toFixed(2) + ' days'}</span></div>
+      <div class="kv"><span class="k">Separation at claimed instant</span><span class="v num">${r.separationAtClaim == null ? '—' : r.separationAtClaim.toFixed(3) + '°'}</span></div>
+      <p class="tiny muted" style="margin-top:6px">${esc(r.method)} Hash <code>${esc(r.determinismHash)}</code>.</p>
+    </div>`;
+  }
+
+  /** Calibrated accuracy + independent verification of dated sky claims. */
+  function evidenceLabCard() {
+    const cal = EV.calibrate(L.getEntries());
+    const confRows = cal.byConfidence.filter(b => b.total > 0).map(b =>
+      `<div class="kv"><span class="k">${esc(b.label)}</span><span class="v num">${pct(b.observed)} <span class="muted tiny">(${b.correct}/${b.total}, 95% ${intervalText(b.interval)})</span></span></div>`).join('');
+    const ruleRows = cal.byRule.slice(0, 12).map(b =>
+      `<div class="kv"><span class="k"><code>${esc(b.ruleId)}</code> <span class="tiny muted">${esc(b.grade.label)}</span></span><span class="v num">${pct(b.observed)} <span class="muted tiny">(${b.correct}/${b.total}, ${intervalText(b.interval)})</span></span></div>`).join('');
+    return `<div class="card" id="ledger-evidence" tabindex="-1">
+      <div class="card-head"><h2>प्रमाण · Evidence Lab</h2><span class="pill teal">Wilson 95% · Jeffreys prior</span></div>
+      <p class="small muted">A single hit is not an accuracy rate. Satya reports the uncertainty around every score and shrinks small samples toward a neutral prior before calling a rule tested.</p>
+      <div class="grid3" style="margin-top:10px">
+        <div class="stat"><div class="v num">${pct(cal.accuracy)}</div><div class="k">Observed</div></div>
+        <div class="stat"><div class="v num">${pct(cal.posterior)}</div><div class="k">Shrunk estimate</div></div>
+        <div class="stat"><div class="v num">${intervalText(cal.interval)}</div><div class="k">95% interval</div></div>
+      </div>
+      <p class="small" style="margin-top:9px"><strong>${esc(cal.grade.label)}</strong> — ${esc(cal.grade.note)}</p>
+      ${confRows ? `<div class="section-title" style="margin:11px 0 4px">Confidence calibration</div>${confRows}${cal.calibration ? `<p class="tiny muted" style="margin-top:5px">${esc(cal.calibration.note)}</p>` : ''}` : ''}
+      ${ruleRows ? `<div class="section-title" style="margin:11px 0 4px">Rule-level reliability</div>${ruleRows}` : ''}
+
+      <div class="section-title" style="margin:14px 0 4px">आकाश साक्षी · Sky Witness</div>
+      <p class="small muted">Dated astronomical claims are measurable, not matters of belief. Paste one — from Satya or another almanac — and a second, independently written solver re-derives the exact instant from the ephemeris. Interpretations are never auto-confirmed.</p>
+      <div class="row wrap" style="margin-top:8px">
+        <input id="witnessInput" type="text" value="${esc(state.witnessText)}" placeholder="Saturn conjunct Moon on 2027-02-25" aria-label="Dated astronomical claim to verify" style="flex:1 1 210px;min-width:0">
+        <button class="btn sm primary" type="button" data-action="witness-verify">Measure</button>
+      </div>
+      <div class="row wrap" style="margin-top:7px">
+        <button class="btn sm ghost" type="button" data-action="witness-sample">Use next dated contact</button>
+        <button class="btn sm ghost" type="button" data-action="witness-audit">Audit all 12 months</button>
+      </div>
+      ${witnessHtml(state.witnessResult)}
+      <p class="tiny muted" style="margin-top:8px">The witness only checks positions the sky actually occupied; whether an event meant anything in your life stays a human decision in the ledger below.</p>
     </div>`;
   }
 
@@ -2426,13 +2500,6 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const filterBtn = (v, label) => `<button class="btn sm ${filter === v ? 'primary' : ''}" data-action="ledger-filter" data-value="${v}" aria-pressed="${filter === v}">${label} <span class="num">${counts[v]}</span></button>`;
     const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
       `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
-    // Rule-level track record: the engine already tallies each cited rule, so
-    // the reader can see which classical rule is earning its keep — and which
-    // is not — instead of only an aggregate by topic.
-    const byRule = Object.entries(s.byRule)
-      .sort((a, b) => b[1].total - a[1].total)
-      .map(([rule, d]) =>
-        `<div class="kv"><span class="k"><code>${esc(rule)}</code></span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
     return `
       <div class="section-title">पंजी · Prediction Ledger</div>
       <div class="card gold" id="ledger-top" tabindex="-1">
@@ -2445,9 +2512,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
         ${s.resolved ? `<div class="bar" style="margin-top:12px"><span style="width:${s.accuracy}%"></span></div><p class="tiny muted" style="margin-top:5px">${s.correct} of ${s.resolved} resolved claims confirmed by you.</p>` : ''}
       </div>
+      ${evidenceLabCard()}
       ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
       ${calibrationCard(entries)}
-      ${byRule ? `<div class="card"><div class="card-head"><h2>Rule-level track record</h2><span class="pill teal">Self-reported</span></div>${byRule}<p class="tiny muted" style="margin-top:8px">Each rule Satya cited, scored by whether the claim it produced held up when its window passed. Sorted by how often it has been tested.</p></div>` : ''}
       ${journalCard}
       <div class="row wrap" style="margin-bottom:12px">
         <button class="btn sm" data-action="export-ledger">Export JSON</button>
@@ -2994,11 +3061,12 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const c = safeChart();
     const y = yearAheadData(c);
     const period = x => (x.maha ? `${esc(x.maha)} \u203a ${esc(x.antar)} dasha` : '');
-    const contactRows = y.contacts.map(x => `<div class="kv">
+    const contactRows = y.contacts.map((x, idx) => `<div class="kv">
         <span class="k num"><strong>${esc(x.date)}</strong> ${esc(x.grahaDeva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} ${esc(x.aspectLabel)} ${esc(x.pointLabel)}</span>
         <span class="v tiny num ${x.aspect === 'conjunction' ? 'gold-text' : x.aspect === 'opposition' ? 'muted' : ''}">${esc(x.pointSignName)} ${x.pointDegree.toFixed(2)}\u00b0
           <em class="deva" style="display:block;opacity:.75">${period(x)}${x.activated ? ' \u00b7 activated' : ''}</em></span>
-      </div>`);
+      </div>
+      <div class="row" style="margin:-4px 0 6px;justify-content:flex-end"><button class="btn sm ghost" type="button" data-action="witness-contact" data-index="${idx}">Verify this date ↗</button></div>`);
     const ingressRows = y.ingresses.map(i => `<div class="kv">
         <span class="k num"><strong>${esc(i.date)}</strong> ${esc(i.grahaDeva)} ${esc(i.graha)} ${i.retrograde ? '\u211e' : ''} sign ingress</span>
         <span class="v tiny num muted">${esc(i.fromSignName)} \u2192 <strong>${esc(i.toSignName)}</strong></span>
@@ -3015,6 +3083,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${timeline || '<p class="small muted">No exact contacts in this window.</p>'}
         <div class="row between wrap" style="margin-top:10px">
           <button class="btn sm ghost" data-action="year-ics">Add to calendar (.ics)</button>
+          <button class="btn sm ghost" data-action="witness-audit">Cross-check all dates</button>
           <span class="tiny muted">${activated} of ${y.contacts.length} fall inside a dasha that names the same graha</span>
         </div>
         <p class="tiny muted" style="margin-top:8px">Each row is a moment the transiting graha reached an exact degree \u2014 bisected to the second, not copied from an almanac. A graha that turns retrograde over a natal degree appears more than once because it really crosses more than once. The dasha under each date is the Vimshottari period running at that instant; a row is called <em>activated</em> only when that period names the transiting graha, or owns the sign being contacted. Nothing here says what the date means. Hash <code>${y.determinismHash}</code>.</p>
@@ -3890,6 +3959,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
     { title: 'Sky Atlas — the dome over your place', hint: 'Sky Lab · all-sky chart, 332 stars, constellations', tab: 'sky', target: 'sky-atlas', q: 'sky atlas all sky chart dome stars constellations planetarium star map constellation ecliptic equator zenith horizon night sky looking up' },
     { title: 'Calibration Lab — your ledger, graded', hint: 'Ledger · interval, chance test, Brier, sealed dossier', tab: 'ledger', target: 'calibration-lab', q: 'calibration lab statistics wilson interval confidence binomial p value chance brier score log loss sample size evidence dossier seal sha256 verify tamper integrity calibration curve' },
+    { title: 'Sky Dome — the sky above you', hint: 'Sky · horizon map with natal house cusps', tab: 'sky', target: 'sky-dome', q: 'sky dome planetarium horizon map stars ecliptic above azimuth altitude natal cusps visualization' },
+    { title: 'Evidence Lab & Sky Witness', hint: 'Ledger · Wilson intervals, calibrated rules, independent date check', tab: 'ledger', target: 'ledger-evidence', q: 'evidence lab sky witness wilson confidence interval bayesian calibration accuracy reliability verify date contact almanac independent check' },
 
   ];
 
@@ -4267,6 +4338,52 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           }), 'text/calendar;charset=utf-8');
           toast('Sky events exported');
         }
+        break;
+      }
+      case 'dome-step': {
+        const hours = Number(el.dataset.hours) || 0;
+        state.labAt = hours === 0 ? null : labLocalInput(labMomentMs() + hours * 3600000);
+        render();
+        break;
+      }
+      case 'dome-overlay': state.domeOverlay = !state.domeOverlay; render(); break;
+      case 'witness-verify': {
+        const input = document.getElementById('witnessInput');
+        state.witnessText = input ? String(input.value || '').trim() : state.witnessText;
+        const c = safeChart();
+        state.witnessResult = EV.verify(c, state.witnessText, {
+          utcOffsetMinutes: Number(state.profile.utcOffsetMinutes) || 0
+        });
+        render();
+        break;
+      }
+      case 'witness-sample':
+      case 'witness-contact': {
+        const c = safeChart();
+        const rows = yearAheadData(c).contacts;
+        const row = el.dataset.index != null ? rows[Number(el.dataset.index)] : rows[0];
+        if (!row) { toast('No dated contact in the next 12 months for this chart'); break; }
+        state.witnessText = `${row.graha} ${row.aspectLabel} ${row.pointLabel} on ${row.date}`;
+        state.witnessResult = EV.verify(c, state.witnessText, {
+          utcOffsetMinutes: Number(state.profile.utcOffsetMinutes) || 0
+        });
+        if (el.dataset.index != null) state.tab = 'ledger';
+        render();
+        break;
+      }
+      case 'witness-audit': {
+        state.tab = 'ledger';
+        const c = safeChart();
+        const rows = yearAheadData(c).contacts.map(r => Object.assign({ date: r.date }, EV.crossCheck(c, r)));
+        const okRows = rows.filter(r => r.ok && r.agreesWithinSecond);
+        state.witnessResult = {
+          kind: 'audit', total: rows.length, agreed: okRows.length,
+          failed: rows.length - okRows.length,
+          maxDeltaMs: rows.reduce((m, r) => Math.max(m, r.deltaMilliseconds || 0), 0),
+          rows,
+          hash: EV.hash(JSON.stringify(rows.map(r => [r.determinismHash, r.deltaMilliseconds])))
+        };
+        render();
         break;
       }
       case 'jump': {
