@@ -41,6 +41,8 @@
   const GL = window.SatyaGlance;       // 30-second summary, moon phase, right-now windows
   const DTL = window.SatyaDashaTimeline; // drawn dasha life-timeline
   const SHC = window.SatyaShareCard;   // shareable kundli card (SVG -> PNG)
+  const DOME = window.SatyaDome;        // zenith-centred sky dome, same ephemeris as the kundli
+  const INTENT = window.SatyaIntent;    // deterministic question router with receipts
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
   const SHARE = window.SatyaShare;    // shareable receipt images
   const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
@@ -1431,6 +1433,27 @@
     </svg>`;
   }
 
+  /** The sky dome for the Sky Lab moment, with natal grahas overlaid when a chart exists. */
+  function skyDomeCard(at) {
+    if (!DOME) return '';
+    let natal = null;
+    try { const c = safeChart(); if (c && c.byName) natal = c; } catch (err) { natal = null; }
+    let d = null;
+    try { d = DOME.dome(at, labLocation(), { natal, size: 340 }); } catch (err) { return ''; }
+    const lines = d.bodies.map(b => `<li><strong>${esc(b.name)}</strong> <span class="muted">${esc(b.deva)}</span> · ${b.aboveHorizon ? `${b.altitude.toFixed(0)}° above at ${esc(b.compass)}` : 'below the horizon'}${b.meanNode ? ' <span class="muted tiny">(mean node)</span>' : ''}</li>`).join('');
+    return `
+      <div class="card">
+        <div class="card-head"><h2>आकाश मंडल · Sky dome</h2><span class="pill teal">computed</span></div>
+        <p class="small muted">Looking up from ${esc(d.location.place)}: North at top, East at left. Dashed rings and dim dots are below the horizon. ${natal ? 'Diamonds show your birth-time grahas, projected onto today\'s sky.' : 'Add a birth chart to overlay your natal grahas.'}</p>
+        <div class="dome-wrap">${DOME.svg(d, { showNatal: !!natal })}</div>
+        <details class="small" style="margin-top:8px"><summary>Positions and method</summary>
+          <ul class="dome-list">${lines}</ul>
+          <p class="tiny muted">${d.notes.map(esc).join(' ')}</p>
+          <p class="tiny muted">Dome hash <code>${esc(d.determinismHash)}</code> · Sun rise/set: ${(() => { const r = DOME.riseSet(at, labLocation(), 'Sun'); return (r.rise ? esc(r.rise.local.time) : '—') + ' / ' + (r.set ? esc(r.set.local.time) : '—'); })()}</p>
+        </details>
+      </div>`;
+  }
+
   function viewSky() {
     const d = labData();
     if (!d) return computeError('आकाश प्रयोगशाला · Sky Lab', state.lab && state.lab.error);
@@ -1465,6 +1488,7 @@
         </div>
       </div>
 
+      ${skyDomeCard(s.at)}
       <div class="card">
         <div class="card-head"><h2>Measure a different moment</h2><span class="pill">your place</span></div>
         <div class="row wrap">
@@ -2234,6 +2258,18 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
     const quick = (QUICK_ASK[state.topic] || []).map(q =>
       `<button class="btn sm ghost" type="button" data-action="quick-ask" data-value="${esc(q)}">${esc(q)}</button>`).join('');
+    const it = state.intent;
+    const receipt = it ? `
+      <div class="card ${it.refused ? 'gold' : 'teal'}" data-intent="${esc(it.source)}">
+        <div class="card-head"><h2>${it.refused ? 'Not answered by the chart' : 'How your question was read'}</h2><span class="pill">receipt ${esc(it.hash)}</span></div>
+        <p class="small">${esc(it.explanation)}</p>
+        ${it.refused ? `<p class="small muted" style="margin-top:8px">${esc(it.alternative)}</p>` : `
+        <div class="row wrap tiny muted" style="margin-top:8px">
+          ${it.matched.length ? `<span>Matched: ${it.matched.slice(0, 6).map(m => `<code>${esc(m.term)}</code>`).join(' ')}</span>` : ''}
+          <span>Timeframe: <strong class="num">${esc(it.timeframe.label)}</strong>${it.timeframe.explicit ? ` (${esc(it.timeframe.start)} → ${esc(it.timeframe.end)})` : ''}</span>
+        </div>
+        ${it.timeframe.explicit ? '<p class="tiny muted" style="margin-top:6px">The claim windows below still come from your dasha periods; your stated timeframe is recorded in the receipt for you to compare against.</p>' : ''}`}
+      </div>` : '';
     const r = state.reading;
     const readingHtml = r ? `
       <div class="section-title">फलादेश · Your evidence-backed reading</div>
@@ -2279,6 +2315,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <p class="tiny muted" style="margin-top:6px">Prashna reads the chart of the moment you ask, at your place — the classical answer when the birth time is unknown. It is a different tradition from the natal reading, and it says so.</p>
       </div>
       ${prashnaCard(state.prashna)}
+      ${receipt}
       ${readingHtml}
       <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Nothing here predicts a guaranteed event or recommends paid remedies.</div>
     `;
@@ -4354,8 +4391,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'generate': {
         const inp = document.getElementById('questionInput');
         state.question = inp ? inp.value : '';
+        const now = Date.now();
+        const intent = INTENT ? INTENT.parse(state.question, { topics: [state.topic], at: now }) : null;
+        state.intent = intent;
+        if (intent && intent.refused) { state.reading = null; state.determinismOk = null; render(); break; }
+        if (intent && intent.source === 'question' && V.TOPICS[intent.primaryTopic]) state.topic = intent.primaryTopic;
         try {
-          state.reading = V.interpret(safeChart(), state.topic, state.question, Date.now());
+          state.reading = V.interpret(safeChart(), state.topic, state.question, now);
         } catch (err) {
           toast('Could not compute: ' + err.message);
           break;
