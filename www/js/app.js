@@ -2038,6 +2038,32 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     return value;
   }
 
+  const SYN_RING_A = '#8C2D22';   // native chart, inner ring (maroon)
+  const SYN_RING_B = '#1F4E6B';   // partner chart, outer ring (deep blue)
+  /** The two-chart overlay wheel: native inside, partner outside, the
+   *  tightest cross-aspects as chords (orb printed in the list below). */
+  function synWheelSvg(c, b, s) {
+    const ring = (chart, color) => ({
+      color,
+      planets: SYN.GRAHAS.filter(n => chart.byName[n]).map(n => ({
+        abbr: ABBR[n] || n, longitude: chart.byName[n].longitude, retrograde: !!chart.byName[n].retrograde
+      }))
+    });
+    const shownChords = s.cross.pairs.slice(0, 24);
+    const svg = C.synastryWheel({
+      ascendant: c.ascendant,
+      title: `${state.profile.name || 'Native'} × ${(state.partner && state.partner.name) || 'Partner'} — overlay wheel, ascendant on the left`,
+      ascLabel: 'लग्न ' + c.ascendantDegreeInSign.toFixed(1) + '°',
+      signShorts: E.SIGNS.map(x => x.short),
+      houseLabels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(devaNum),
+      rings: [ring(c, SYN_RING_A), ring(b, SYN_RING_B)],
+      chords: shownChords.map(p => ({
+        aLon: c.byName[p.aGraha].longitude, bLon: b.byName[p.bGraha].longitude, key: p.key, orb: p.orb
+      }))
+    });
+    return { svg, shown: shownChords.length, total: s.cross.pairs.length };
+  }
+
   function synastryCard(c) {
     const data = synastryData(c);
     if (!data) return '';
@@ -2059,11 +2085,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const dav = relKind === 'davison' ? SYN.davison(c, b) : null;
     const rel = comp || dav;
     const relCard = `<div class="card">
-        <div class="card-head"><h2>Relationship chart</h2><span class="pill">${esc(relKind === 'composite' ? 'midpoints' : relKind === 'davison' ? 'a real sky' : 'side by side')}</span></div>
+        <div class="card-head"><h2>Relationship chart</h2><span class="pill">${esc(relKind === 'composite' ? 'midpoints' : relKind === 'davison' ? 'a real sky' : 'two skies, one wheel')}</span></div>
         <div class="row wrap" style="gap:6px;margin-bottom:10px">
           ${[['overlay', 'Overlay'], ['composite', 'Composite'], ['davison', 'Davison']].map(([k, label]) => `<button class="btn sm ${relKind === k ? 'primary' : ''}" data-action="overlay-kind" data-value="${k}" aria-pressed="${relKind === k}">${esc(label)}</button>`).join('')}
         </div>
-        ${rel ? `<div class="chart-wrap">${chartSvg(rel.chart, { interactive: false })}</div>
+        ${rel ? `<div class="chart-wrap">${chartSvg(rel.chart, { style: 'wheel', interactive: false })}</div>
           <p class="tiny muted" style="margin-top:8px">${esc(rel.note)}</p>
           <div class="row between wrap" style="margin-top:6px">
             <span class="tiny muted">${relKind === 'davison'
@@ -2071,20 +2097,23 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
               : 'Lagna ' + esc(rel.chart.ascendantSignName) + ' ' + rel.chart.ascendantDegreeInSign.toFixed(2) + '\u00b0'}</span>
             <span class="tiny muted num">Hash <code>${esc(rel.determinismHash)}</code></span>
           </div>`
-          : `<p class="small muted">The overlay is shown above: both charts side by side, with the cross-aspects between them. Choose <strong>Composite</strong> for the midpoint chart, or <strong>Davison</strong> for a real chart cast at the time–space midpoint of the two births.</p>`}
+          : `<p class="small muted">The overlay is shown above: both charts on one wheel \u2014 yours inside, theirs outside \u2014 with the cross-aspects drawn as chords and printed with their orbs below. Choose <strong>Composite</strong> for the midpoint chart, or <strong>Davison</strong> for a real chart cast at the time–space midpoint of the two births.</p>`}
       </div>`;
 
     const overlayRows = s.overlay.aInB.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
     const overlayBack = s.overlay.bInA.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
+    const wheel = synWheelSvg(c, b, s);
     return `
       <div class="section-title">आकृति मिलान \u00b7 Chart overlay</div>
       <div class="card">
         <div class="card-head"><h2>Two charts, read against each other</h2>
           <span class="pill gold">${s.cross.total} cross-contacts</span></div>
-        <div class="grid2" style="gap:10px">
-          <div><div class="tiny muted" style="margin-bottom:4px">${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna</div>${chartSvg(c, { style: 'north', rotate: 1, interactive: false })}</div>
-          <div><div class="tiny muted" style="margin-bottom:4px">${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna</div>${chartSvg(b, { style: 'north', rotate: 1, interactive: false })}</div>
+        <div class="chart-wrap">${wheel.svg}</div>
+        <div class="syn-legend" aria-label="Wheel legend">
+          <span><span class="syn-dot" style="background:${SYN_RING_A}"></span>${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna (inner)</span>
+          <span><span class="syn-dot" style="background:${SYN_RING_B}"></span>${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna (outer)</span>
         </div>
+        <p class="tiny muted" style="margin-top:5px">One wheel, two skies: your grahas inside, theirs outside, counted from your lagna on the left. Chords are the cross-aspects below \u2014 the tighter the orb, the stronger the line (${wheel.shown} of ${wheel.total} drawn). A graha nudged along its ring to avoid a collision still sits in its true sign.</p>
         <p class="tiny muted" style="margin-top:9px">${counts || 'No major cross-aspects within orb.'}</p>
         ${pairRows || '<p class="small muted">No contacts inside the orbs. That is a result too, not an error.</p>'}
         ${s.cross.pairs.length > 14 ? `<p class="tiny muted">Showing the 14 tightest of ${s.cross.pairs.length}; the rest are wider.</p>` : ''}

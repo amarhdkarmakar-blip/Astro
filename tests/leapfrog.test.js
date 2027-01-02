@@ -253,3 +253,33 @@ test('ui 1.2: Match result offers the compatibility share card', { skip: skipUi 
   assert.ok(sheet.querySelector('[data-action="match-share-download"]'), 'download offered');
   assert.deepEqual(errors, []);
 });
+
+test('ui 1.2: Match draws the overlay, composite and Davison as wheels', { skip: skipUi }, t => {
+  const { window, doc, screen, click, errors } = boot();
+  t.after(() => window.close());
+  click('[data-tab="match"]');
+  const form = doc.getElementById('matchForm');
+  form.querySelector('[name="name"]').value = 'Diya';
+  form.querySelector('[name="date"]').value = '1998-01-10';
+  form.querySelector('[name="time"]').value = '10:00';
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.match(screen(), /\/36 gunas/, 'match computed');
+  const legend = doc.querySelector('.syn-legend');
+  assert.ok(legend, 'overlay wheel legend present');
+  assert.match(legend.textContent, /inner/, 'native ring named');
+  assert.match(legend.textContent, /outer/, 'partner ring named');
+  assert.match(screen(), /Chords are the cross-aspects/, 'wheel explains its chords');
+  assert.ok(doc.querySelectorAll('.aspect').length > 0, 'cross-aspect chords drawn on the overlay wheel');
+  const wheelTitle = doc.querySelector('svg[x]') || doc.querySelector('#screen svg[aria-label*="overlay wheel"]');
+  assert.ok(wheelTitle, 'overlay wheel svg present');
+  // Composite and Davison now draw as sidereal wheels with their own aspects.
+  click('[data-action="overlay-kind"][data-value="composite"]');
+  assert.match(screen(), /midpoints/, 'composite kind selected');
+  let wheel = doc.querySelector('#screen svg[viewBox="0 0 340 340"]');
+  assert.ok(wheel, 'composite wheel drawn');
+  click('[data-action="overlay-kind"][data-value="davison"]');
+  wheel = doc.querySelector('#screen svg[viewBox="0 0 340 340"]');
+  assert.ok(wheel, 'davison wheel drawn');
+  assert.match(screen(), /real chart cast/, 'davison note still printed');
+  assert.deepEqual(errors, []);
+});
