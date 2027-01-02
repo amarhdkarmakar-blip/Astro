@@ -57,6 +57,17 @@ test('packaging: the service worker precaches every script and stylesheet the sh
   assert.match(sw, /const CACHE = 'satya-v\d+';/, 'versioned cache');
 });
 
+test('packaging: CI attaches the verified APK to GitHub Releases', () => {
+  const wf = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'android.yml'), 'utf8');
+  assert.match(wf, /release:\s*\n\s*types:\s*\[published\]/, 'publishing a release triggers the build');
+  const verify = wf.indexOf('Verify APK contents and permissions');
+  const attach = wf.indexOf('Attach APK to GitHub Release');
+  assert.ok(verify > 0 && attach > verify, 'the APK is verified before it is attached to a release');
+  assert.match(wf, /contents:\s*write/, 'the job can write release assets');
+  assert.match(wf, /android\/app\/build\/outputs\/apk\/debug\/app-debug\.apk/, 'the built APK is what gets released');
+  assert.match(wf, /gh release (upload|create)/, 'the APK is published to a GitHub Release');
+});
+
 test('packaging: the real index.html renders all four recently wired cards', { skip: JSDOM ? false : 'jsdom not installed — run npm install' }, () => {
   const errors = [];
   const vc = new VirtualConsole();
