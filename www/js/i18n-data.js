@@ -75,6 +75,8 @@
     'अंक ज्योतिष · Numerology': { ta: 'எண் ஜோதிடம் · Numerology', te: 'అంక జ్యోతిషం · Numerology', bn: 'অঙ্ক জ্যোতিষ · Numerology' },
     'पंचांग पत्रिका · Panchang calendar': { ta: 'பஞ்சாங்க நாட்காட்டி · Panchang calendar', te: 'పంచాంగ పత్రిక · Panchang calendar', bn: 'পঞ্জিকা পত্রিকা · Panchang calendar' },
     'राशिफल · All twelve Moon signs': { ta: 'ராசிபலன் · All twelve Moon signs', te: 'రాశిఫలం · All twelve Moon signs', bn: 'রাশিফল · All twelve Moon signs' },
+    'नाम अक्षर · Your name syllable': { ta: 'பெயர் எழுத்து · Your name syllable', te: 'పేరు అక్షరం · Your name syllable', bn: 'নাম অক্ষর · Your name syllable' },
+    'राशिफल · The next 30 days, as a table': { ta: 'ராசிபலன் · அடுத்த 30 நாட்கள், அட்டவணையில்', te: 'రాశిఫలం · తదుపరి 30 రోజులు, పట్టికలో', bn: 'রাশিফল · পরবর্তী ৩০ দিন, টেবিলে' },
     'मेष': { ta: 'மேஷம்', te: 'మేషం', bn: 'মেষ' },
     'वृषभ': { ta: 'ரிஷபம்', te: 'వృషభం', bn: 'বৃষ' },
     'मिथुन': { ta: 'மிதுனம்', te: 'మిథునం', bn: 'মিথুন' },
