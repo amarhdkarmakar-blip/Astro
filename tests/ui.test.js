@@ -858,12 +858,15 @@ if (JSDOM) {
   test('ui: the backup contains every stored record and round-trips', () => {
     const b = boot({ tab: 'match', storedProfile: PROFILE('Exact') });
     matchWith(b.doc, b.window, 'Exact');
+    b.window.SatyaLedger.addJournal({ date: '2027-01-01', mood: 'Steady', note: 'backup check-in' });
     const dump = JSON.parse(JSON.stringify({
       profile: b.window.SatyaLedger.getProfile(),
       partner: b.window.SatyaLedger.getPartner(),
-      entries: b.window.SatyaLedger.getEntries()
+      entries: b.window.SatyaLedger.getEntries(),
+      journal: b.window.SatyaLedger.getJournal()
     }));
     assert.equal(dump.partner.name, 'Priya', 'the backup shape carries the partner');
+    assert.equal(dump.journal[0].note, 'backup check-in', 'the backup shape carries check-ins');
 
     // restore it into an empty app
     const fresh = boot({});
@@ -875,6 +878,7 @@ if (JSDOM) {
     const restored = JSON.parse(fresh.window.localStorage.getItem('satya.profile.v1'));
     assert.equal(restored.name, 'Aarav', 'profile restored');
     assert.equal(JSON.parse(fresh.window.localStorage.getItem('satya.partner.v1')).name, 'Priya', 'partner restored');
+    assert.equal(JSON.parse(fresh.window.localStorage.getItem('satya.journal.v1'))[0].note, 'backup check-in', 'check-ins restored');
     assert.deepEqual(fresh.errors, []);
   });
 
@@ -953,7 +957,7 @@ if (JSDOM) {
     assert.match(t, /Your birth profile/, 'profile listed');
     assert.match(t, /Saved partner/, 'the partner is listed as stored data');
     assert.match(t, /satya\.partner\.v1/, 'the actual keys are named');
-    assert.match(t, /Erase everything” deletes the three that say anything about a person|deletes the three/, 'the erase promise is stated');
+    assert.match(t, /Erase everything” deletes the (three|four) that say anything about a person|deletes the (three|four)/, 'the erase promise is stated');
     assert.deepEqual(b.errors, []);
   });
 
@@ -1218,3 +1222,54 @@ test('ui: a valid saved profile shows no fallback warning', () => {
 });
 
 } // end if (JSDOM)
+
+if (JSDOM) {
+test('ui: daily check-in keeps its mood and note through re-renders', () => {
+  const { doc, window, click, errors } = boot({ tab: 'today' });
+  const note = doc.getElementById('checkinNote');
+  note.value = 'A quiet day';
+  note.dispatchEvent(new window.Event('input', { bubbles: true }));
+  click('[data-action="checkin-mood"][data-value="Quiet"]');
+  assert.equal(doc.querySelector('[data-action="checkin-mood"][data-value="Quiet"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(doc.getElementById('checkinNote').value, 'A quiet day', 'choosing a mood does not erase the note');
+  click('[data-action="save-checkin"]');
+  const entries = window.SatyaLedger.getJournal();
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].mood, 'Quiet');
+  assert.equal(entries[0].note, 'A quiet day');
+  assert.match(doc.getElementById('screen').textContent, /1 day streak/);
+  click('[data-action="clear-checkin"]');
+  assert.equal(window.SatyaLedger.getJournal().length, 0);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: Learn search and category filters work in the More tab', () => {
+  const { doc, window, click, screen, errors } = boot({ tab: 'more' });
+  assert.match(screen(), /What the terms actually mean/);
+  const input = doc.getElementById('learnSearch');
+  input.value = 'saturn';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.match(screen(), /Saturn/);
+  assert.equal(doc.activeElement.id, 'learnSearch', 'search keeps keyboard focus');
+  click('[data-action="learn-cat"][data-value="grahas"]');
+  assert.match(screen(), /1 result/);
+  assert.doesNotMatch(screen(), /Nothing matches/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: device location fills coordinates without inheriting an old time zone', () => {
+  const { doc, window, click, errors } = boot();
+  click('#profileChip');
+  Object.defineProperty(window.navigator, 'geolocation', {
+    configurable: true,
+    value: { getCurrentPosition(success) { success({ coords: { latitude: 20.4625, longitude: 85.883 } }); } }
+  });
+  click('[data-action="use-location"]');
+  assert.equal(doc.getElementById('lat').value, '20.4625');
+  assert.equal(doc.getElementById('lon').value, '85.883');
+  assert.equal(doc.getElementById('zoneId').value, '', 'the previous city zone is cleared');
+  assert.equal(doc.querySelector('#profileForm [name="autoDst"]').checked, false);
+  assert.equal(doc.getElementById('placeSelect').value, '__custom');
+  assert.deepEqual(errors, []);
+});
+}

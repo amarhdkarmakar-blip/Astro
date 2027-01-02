@@ -32,6 +32,8 @@
   const VIV = window.SatyaVivaha;  // marriage muhurta windows
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
   const CERT = window.SatyaCertainty;  // which techniques need the birth time
+  const DAILY = window.SatyaDaily;     // daily briefing, tara bala, moon phase, life timeline
+  const LEARN = window.SatyaLearn;     // free learn hub
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -111,7 +113,13 @@
     varshphalYear: null,
     skyAt: null,
     sky: null,
-    ledgerFilter: 'all'
+    ledgerFilter: 'all',
+    relType: 'marriage',
+    learnQuery: '',
+    learnCat: 'all',
+    checkinMood: null,
+    checkinNote: null,
+    daily: null
   };
 
   function esc(s) {
@@ -651,6 +659,147 @@
     return value;
   }
 
+  /** Daily briefing (tara bala, moon phase, day numbers, dasha) — cached per day. */
+  function dailyData(c) {
+    const key = [profileKey(state.profile), localToday()].join('|');
+    if (state.daily && state.daily.key === key) return state.daily.value;
+    let value = null, error = null;
+    try { value = DAILY.briefing(c, Date.now()); }
+    catch (err) { error = err; }
+    state.daily = { key, value, error };
+    return value;
+  }
+
+  /** Small SVG moon: lit fraction from illumination, terminator by waxing/waning. */
+  function moonSvg(phase) {
+    const illum = Math.max(0, Math.min(1, (phase.illumination || 0) / 100));
+    const waxing = !!phase.waxing;
+    const r = 26, cx = 30, cy = 30;
+    // lit limb + terminator ellipse (rx = r * |1 - 2*illum|)
+    const rx = Math.max(0.5, r * Math.abs(1 - 2 * illum));
+    const terminatorSweep = (illum > 0.5) === waxing ? 1 : 0;
+    const litPath = `M ${cx} ${cy - r} A ${r} ${r} 0 0 ${waxing ? 1 : 0} ${cx} ${cy + r} A ${rx} ${r} 0 0 ${terminatorSweep} ${cx} ${cy - r} Z`;
+    return `<svg viewBox="0 0 60 60" class="moon-svg" role="img" aria-label="Moon phase: ${esc(phase.phase)}, ${phase.illumination}% illuminated">` +
+      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="rgba(0,0,0,.35)" stroke="rgba(228,176,74,.4)"/>` +
+      `<path d="${litPath}" fill="#F6CE78" opacity=".92"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(228,176,74,.35)"/></svg>`;
+  }
+
+  function glanceCard(c, t, d) {
+    if (!d) return computeError('दैनिक सार · Your day at a glance', state.daily && state.daily.error);
+    const day = panchangToday();
+    const chog = day && day.choghadiya && day.choghadiya.current;
+    const hora = day && day.hora && day.hora.current;
+    const tara = d.tara;
+    const tl = d.timeline.summary;
+    const next = nextDates(c)[0];
+    const sade = (t.labels || []).find(l => String(l.id || '').startsWith('sade-sati'));
+    const rahuNow = (() => {
+      if (!day || !day.kaal || !day.kaal.rahu) return '—';
+      const mins = Number(state.profile.utcOffsetMinutes) || 0;
+      const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes() + mins;
+      const r = day.kaal.rahu;
+      return nowMin >= r.startMin && nowMin < r.endMin ? `now (${r.start}–${r.end})` : `${r.start}–${r.end}`;
+    })();
+    return `<div class="card jump-target" id="today-glance">
+      <div class="card-head"><h2>दैनिक सार · Your day at a glance</h2><span class="pill gold">measured, not foretold</span></div>
+      <div class="glance-grid">
+        <div class="glance"><div class="glance-k">Tara Bala</div><div class="glance-v">${esc(tara.deva)} ${esc(tara.name)} <span class="pill ${tara.group === 'favourable' ? 'teal' : tara.group === 'unfavourable' ? 'danger' : 'gold'}">${esc(tara.group)}</span></div><div class="glance-s">${esc(tara.todayNakshatra)} from janma ${esc(tara.janmaNakshatra)}</div></div>
+        <div class="glance"><div class="glance-k">Dasha now</div><div class="glance-v">${esc(d.dasha.maha)} › ${esc(d.dasha.antara)}</div><div class="glance-s">antara to ${esc(tl.antaraEndDate || '—')}</div></div>
+        <div class="glance"><div class="glance-k">Choghadiya now</div><div class="glance-v">${chog ? esc(chog.deva) + ' ' + esc(chog.name) : '—'}</div><div class="glance-s">${chog ? esc(chog.start) + '–' + esc(chog.end) : 'polar day/night'}</div></div>
+        <div class="glance"><div class="glance-k">Hora now</div><div class="glance-v">${hora ? esc(hora.lord) : '—'}</div><div class="glance-s">${hora ? esc(hora.start) + '–' + esc(hora.end) : '—'}</div></div>
+        <div class="glance"><div class="glance-k">Rahu Kaal</div><div class="glance-v num">${esc(rahuNow)}</div><div class="glance-s">today, this place</div></div>
+        <div class="glance"><div class="glance-k">Next contact</div><div class="glance-v num">${next ? esc(next.date) : '—'}</div><div class="glance-s">${next ? esc(next.text) : 'none in 2 months'}</div></div>
+      </div>
+      ${sade ? `<p class="tiny" style="margin-top:8px">Transit flag: <strong>${esc(sade.name)}</strong> — Saturn in the 12th, 1st or 2nd from your Moon, by rule.</p>` : ''}
+      <p class="tiny muted" style="margin-top:7px">${esc(tara.source)}. ${esc(tara.note)} Hash <code>${esc(d.determinismHash)}</code>.</p>
+    </div>`;
+  }
+
+  function dayNumbersCard(d) {
+    if (!d) return '';
+    const n = d.numbers;
+    const row = (label, num, check) => `<div class="kv"><span class="k">${esc(label)} <span class="tiny muted num">${esc((num.steps || []).join(' → '))}</span></span><span class="v">${esc(num.display)} → ${esc(num.grahaDeva)} ${esc(num.graha)}</span></div>` +
+      (check ? `<div class="tiny muted" style="margin:-2px 0 4px">${esc(check.line)}.</div>` : '');
+    const checkFor = g => n.checks.find(x => x.graha === g) || null;
+    return `<div class="card jump-target" id="today-numbers">
+      <div class="card-head"><h2>अंक · Today's numbers</h2><span class="pill">arithmetic, not astronomy</span></div>
+      ${row('Janma (birth) number', n.janma, checkFor(n.janma.graha))}
+      ${n.day ? row('Day number · ' + esc(d.date), n.day, checkFor(n.day.graha)) : ''}
+      ${n.combined ? row('Combined number', n.combined, checkFor(n.combined.graha)) : ''}
+      <p class="tiny muted" style="margin-top:7px">${esc(n.notes[0])} ${esc(n.notes[1])}</p>
+    </div>`;
+  }
+
+  function checkinCard() {
+    const today = localToday();
+    const entry = L.journalFor(today);
+    const streak = L.streak(today);
+    const selectedMood = state.checkinMood || (entry && entry.mood) || null;
+    const note = state.checkinNote !== null ? state.checkinNote : (entry ? entry.note || '' : '');
+    const moods = L.MOODS.map(m => `<button class="btn sm mood-btn ${selectedMood === m ? 'primary' : ''}" type="button" data-action="checkin-mood" data-value="${esc(m)}" aria-pressed="${selectedMood === m ? 'true' : 'false'}">${esc(m)}</button>`).join('');
+    return `<div class="card jump-target" id="today-checkin">
+      <div class="card-head"><h2>दैनिक जाँच · Daily check-in</h2><span class="pill ${streak ? 'gold' : ''}">${streak ? streak + ' day streak' : 'no streak yet'}</span></div>
+      <p class="small muted">One word for today, on this device only. Descriptions, not diagnoses — nothing here is medical advice.</p>
+      <div class="row wrap" style="margin-top:9px">${moods}</div>
+      <label class="field" style="margin-top:9px"><span>Note (optional)</span><input id="checkinNote" maxlength="500" placeholder="A line about today…" value="${esc(note)}"></label>
+      <div class="row wrap" style="margin-top:9px">
+        <button class="btn primary grow" type="button" data-action="save-checkin">Save today's check-in</button>
+        ${entry ? `<button class="btn sm ghost" type="button" data-action="clear-checkin">Remove</button>` : ''}
+      </div>
+      ${entry ? `<p class="tiny muted" style="margin-top:7px">Saved: <strong>${esc(entry.mood)}</strong> · ${esc(entry.date)}${entry.note ? ' · “' + esc(entry.note) + '”' : ''}</p>` : ''}
+    </div>`;
+  }
+
+  function timelineCard(c) {
+    let tl;
+    try { tl = DAILY.lifeTimeline(c, Date.now()); }
+    catch (err) { return computeError('जीवन रेखा · Life timeline', err); }
+    const s = tl.summary;
+    const blocks = tl.blocks.slice(0, 12);
+    const totalMs = blocks.reduce((a, b) => a + (b.end - b.start), 0) || 1;
+    const bars = blocks.map(b => {
+      const w = Math.max(2, ((b.end - b.start) / totalMs) * 100);
+      return `<div class="tl-block ${b.isCurrent ? 'current' : b.isPast ? 'past' : ''}" style="width:${w.toFixed(1)}%" title="${esc(b.lord)} ${esc(b.startDate)} → ${esc(b.endDate)} (age ${b.ageStart}–${b.ageEnd})"><span>${esc(b.lord.slice(0, 3))}</span></div>`;
+    }).join('');
+    const rows = blocks.map(b => `<div class="kv"><span class="k">${esc(b.lord)} mahadasha <span class="tiny muted">age ${b.ageStart}–${b.ageEnd}</span></span><span class="v num">${esc(b.startDate)} → ${esc(b.endDate)}${b.isCurrent ? ' · now' : ''}</span></div>`).join('');
+    return `<div class="section-title">जीवन रेखा · Life timeline</div>
+    <div class="card">
+      <div class="card-head"><h2>120 years of Vimshottari, tiled</h2><span class="pill gold">age ${s.ageNow}</span></div>
+      <div class="timeline" role="img" aria-label="Mahadasha timeline from birth to age 120, current period highlighted">${bars}</div>
+      <div class="row between wrap" style="margin-top:8px">
+        <span class="tiny muted">Now: <strong>${esc(s.currentLord || '—')} › ${esc(s.antara || '')}</strong> · ${s.progressPercent != null ? s.progressPercent + '% through' : '—'}</span>
+        <span class="tiny muted num">Next change: ${esc(s.currentEndDate || '—')} (${s.daysToNextChange != null ? s.daysToNextChange + ' days' : '—'}) → ${esc(s.nextLord || '—')}</span>
+      </div>
+      <div class="bar" style="margin-top:8px"><span style="width:${s.progressPercent || 0}%"></span></div>
+      <details style="margin-top:9px"><summary class="small">All mahadasha periods</summary>${rows}</details>
+      <p class="tiny muted" style="margin-top:7px">${esc(tl.note)} Hash <code>${esc(tl.determinismHash)}</code>.</p>
+    </div>`;
+  }
+
+  function learnCard() {
+    const q = state.learnQuery || '';
+    const cat = state.learnCat || 'all';
+    let results = LEARN.search(q);
+    if (cat !== 'all') results = results.filter(e => e.cat === cat);
+    const cats = LEARN.categories();
+    const shown = results.slice(0, 24);
+    return `<div class="section-title">ज्ञान · Learn — free, with sources</div>
+    <div class="card">
+      <div class="card-head"><h2>What the terms actually mean</h2><span class="pill gold">${LEARN.ENTRIES.length} entries · free</span></div>
+      <label class="field"><span>Search the hub</span><input id="learnSearch" placeholder="Try: Saturn, house 10, Revati, dasha…" value="${esc(q)}"></label>
+      <div class="row wrap" style="margin-top:9px">
+        <button class="btn sm ${cat === 'all' ? 'primary' : ''}" type="button" data-action="learn-cat" data-value="all">All</button>
+        ${cats.map(cc => `<button class="btn sm ${cat === cc.id ? 'primary' : ''}" type="button" data-action="learn-cat" data-value="${esc(cc.id)}">${esc(cc.label)}</button>`).join('')}
+      </div>
+      <p class="tiny muted" style="margin-top:8px">${results.length} result${results.length === 1 ? '' : 's'}${results.length > shown.length ? ' · showing first ' + shown.length : ''}</p>
+      <div style="margin-top:6px">
+        ${shown.length ? shown.map(e => `<div class="learn-item"><div class="row between wrap"><strong>${esc(e.deva)} ${esc(e.title)}</strong><span class="pill">${esc((LEARN.CATEGORIES.find(x => x.id === e.cat) || {}).label || e.cat)}</span></div><p class="small muted" style="margin-top:4px">${esc(e.summary)}</p><div class="tiny muted" style="margin-top:3px">Source: ${esc(e.source)}</div></div>`).join('') : '<p class="small muted">Nothing matches. Try a graha, a house number, a nakshatra, or “dasha”.</p>'}
+      </div>
+      <p class="tiny muted" style="margin-top:8px">No paywall, no remedy, no fear. If a term has no agreed classical rule, the entry says so.</p>
+    </div>`;
+  }
+
   function nextDates(c) {
     const key = [profileKey(state.profile), localToday()].join('|');
     if (state.next && state.next.key === key) return state.next.value;
@@ -937,6 +1086,7 @@
       return computeError('आज · Today', state.today && state.today.error);
     }
     const next = nextDates(c);
+    const d = dailyData(c);
     const p = t.panchang;
     // The Moon's house (m) is a fact about the sky; the Lagna's (l) is a fact
     // about the birth *time*. When the time is not settled, mark the l numbers
@@ -973,13 +1123,20 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Today'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Today'], ['today-glance', 'At a glance'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
       <div class="card gold jump-target" id="today-top">
         <div class="row between wrap">
           <div><div class="tiny muted" style="letter-spacing:2px">\u0965 \u0926\u0948\u0928\u093f\u0915 \u0965</div>
-            <h1 style="margin:2px 0 0">${esc(t.date)} \u00b7 ${esc(weekdayName)}</h1></div>
+            <h1 style="margin:2px 0 0">${d ? esc(d.greeting) + ', ' + esc(d.name) : esc(t.date) + ' \u00b7 ' + esc(weekdayName)}</h1>
+            <div class="small muted num" style="margin-top:2px">${esc(t.date)} \u00b7 ${esc(weekdayName)} \u00b7 ${esc(t.place)}</div></div>
           <span class="pill gold">${esc(t.place)}</span>
         </div>
+        ${d ? `<div class="row between wrap" style="margin-top:11px">
+          <div class="row" style="gap:10px">${moonSvg(d.moonPhase)}
+            <div><div class="small"><strong>${esc(d.moonPhase.phase)}</strong> <span class="muted num">${d.moonPhase.illumination}% lit \u00b7 age ${d.moonPhase.ageDays}d</span></div>
+            <div class="tiny muted num">Next new ${d.nextNew ? esc(d.nextNew.date) : '\u2014'} \u00b7 Next full ${d.nextFull ? esc(d.nextFull.date) : '\u2014'}</div></div></div>
+          <button class="btn sm ghost" type="button" data-action="share-briefing">Share briefing</button>
+        </div>` : ''}
         <div class="row wrap" style="margin-top:9px">
           <span class="pill">\u0924\u093f\u0925\u093f ${esc(p.tithi || '\u2014')}</span>
           <span class="pill">\u0928\u0915\u094d\u0937\u0924\u094d\u0930 ${esc(p.nakshatra || '\u2014')}</span>
@@ -988,6 +1145,10 @@
         </div>
         <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.</p>
       </div>
+
+      ${glanceCard(c, t, d)}
+      ${dayNumbersCard(d)}
+      ${checkinCard()}
 
       <div class="card jump-target" id="today-panchang">
         <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u00b7 Panchang today</h2><span class="pill">${esc(p.paksha || '')}</span></div>
@@ -1107,6 +1268,7 @@
           <div class="row wrap" style="gap:6px;justify-content:flex-end">
             <button class="btn sm ghost" data-action="preview-kundli">Preview kundli</button>
             <button class="btn sm ghost" data-action="chart-image">Chart image</button>
+            <button class="btn sm ghost" data-action="share-card">Share card</button>
             <button class="btn sm ghost" data-action="export-kundli">Export page</button>
             <button class="btn sm ghost" data-action="share-chart">Copy receipt</button>
             <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
@@ -1118,6 +1280,8 @@
       </div>
 
       ${derivedCard(c)}
+
+      ${timelineCard(c)}
 
       <div class="card">
         <div class="card-head"><h2>जन्म पंचांग · Panchang at birth</h2><span class="pill">${esc(birthPanch.weekday)}</span></div>
@@ -1375,11 +1539,18 @@
       <div class="notice"><strong>Read this honestly:</strong> ${esc(r.disclaimer)} No service can score respect, safety or consent, and Satya charges nothing for this calculation — there is no "unlock the full report" step.</div>
     ` : `<div class="empty"><div class="big">⚭</div><div>Enter two birth details to compute the full Ashtakoota table.<br>Every koota shows its own rule and evidence.</div></div>`;
 
+    const relTypes = [['marriage', 'Marriage'], ['friendship', 'Friendship'], ['business', 'Business'], ['sibling', 'Sibling']];
+    const relNote = state.relType === 'marriage'
+      ? 'Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot and Nadi — each computed from the classical tables, each with the fact that produced the score. No hidden "premium" kootas.'
+      : 'Ashtakoota is the classical marriage matching. For ' + state.relType + ', read the chart overlay and shared dasha clock below — the 36-guna total is still shown for reference, but it is not a score for this relationship.';
     return `
       <div class="section-title">मिलान · Compatibility (Ashtakoota)</div>
       <div class="card gold">
         <h1>36 gunas, shown in full.</h1>
-        <p class="small muted" style="margin-top:5px">Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot and Nadi — each computed from the classical tables, each with the fact that produced the score. No hidden "premium" kootas.</p>
+        <p class="small muted" style="margin-top:5px">${esc(relNote)}</p>
+        <div class="row wrap" style="margin-top:10px" role="group" aria-label="Relationship type">
+          ${relTypes.map(([k, label]) => `<button class="btn sm ${state.relType === k ? 'primary' : ''}" type="button" data-action="rel-type" data-value="${k}" aria-pressed="${state.relType === k ? 'true' : 'false'}">${label}</button>`).join('')}
+        </div>
       </div>
       <div class="card">
         <div class="card-head"><h2>Partner's birth details</h2><button class="btn sm ghost" data-action="copy-my-details">Copy mine</button></div>
@@ -1471,9 +1642,19 @@
       </div>`;
   }
 
+  const QUICK_ASK = {
+    career: ['When is my next career shift?', 'Should I change jobs this year?', 'What does my 10th house say?'],
+    marriage: ['When might marriage happen?', 'What does my 7th house say?', 'Is my chart Manglik?'],
+    finance: ['Will my income grow?', 'What does my 2nd house say?', 'Is this a good time to invest?'],
+    home: ['Will I own a home?', 'What does my 4th house say?', 'When should I move?'],
+    wellbeing: ['How is my mind right now?', 'What does my 1st house say?', 'What helps my sleep?']
+  };
+
   function viewAsk() {
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
+    const quick = (QUICK_ASK[state.topic] || []).map(q =>
+      `<button class="btn sm ghost" type="button" data-action="quick-ask" data-value="${esc(q)}">${esc(q)}</button>`).join('');
     const r = state.reading;
     const readingHtml = r ? `
       <div class="section-title">फलादेश · Your evidence-backed reading</div>
@@ -1508,6 +1689,7 @@
         <h1>Ask, but show your working.</h1>
         <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. A deterministic rule engine reads your chart and prints its evidence.</p>
         <div class="row wrap" style="margin-top:12px">${topics}</div>
+        <div class="row wrap" style="margin-top:8px">${quick}</div>
         <label class="field" style="margin-top:12px"><span>What is on your mind? (optional — labels the ledger entry)</span>
           <textarea id="questionInput" placeholder="${esc(V.TOPICS[state.topic].question)}">${esc(state.question)}</textarea></label>
         <button class="btn primary block" data-action="generate">Generate evidence-backed reading</button>
@@ -1524,6 +1706,12 @@
 
   function viewLedger() {
     const s = L.scorecard(), entries = L.getEntries();
+    const journal = L.getJournal();
+    const journalCard = `<div class="card">
+      <div class="card-head"><h2>दैनिक जाँच · Check-in history</h2><span class="pill">${journal.length} day${journal.length === 1 ? '' : 's'}</span></div>
+      ${journal.length ? journal.slice(0, 14).map(j => `<div class="kv"><span class="k num">${esc(j.date)} · <strong>${esc(j.mood)}</strong></span><span class="v tiny muted">${esc(j.note || '')}</span></div>`).join('') : '<p class="small muted">No check-ins yet. Add one from the Today screen — one word a day, on this device only.</p>'}
+      <p class="tiny muted" style="margin-top:7px">Descriptions, not diagnoses. Erased with “Erase everything”.</p>
+    </div>`;
     const counts = { all: entries.length, pending: s.pending, confirmed: s.correct, not_happened: s.resolved - s.correct };
     const filter = ['all', 'pending', 'confirmed', 'not_happened'].includes(state.ledgerFilter) ? state.ledgerFilter : 'all';
     const visible = filter === 'all' ? entries : entries.filter(e => e.status === filter);
@@ -1551,6 +1739,7 @@
       </div>
       ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
       ${byRule ? `<div class="card"><div class="card-head"><h2>Rule-level track record</h2><span class="pill teal">Self-reported</span></div>${byRule}<p class="tiny muted" style="margin-top:8px">Each rule Satya cited, scored by whether the claim it produced held up when its window passed. Sorted by how often it has been tested.</p></div>` : ''}
+      ${journalCard}
       <div class="row wrap" style="margin-bottom:12px">
         <button class="btn sm" data-action="export-ledger">Export JSON</button>
         <button class="btn sm" data-action="import-ledger">Import JSON</button>
@@ -2061,10 +2250,11 @@
       ['Your birth profile', profile ? `stored — ${esc(profile.name || 'unnamed')}` : 'not stored (using defaults)'],
       ['Saved partner', partner ? `stored — ${esc(partner.name || 'unnamed')}, birth date and place` : 'none'],
       ['Prediction ledger', `${L.getEntries().length} claims`],
+      ['Daily check-ins', `${L.getJournal().length} days`],
       ['Interface language', esc(I18N.current())]
     ];
     return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
-      + `<p class="tiny muted" style="margin-top:7px">Four keys total: <code>satya.profile.v1</code>, <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.lang</code>. No account, no analytics, no ad identifier, and “Erase everything” deletes the three that say anything about a person.</p>`;
+      + `<p class="tiny muted" style="margin-top:7px">Personal and display keys: <code>satya.profile.v1</code>, <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code>, <code>satya.lang</code>. A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier, and “Erase everything” deletes the four that say anything about a person; language and onboarding preferences stay.</p>`;
   }
 
   function varshphalCard(v) {
@@ -2136,7 +2326,7 @@
           <li><span>Deterministic, rule-cited answers</span><strong class="teal">✓</strong></li>
           <li><span>Every prediction trackable in a public-to-you ledger</span><strong class="teal">✓</strong></li>
         </ul>
-        <p class="tiny muted" style="margin-top:10px">Pricing concept: flat ₹99/month or ₹19/question with instant refunds. This open-source build has <strong>no billing integration</strong> — everything shown here is free and local.</p>
+        <p class="tiny muted" style="margin-top:10px">This open-source build has <strong>no billing integration</strong> — every calculation and explanation is free and local. No meter, wallet, subscription or remedy shop.</p>
       </div>`;
 
     const dataBlock = `
@@ -2161,6 +2351,8 @@
 
     const sections = [
       ['language', 'Language', languageCard()],
+      ['learn', 'Learn', learnCard()],
+      ['timeline', 'Life timeline', timelineCard(c)],
       ['panchang', 'Panchang', panchangCard(day)],
       ['muhurat', 'Muhurat', muhuratCard(state.muhuratResult)],
       ['festivals', 'Festivals', festivalCard()],
@@ -2214,7 +2406,7 @@
       b.setAttribute('aria-pressed', b.classList.contains('primary') ? 'true' : 'false');
     });
     const c = safeChart();
-    document.getElementById('profileChip').textContent = `${state.profile.name} · ${E.SIGNS[c.ascendantSign].short}`;
+    document.getElementById('profileChip').textContent = `${state.profile.name} · ${E.SIGNS[c.ascendantSign].short} · ${E.SIGNS[c.byName.Moon.sign].short}`;
     // The screen is rebuilt in English every time; the language layer swaps the
     // chrome afterwards, so a new card is translated the moment it appears.
     I18N.apply(document);
@@ -2238,6 +2430,7 @@
           <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}"></label>
         </div>
         <label class="field"><span>Place (${PLACES.length} cities)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <button class="btn sm ghost block" type="button" data-action="use-location" style="margin-bottom:8px">Use my location (fills coordinates)</button>
         <input type="hidden" name="zoneId" id="zoneId" value="${esc(zoneId)}">
         <label class="field"><span>Place name as you want it saved</span><input name="placeName" maxlength="60" value="${esc(known ? p.place : p.place || '')}" placeholder="e.g. Cuttack, Odisha"></label>
         <div class="grid3">
@@ -2331,6 +2524,133 @@
       img.src = url;
     } catch (err) { toast('Could not render the chart image'); }
   }
+  /** Shareable daily briefing as text (Web Share when available, else clipboard). */
+  function shareBriefing() {
+    const c = safeChart();
+    const d = dailyData(c);
+    if (!d) { toast('Briefing is not available'); return; }
+    const lines = [
+      `सत्य Satya · ${d.date}`,
+      `${d.greeting}, ${d.name} — ${d.place}`,
+      `Moon: ${d.moonPhase.phase} (${d.moonPhase.illumination}% lit) · Next new ${d.nextNew ? d.nextNew.date : '—'} · Next full ${d.nextFull ? d.nextFull.date : '—'}`,
+      `Tara Bala: ${d.tara.name} (${d.tara.todayNakshatra} from janma ${d.tara.janmaNakshatra})`,
+      `Dasha: ${d.dasha.maha} › ${d.dasha.antara}`,
+      `Numbers: janma ${d.numbers.janma.display} · day ${d.numbers.day ? d.numbers.day.display : '—'} · combined ${d.numbers.combined ? d.numbers.combined.display : '—'}`,
+      `Hash ${d.determinismHash} · No meter, no ads, no fear — computed on this device.`
+    ];
+    const text = lines.join('\n');
+    if (navigator.share) {
+      navigator.share({ title: 'Satya daily briefing', text }).catch(() => copyText(text, 'Briefing copied'));
+    } else {
+      copyText(text, 'Briefing copied');
+    }
+  }
+
+  /** Beautiful share card PNG: maroon/gold frame, chart, key facts, hash. */
+  function downloadShareCard() {
+    try {
+      const c = safeChart();
+      const dsp = displayChart(c);
+      let svg = chartSvg(dsp.view, { interactive: false });
+      const m = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+      if (!m) throw new Error('chart geometry');
+      const scale = 2, cw = Math.round(Number(m[1]) * scale), ch = Math.round(Number(m[2]) * scale);
+      svg = svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}" `);
+      const img = new Image();
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+      img.onload = () => {
+        try {
+          const W = 1080, H = 1350;
+          const canvas = document.createElement('canvas');
+          canvas.width = W; canvas.height = H;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('canvas');
+          const grad = ctx.createLinearGradient(0, 0, 0, H);
+          grad.addColorStop(0, '#3A1119'); grad.addColorStop(1, '#17060A');
+          ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = 'rgba(228,176,74,.6)'; ctx.lineWidth = 3; ctx.strokeRect(24, 24, W - 48, H - 48);
+          ctx.strokeStyle = 'rgba(228,176,74,.25)'; ctx.lineWidth = 1; ctx.strokeRect(36, 36, W - 72, H - 72);
+          ctx.fillStyle = '#F6CE78'; ctx.textAlign = 'center';
+          ctx.font = '700 54px Georgia, serif';
+          ctx.fillText('सत्य SATYA', W / 2, 110);
+          ctx.font = '28px Georgia, serif'; ctx.fillStyle = '#C9A98F';
+          ctx.fillText('Kundli that keeps its receipts', W / 2, 152);
+          ctx.fillStyle = '#F3E3C3';
+          const chartW = 760, chartH = Math.round(chartW * ch / cw);
+          ctx.fillRect((W - chartW) / 2 - 14, 190, chartW + 28, chartH + 28);
+          ctx.drawImage(img, (W - chartW) / 2, 204, chartW, chartH);
+          URL.revokeObjectURL(url);
+          ctx.fillStyle = '#F7EBDA'; ctx.font = '700 44px Georgia, serif';
+          ctx.fillText(String(state.profile.name || 'Satya'), W / 2, 190 + chartH + 80);
+          ctx.font = '30px Georgia, serif'; ctx.fillStyle = '#C9A98F';
+          ctx.fillText(`${c.ascendantSignName} Lagna · ${c.byName.Moon.signName} Moon · ${c.moonNakshatra.name}`, W / 2, 190 + chartH + 126);
+          ctx.font = '26px Georgia, serif';
+          ctx.fillText(`${(state.profile.birthDateTime || '').slice(0, 10)} · ${esc(state.profile.place || '')}`, W / 2, 190 + chartH + 168);
+          ctx.fillStyle = '#E4B04A'; ctx.font = '24px monospace';
+          ctx.fillText(`Hash ${DAILY.hash(String(state.profile.name) + c.ascendantSign + c.byName.Moon.sign)} · ${c.ayanamsaSystem} ${c.ayanamsa.toFixed(2)}°`, W / 2, H - 110);
+          ctx.fillStyle = '#C9A98F'; ctx.font = '24px Georgia, serif';
+          ctx.fillText('No meter · No wallet · No ads · No fear', W / 2, H - 70);
+          if (canvas.toBlob) canvas.toBlob(blob => {
+            if (!blob) { toast('Could not render the share card'); return; }
+            if (navigator.share && navigator.canShare) {
+              try {
+                const file = new File([blob], `satya-${kundliSlug()}.png`, { type: 'image/png' });
+                if (navigator.canShare({ files: [file] })) {
+                  navigator.share({ files: [file], title: 'Satya kundli' }).catch(() => downloadBlob(blob, `satya-share-${kundliSlug()}.png`));
+                  return;
+                }
+              } catch (err) { /* fall through to download */ }
+            }
+            downloadBlob(blob, `satya-share-${kundliSlug()}.png`);
+            toast('Share card downloaded');
+          }, 'image/png');
+          else toast('Image export is not supported in this browser');
+        } catch (err) { toast('Could not render the share card'); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); toast('Could not render the share card'); };
+      img.src = url;
+    } catch (err) { toast('Could not render the share card'); }
+  }
+
+  /** Fill the profile form from the device location (coordinates only — no network). */
+  function useMyLocation() {
+    if (!navigator.geolocation) { toast('Location is not available in this browser'); return; }
+    toast('Asking for location…');
+    navigator.geolocation.getCurrentPosition(pos => {
+      const lat = Math.round(pos.coords.latitude * 10000) / 10000;
+      const lon = Math.round(pos.coords.longitude * 10000) / 10000;
+      const latEl = document.getElementById('lat');
+      const lonEl = document.getElementById('lon');
+      if (latEl) latEl.value = lat;
+      if (lonEl) lonEl.value = lon;
+      // Coordinates do not identify a time zone offline. Do not silently keep
+      // the previous city's zone: that could overwrite the typed offset on save.
+      const zoneEl = document.getElementById('zoneId');
+      if (zoneEl) zoneEl.value = '';
+      const autoDst = document.querySelector('#profileForm [name="autoDst"]');
+      if (autoDst) autoDst.checked = false;
+      const placeSelect = document.getElementById('placeSelect');
+      if (placeSelect) placeSelect.value = '__custom';
+      // offset from the device timezone at the chosen birth date, as a starting
+      // point only; the user can correct it for the actual birthplace
+      try {
+        const dateInput = document.querySelector('#profileForm [name="date"]');
+        const timeInput = document.querySelector('#profileForm [name="time"]');
+        const when = `${(dateInput && dateInput.value) || '2000-01-01'}T${(timeInput && timeInput.value) || '12:00'}`;
+        const d = new Date(when);
+        const off = -d.getTimezoneOffset();
+        const tzEl = document.getElementById('tz');
+        if (tzEl) tzEl.value = off;
+        const hint = document.getElementById('tzHint');
+        if (hint) hint.textContent = `Coordinates ${lat}, ${lon} · device offset ${off} min for ${when}. Name the place and check the offset for its birth date.`;
+      } catch (err) {
+        const hint = document.getElementById('tzHint');
+        if (hint) hint.textContent = `Coordinates ${lat}, ${lon}. Name the place and check the UTC offset for its birth date.`;
+      }
+      toast('Location filled — name the place and check the UTC offset');
+    }, () => toast('Location was not shared — enter coordinates manually'), { timeout: 8000 });
+  }
+
   function refreshInstallButtons() {
     document.querySelectorAll('[data-action="install-app"]').forEach(b => {
       b.style.display = deferredInstall ? '' : 'none';
@@ -2463,6 +2783,35 @@
         break;
       }
       case 'chart-image': downloadChartImage(); break;
+      case 'share-card': downloadShareCard(); break;
+      case 'share-briefing': shareBriefing(); break;
+      case 'rel-type': state.relType = el.dataset.value || 'marriage'; render(); break;
+      case 'quick-ask': state.question = el.dataset.value || ''; render(); break;
+      case 'checkin-mood': {
+        const noteEl = document.getElementById('checkinNote');
+        if (noteEl) state.checkinNote = noteEl.value;
+        state.checkinMood = el.dataset.value || null;
+        render();
+        break;
+      }
+      case 'save-checkin': {
+        const noteEl = document.getElementById('checkinNote');
+        const mood = state.checkinMood || (L.journalFor(localToday()) || {}).mood || 'Steady';
+        const note = noteEl ? noteEl.value : (state.checkinNote || '');
+        L.addJournal({ date: localToday(), mood, note });
+        state.checkinMood = null;
+        state.checkinNote = null;
+        render(); toast('Check-in saved — ' + mood);
+        break;
+      }
+      case 'clear-checkin':
+        L.removeJournal(localToday());
+        state.checkinMood = null;
+        state.checkinNote = null;
+        render(); toast('Check-in removed');
+        break;
+      case 'learn-cat': state.learnCat = el.dataset.value || 'all'; render(); break;
+      case 'use-location': useMyLocation(); break;
       case 'ledger-filter': state.ledgerFilter = el.dataset.value || 'all'; render(); break;
       case 'install-app': {
         if (!deferredInstall) { toast('Install is not available right now — use your browser menu (Add to Home screen)'); break; }
@@ -2623,18 +2972,19 @@
       // what the app holds on them got an incomplete answer.
       case 'export-all': download('satya-backup.json', JSON.stringify({
         app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
-        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries()
-      }, null, 2)); toast('Backup exported (profile, partner, ledger)'); break;
+        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(), journal: L.getJournal()
+      }, null, 2)); toast('Backup exported (profile, partner, ledger, check-ins)'); break;
       case 'import-ledger': {
         openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
           <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
           <button class="btn primary block" type="submit">Import</button></form>
-          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, the saved partner and the ledger claims. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
+          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, the saved partner, the ledger claims and daily check-ins. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
         document.getElementById('importForm').addEventListener('submit', e => {
           e.preventDefault();
           let parsed;
           try { parsed = JSON.parse(String(new FormData(e.target).get('json'))); }
           catch (err) { toast('Invalid JSON'); return; }
+          if (!parsed || typeof parsed !== 'object') { toast('Invalid backup'); return; }
           const notes = [];
           // Validate by building the chart: buildChart throws on impossible latitude,
           // longitude, offset or date, which is the same gate the profile form uses.
@@ -2650,6 +3000,10 @@
           restore(parsed.partner, 'partner', p => L.savePartner(p), p => { state.partner = p; });
           const hasEntries = Array.isArray(parsed) || Array.isArray(parsed.entries);
           if (hasEntries) { const r = L.importEntries(String(new FormData(e.target).get('json'))); notes.push(`${r.added} claims`); }
+          if (Array.isArray(parsed.journal)) {
+            const r = L.importJournal(String(new FormData(e.target).get('json')));
+            notes.push(`${r.added} check-ins${r.rejected ? `, ${r.rejected} rejected` : ''}`);
+          }
           invalidateChartDerived();
           closeSheet(); render();
           toast(notes.length ? `Imported ${notes.join(', ')}` : 'Nothing importable in that file');
@@ -2671,7 +3025,7 @@
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase your birth profile, the saved partner, and all ledger claims from this device?')) {
+        if (confirm('Erase your birth profile, the saved partner, all ledger claims, and daily check-ins from this device?')) {
           // one call owns every key that stores a fact about a person, so a new
           // kind of stored data cannot be left behind by this button
           L.eraseAll();
@@ -2853,6 +3207,15 @@
     if (ev.target.id === 'questionInput') state.question = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
+    if (ev.target.id === 'checkinNote') state.checkinNote = ev.target.value;
+    if (ev.target.id === 'learnSearch') {
+      state.learnQuery = ev.target.value;
+      // re-render only the learn results, keeping focus in the search box
+      const pos = ev.target.selectionStart;
+      render();
+      const again = document.getElementById('learnSearch');
+      if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (err) {} }
+    }
   });
 
   render();

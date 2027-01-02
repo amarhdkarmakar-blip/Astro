@@ -13,6 +13,7 @@
 
 ## Core loops
 - **Utility loop:** birth profile → D1/D9 chart → Panchang/dasha → daily return without a purchase.
+- **Daily loop:** measured briefing → optional private check-in → streak/history, with no account or purchase.
 - **Evidence loop:** topic → rule-cited reading → "Verify determinism" → save claims to Ledger.
 - **Accountability loop:** date window passes → user confirms/refutes → accuracy scorecard + rule-level track record.
 - **Acquisition wedge:** paste any competitor's reading into Reading Audit → shareable transparency report.
@@ -27,7 +28,7 @@
 - **Trust:** reading-audit shares, refund rate (target: ~0 because there is no meter), D30 retention.
 - **Quality:** rule-level accuracy distribution, determinism hash stability = 100%.
 
-## Current surface (December 2026)
+## Current surface (January 2027)
 
 The principles above are unchanged; this is what actually ships against them.
 
@@ -38,6 +39,10 @@ The principles above are unchanged; this is what actually ships against them.
 | Calendar | Panchang month grid computed for the birth place: tithi at sunrise, nakshatra, festivals, month paging, day detail with Rahu Kaal |
 | Rashifal | All twelve Moon signs from the classical gochar table (Phaladeepika 26), each graha's house and classification printed, Rahu/Ketu marked disputed, counts rather than predictions |
 | Today | Landing screen: panchang at the birth place, the live sky with houses from Moon and Lagna, real changes since yesterday, classical transit flags with their rules, and the next exact contacts — with an explicit "no daily prediction" statement |
+| Daily briefing | Tara Bala from the birth nakshatra, Moon phase/illumination and bisected next new/full moons, Choghadiya/Hora/Rahu Kaal at a glance, date numbers with printed working and chart cross-checks, shareable briefing and PNG chart card |
+| Life timeline | Vimshottari mahadasha periods tiled through exactly 120 years, current period and progress highlighted, next change dated; no narrative forecast |
+| Learn | Free searchable source-labelled hub for grahas, signs, houses, 27 nakshatras, panchang limbs, dashas, yogas/doshas and concepts, with multilingual labels and multi-word search |
+| Check-ins | One optional mood/note per local day, consecutive-day streak, Ledger history, and `satya.journal.v1` included in backup, restore and erase-all |
 | Chart | D1 in four regional layouts (North Indian houses-fixed with tap-to-rotate; South Indian signs-fixed, Pisces top-left; East Indian split-corner frame; sidereal wheel with aspect chords), all drawn from one tested geometry module, full Shodashavarga, D9, 4 ayanamsas, whole-sign houses, KP Placidus cusps |
 | Strength | Shadbala in rupas vs the BPHS minimums with every sub-bala printed, Vimshopaka in all four Parashari schemes, Ashtakavarga (BAV + 337-bindu SAV) |
 | Time | Vimshottari to five levels, Yogini, Ashtottari + Shodashottari with each eligibility test shown, transits + Sade Sati, Varshphal |
