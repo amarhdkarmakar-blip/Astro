@@ -338,6 +338,42 @@
     return state.dashaDepth.data;
   }
 
+  /** A ledger claim is due when its checkable window has fully passed. */
+  function isDueEntry(e, today) {
+    const day = today || todayLocal();
+    return !!(e && e.status === 'pending' && e.window && e.window.end && e.window.end < day);
+  }
+  function dueEntries() {
+    return L.getEntries().filter(e => isDueEntry(e));
+  }
+
+  function fmtDateMs(ms) {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+
+  /** Elapsed share of a dasha period at `atMs`, clamped to 0–100%. */
+  function periodProgress(node, atMs) {
+    const at = isFinite(atMs) ? atMs : Date.now();
+    if (!node || !isFinite(node.start) || !isFinite(node.end) || node.end <= node.start) {
+      return { percent: 0, daysRemaining: null, beforeStart: false };
+    }
+    const percent = Math.max(0, Math.min(100, (at - node.start) / (node.end - node.start) * 100));
+    return {
+      percent: Math.round(percent * 10) / 10,
+      daysRemaining: Math.max(0, Math.ceil((node.end - at) / 86400000)),
+      beforeStart: at < node.start
+    };
+  }
+
+  function fmtCountdown(minutes) {
+    if (!isFinite(minutes) || minutes == null) return '—';
+    const m = Math.max(0, Math.round(minutes));
+    if (m < 60) return m + ' min';
+    const h = Math.floor(m / 60);
+    const rest = m % 60;
+    return rest ? `${h}h ${String(rest).padStart(2, '0')}m` : `${h}h`;
+  }
+
   /** Birth-time sensitivity, computed once per profile (it rebuilds ~40 charts). */
   function sensitivityData() {
     const key = profileKey(state.profile);
@@ -1353,6 +1389,49 @@
     const labelBlock = t.labels.length
       ? t.labels.map(l => `<div class="kv"><span class="k">${esc(l.name)}</span><span class="v tiny ${l.tone === 'good' ? 'gold-text' : 'muted'}">${esc(l.tone)}</span></div>`).join('')
       : '<p class="small muted">No classical transit flag applies today. That is the usual answer, and it is not a bad one.</p>';
+    // "Right now, measured": the instant inside the local day, the running
+    // classical day-part, the Moon's phase geometry, how far the current
+    // Vimshottari periods have elapsed, and any Ledger window that has run
+    // its course. Facts and clocks only — this card makes no claim about
+    // how the day will go, and says so.
+    const live = t.live || {};
+    const phase = live.moonPhase || {};
+    const hora = live.hora || null;
+    const chog = live.choghadiya || null;
+    let dashaNow = null;
+    try { dashaNow = dashaData(); } catch (err) { dashaNow = null; }
+    const chain = dashaNow && dashaNow.vimsottari ? dashaNow.vimsottari.chain : [];
+    const maha = chain[0] || null;
+    const antar = chain[1] || null;
+    const mahaProg = periodProgress(maha, t.at);
+    const antarProg = periodProgress(antar, t.at);
+    const due = dueEntries();
+    const arcPct = live.percent == null ? null : Math.max(0, Math.min(100, live.percent));
+    const arcRow = arcPct == null
+      ? `<p class="tiny muted" style="margin-top:5px">${live.segment === 'night' && live.minutesToEnd != null
+          ? `Night segment · sunrise in <strong>${esc(fmtCountdown(live.minutesToEnd))}</strong> (at ${esc(live.endsAt || p.sunrise || '—')})`
+          : 'No sunrise/sunset segment is available at this latitude today, so no day arc is shown.'}</p>`
+      : `<div class="bar live-bar" role="img" aria-label="${esc(live.segment === 'day' ? 'Daylight' : 'Night')} is ${esc(Math.round(arcPct))}% elapsed"><span style="width:${arcPct}%"></span></div>
+         <div class="row between tiny muted" style="margin-top:4px"><span>${esc(live.segment === 'day' ? 'sunrise ' + (p.sunrise || '') : 'sunset ' + (p.sunset || ''))}</span><span>${esc(Math.round(arcPct))}% · ${esc(live.segment)} ends ${esc(live.endsAt || '—')}${live.minutesToEnd != null ? ' · in ' + esc(fmtCountdown(live.minutesToEnd)) : ''}</span></div>`;
+    const liveCard = `
+      <div class="card jump-target" id="today-live" tabindex="-1">
+        <div class="card-head"><h2>अभी · Right now, measured</h2><span class="pill gold num">${esc(live.localTime || '')} ${esc(live.segment || '')}</span></div>
+        ${arcRow}
+        <div style="margin-top:8px">
+          ${phase.name ? `<div class="kv"><span class="k">Moon phase</span><span class="v tiny">${esc(phase.name)} · ${esc(phase.illumination)}% lit · ${esc(phase.elongation)}° from the Sun${phase.daysToNextExact != null ? ` · ${phase.daysToNextExact === 0 ? 'exact phase now' : 'next exact phase in ~' + esc(phase.daysToNextExact) + 'd'}` : ''}</span></div>` : ''}
+          ${hora ? `<div class="kv"><span class="k">Hora (planetary hour)</span><span class="v tiny">${esc(DEVA[hora.lord || hora.name] || '')} ${esc(hora.lord || hora.name)} · ${esc(hora.start)}–${esc(hora.end)}</span></div>` : ''}
+          ${chog ? `<div class="kv"><span class="k">Choghadiya (${esc(live.choghadiyaPeriod || '')})</span><span class="v tiny">${esc(chog.deva || '')} ${esc(chog.name)} · ${esc(chog.quality || '')} · lord ${esc(chog.lord || '—')} · ${esc(chog.start)}–${esc(chog.end)}</span></div>` : ''}
+          <div class="kv"><span class="k">Rahu Kaal</span><span class="v tiny ${live.rahuKaalActive ? 'gold-text' : ''}">${live.rahuKaalActive ? 'Active now' : 'Not now'} · ${esc(live.rahuKaal || p.rahuKaal || '—')}</span></div>
+          ${maha ? `<div class="kv" style="border-bottom:0;padding-bottom:2px"><span class="k">Vimshottari now</span><span class="v tiny">${chain.slice(0, 3).map(x => esc(x.lord)).join(' › ')}</span></div>
+          <div class="tiny muted row between"><span>${esc(maha.lord)} mahadasha · ${esc(mahaProg.percent)}% elapsed</span><span class="num">ends ${esc(fmtDateMs(maha.end))}</span></div>
+          <div class="bar live-bar slim" role="img" aria-label="${esc(maha.lord)} mahadasha is ${esc(mahaProg.percent)} percent elapsed"><span style="width:${mahaProg.percent}%"></span></div>
+          ${antar ? `<div class="tiny muted row between" style="margin-top:5px"><span>${esc(antar.lord)} antar · ${esc(antarProg.percent)}% elapsed</span><span class="num">ends ${esc(fmtDateMs(antar.end))}${antarProg.daysRemaining != null ? ' · in ' + esc(antarProg.daysRemaining) + 'd' : ''}</span></div>
+          <div class="bar live-bar slim" role="img" aria-label="${esc(antar.lord)} antardasha is ${esc(antarProg.percent)} percent elapsed"><span style="width:${antarProg.percent}%"></span></div>` : ''}` : ''}
+          <div class="kv" style="margin-top:6px"><span class="k">Ledger windows passed</span><span class="v tiny ${due.length ? 'gold-text' : 'muted'}">${due.length ? `<strong>${due.length} claim${due.length === 1 ? '' : 's'} ready to resolve</strong>` : 'None — nothing is waiting on an outcome'}</span></div>
+        </div>
+        ${due.length ? `<button class="btn sm block" style="margin-top:9px" type="button" data-action="goto" data-tab="ledger" data-focus="ledger-due" data-filter="due">Resolve ${due.length} due claim${due.length === 1 ? '' : 's'} in the Ledger</button>` : ''}
+        <p class="tiny muted" style="margin-top:7px">Measured, not predicted: hora and choghadiya are classical divisions of this place's day, and the dasha bars show elapsed time — none of it says the day will be good or bad.</p>
+      </div>`;
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
     // The banner names the sample profile — that is state.profile (the default
     // when nothing is saved), not `p`, which above is the panchang.
@@ -1385,7 +1464,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Today'], ['today-glance', 'At a glance'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Today'], ['today-live', 'Right now'], ['today-glance', 'At a glance'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
       <div class="card gold jump-target" id="today-top">
         <div class="row between wrap">
           <div><div class="tiny muted" style="letter-spacing:2px">\u0965 \u0926\u0948\u0928\u093f\u0915 \u0965</div>
@@ -1423,9 +1502,11 @@
         <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.${state.todayPlace ? ' The panchang and calendar above follow your current place; your natal houses still come from the birth place and time.' : ''}</p>
       </div>
 
+      ${liveCard}
       ${glanceCard(c, t, d)}
       ${dayNumbersCard(d)}
       ${checkinCard()}
+
       <div class="card sky-teaser">
         <div class="row between wrap">
           <div><strong>Looking at the actual sky?</strong><div class="tiny muted">Moon phase, horizon and exact observing times · no interpretation</div></div>
@@ -1498,13 +1579,13 @@
     const selPlanets = sel.planets.length
       ? sel.planets.map(n => {
           const pl = c.byName[n];
-          return `<div class="kv"><span class="v">${n}${pl.retrograde ? ' ℞' : ''} · ${pl.dignity}</span><span class="k num">${pl.signName} ${pl.formattedDegree}</span></div>`;
+          return `<div class="kv"><span class="v"><button class="planet-btn" type="button" data-action="planet" data-value="${esc(n)}" aria-label="Inspect ${esc(n)}">${esc(n)}</button>${pl.retrograde ? ' ℞' : ''} · ${pl.dignity}</span><span class="k num">${pl.signName} ${pl.formattedDegree}</span></div>`;
         }).join('')
       : '<p class="small muted">No graha in this house. Its lord is ' + sel.lord + '.</p>';
 
     return `
       <div class="section-title">जन्म विवरण · Birth profile</div>
-      <div class="card gold">
+      <div class="card gold jump-target" id="chart-profile" tabindex="-1">
         <div class="row between">
           <div>
             <div class="tiny muted" style="letter-spacing:2px">॥ जन्म कुंडली ॥</div>
@@ -1533,7 +1614,7 @@
       </div>
 
       <div class="section-title">कुंडली · ${dsp.varga ? dsp.varga.varga + ' ' + dsp.varga.label : 'D1 Rashi'} chart</div>
-      <div class="card">
+      <div class="card jump-target" id="chart-main" tabindex="-1">
         <div class="row wrap varga-row" style="margin-bottom:10px">
           ${Object.values(G.VARGAS).map(v => `<button class="btn sm ${state.varga === v.key ? 'primary' : ''}" data-action="varga" data-value="${v.key}" title="${esc(v.note)}">${v.key} <span class="deva">${v.deva}</span></button>`).join('')}
         </div>
@@ -1567,7 +1648,7 @@
 
       ${timelineCard(c)}
 
-      <div class="card">
+      <div class="card jump-target" id="chart-birth-panchang" tabindex="-1">
         <div class="card-head"><h2>जन्म पंचांग · Panchang at birth</h2><span class="pill">${esc(birthPanch.weekday)}</span></div>
         <div class="kv"><span class="k">Tithi</span><span class="v">${esc(birthPanch.tithi)}</span></div>
         <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(birthPanch.nakshatra)} · ${esc(birthPanch.nakshatraLord)}</span></div>
@@ -1578,22 +1659,23 @@
 
       ${numerologyCard(c)}
 
-      <div class="card">
+      <div class="card jump-target" id="chart-house" tabindex="-1">
         <div class="card-head"><h2>House ${sel.house} · ${esc(sel.signName)}</h2><span class="pill">Lord ${sel.lord}</span></div>
         ${selPlanets}
       </div>
 
-      <div class="card">
+      <div class="card jump-target" id="chart-grahas" tabindex="-1">
         <div class="card-head"><h2>Graha positions</h2><span class="pill teal">${esc(c.ayanamsaSystem)} · ${c.ayanamsa.toFixed(2)}°</span></div>
         <div class="planet-list">
           ${c.planets.map(pl => `<div class="planet-item">
-            <div><span class="pname">${DEVA[pl.name] || ''} ${pl.name}</span>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house} · D9 ${E.SIGNS[pl.d9Sign].short} · KP ${esc(DSH.kpChain(pl.longitude).chain[1].lord)}</div></div>
+            <div><button class="planet-btn pname" type="button" data-action="planet" data-value="${esc(pl.name)}" aria-label="Inspect ${esc(pl.name)}">${DEVA[pl.name] || ''} ${pl.name}</button>${pl.retrograde ? ' <span class="retro-tag">℞</span>' : ''}<div class="pmeta">${esc(pl.signName)} · H${pl.house} · D9 ${E.SIGNS[pl.d9Sign].short} · KP ${esc(DSH.kpChain(pl.longitude).chain[1].lord)}</div></div>
             <div style="text-align:right"><div class="num small">${pl.formattedDegree}</div><div class="tiny muted">${esc(pl.nakshatra.name)}</div></div>
           </div>`).join('')}
         </div>
+        <p class="tiny muted" style="margin-top:6px">Tap any graha name for its full receipt — dispositor, conjunctions, whole-sign aspects, KP chain and both strength scores.</p>
       </div>
 
-      <div class="card">
+      <div class="card jump-target" id="chart-vargas" tabindex="-1">
         <div class="card-head"><h2>षोडशवर्ग · Divisional charts</h2><span class="pill gold">${Object.keys(G.VARGAS).length} vargas</span></div>
         <div class="grid2">
           ${Object.values(G.VARGAS).map(v => {
@@ -1659,7 +1741,7 @@
   function sensitivityCard(s) {
     const show = s.samples.filter(x => [-60, -30, 0, 30, 60].includes(x.offset));
     return `<div class="section-title">जन्म समय संवेदनशीलता · Birth-time sensitivity</div>
-      <div class="card ${s.stable ? 'teal' : ''}">
+      <div class="card jump-target ${s.stable ? 'teal' : ''}" id="chart-sensitivity" tabindex="-1">
         <div class="card-head"><h2>${s.stable ? 'This chart is time-stable' : 'This chart depends on your clock'}</h2>
           <span class="pill ${s.stable ? 'teal' : 'gold'}">tested ±60 min</span></div>
         <p class="small">${esc(s.verdict)}</p>
@@ -1782,7 +1864,7 @@
     };
     const r = state.matchResult;
     const kootaTable = r ? `
-      <div class="card">
+      <div class="card jump-target" id="match-kootas" tabindex="-1">
         <div class="card-head"><h2>अष्टकूट · The eight kootas</h2><span class="pill gold num">${r.total}/36</span></div>
         <div class="bar" style="margin-bottom:10px"><span style="width:${r.percent}%"></span></div>
         ${r.kootas.map(k => `<div class="koota ${k.points / k.max < 0.5 ? 'weak' : ''}">
@@ -1829,14 +1911,14 @@
       : 'Ashtakoota is the classical marriage matching. For ' + state.relType + ', read the chart overlay and shared dasha clock below — the 36-guna total is still shown for reference, but it is not a score for this relationship.';
     return `
       <div class="section-title">मिलान · Compatibility (Ashtakoota)</div>
-      <div class="card gold">
+      <div class="card gold jump-target" id="match-top" tabindex="-1">
         <h1>36 gunas, shown in full.</h1>
         <p class="small muted" style="margin-top:5px">${esc(relNote)}</p>
         <div class="row wrap" style="margin-top:10px" role="group" aria-label="Relationship type">
           ${relTypes.map(([k, label]) => `<button class="btn sm ${state.relType === k ? 'primary' : ''}" type="button" data-action="rel-type" data-value="${k}" aria-pressed="${state.relType === k ? 'true' : 'false'}">${label}</button>`).join('')}
         </div>
       </div>
-      <div class="card">
+      <div class="card jump-target" id="match-partner" tabindex="-1">
         <div class="card-head"><h2>Partner's birth details</h2><button class="btn sm ghost" data-action="copy-my-details">Copy mine</button></div>
         <form id="matchForm">
           <label class="field"><span>Name</span><input name="name" value="${esc(p.name || '')}" maxlength="40" required></label>
@@ -1870,7 +1952,7 @@
   function ashtakavargaCard(sv) {
     const max = Math.max(...sv.houses.map(h => h.points));
     return `<div class="section-title">अष्टकवर्ग · Ashtakavarga</div>
-      <div class="card">
+      <div class="card jump-target" id="chart-ashtakavarga" tabindex="-1">
         <div class="card-head"><h2>Sarvashtakavarga by house</h2><span class="pill gold num">${sv.total} bindus · avg ${sv.average}</span></div>
         ${sv.houses.map(h => `<div class="sav-row">
           <span class="sav-house num">H${h.house}<em class="deva">${esc(h.signShort)}</em></span>
@@ -1889,7 +1971,7 @@
   function prashnaCard(p) {
     if (!p) return '';
     const tone = w => w > 0 ? 'teal' : w < 0 ? 'danger' : '';
-    return `<div class="section-title">प्रश्न कुंडली · Prashna chart</div>
+    return `<div class="section-title jump-target" id="ask-prashna" tabindex="-1">प्रश्न कुंडली · Prashna chart</div>
       <div class="card ${p.score >= 55 ? 'teal' : p.score < 45 ? 'danger' : ''}">
         <div class="row between wrap">
           <h2 style="margin:0">${esc(p.verdict)}</h2>
@@ -1970,7 +2052,7 @@
 
     return `
       <div class="section-title">प्रश्न · Ask your chart</div>
-      <div class="card gold">
+      <div class="card gold jump-target" id="ask-top" tabindex="-1">
         <h1>Ask, but show your working.</h1>
         <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. A deterministic rule engine reads your chart and prints its evidence.</p>
         <div class="row wrap" style="margin-top:12px">${topics}</div>
@@ -1997,9 +2079,12 @@
       ${journal.length ? journal.slice(0, 14).map(j => `<div class="kv"><span class="k num">${esc(j.date)} · <strong>${esc(j.mood)}</strong></span><span class="v tiny muted">${esc(j.note || '')}</span></div>`).join('') : '<p class="small muted">No check-ins yet. Add one from the Today screen — one word a day, on this device only.</p>'}
       <p class="tiny muted" style="margin-top:7px">Descriptions, not diagnoses. Erased with “Erase everything”.</p>
     </div>`;
-    const counts = { all: entries.length, pending: s.pending, confirmed: s.correct, not_happened: s.resolved - s.correct };
-    const filter = ['all', 'pending', 'confirmed', 'not_happened'].includes(state.ledgerFilter) ? state.ledgerFilter : 'all';
-    const visible = filter === 'all' ? entries : entries.filter(e => e.status === filter);
+    const due = entries.filter(e => isDueEntry(e));
+    const counts = { all: entries.length, pending: s.pending, due: due.length, confirmed: s.correct, not_happened: s.resolved - s.correct };
+    const filter = ['all', 'pending', 'due', 'confirmed', 'not_happened'].includes(state.ledgerFilter) ? state.ledgerFilter : 'all';
+    const visible = filter === 'all' ? entries
+      : filter === 'due' ? due
+      : entries.filter(e => e.status === filter);
     const filterBtn = (v, label) => `<button class="btn sm ${filter === v ? 'primary' : ''}" data-action="ledger-filter" data-value="${v}" aria-pressed="${filter === v}">${label} <span class="num">${counts[v]}</span></button>`;
     const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
       `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
@@ -2012,7 +2097,7 @@
         `<div class="kv"><span class="k"><code>${esc(rule)}</code></span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
     return `
       <div class="section-title">पंजी · Prediction Ledger</div>
-      <div class="card gold">
+      <div class="card gold" id="ledger-top" tabindex="-1">
         <h1>Every reading keeps its receipts.</h1>
         <p class="small muted" style="margin-top:5px">Claims are timestamped with a checkable window. When the window passes, mark what actually happened — accuracy is computed openly on this device.</p>
         <div class="grid3" style="margin-top:12px">
@@ -2031,9 +2116,9 @@
         <button class="btn sm danger" data-action="clear-ledger">Clear ledger</button>
       </div>
       <div class="row wrap" style="margin-bottom:10px" role="group" aria-label="Filter claims by outcome">
-        ${filterBtn('all', 'All')} ${filterBtn('pending', 'Awaiting')} ${filterBtn('confirmed', 'Happened')} ${filterBtn('not_happened', 'Did not')}
+        ${filterBtn('all', 'All')} ${filterBtn('pending', 'Awaiting')} ${filterBtn('due', 'Due to resolve')} ${filterBtn('confirmed', 'Happened')} ${filterBtn('not_happened', 'Did not')}
       </div>
-      <div class="section-title">${filter === 'all' ? `Logged claims (${entries.length})` : `Showing ${visible.length} of ${entries.length} claims`}</div>
+      <div class="section-title jump-target" id="ledger-due" tabindex="-1">${filter === 'all' ? `Logged claims (${entries.length})` : filter === 'due' ? `Due to resolve (${visible.length}) — their windows have passed` : `Showing ${visible.length} of ${entries.length} claims`}</div>
       ${entries.length ? (visible.length ? visible.map(e => `
         <div class="entry ${esc(e.status)}">
           <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
@@ -2056,7 +2141,7 @@
     const a = state.auditResult;
     return `
       <div class="section-title">परीक्षा · Reading Audit</div>
-      <div class="card gold">
+      <div class="card gold jump-target" id="audit-top" tabindex="-1">
         <h1>Before you pay anyone for a reading…</h1>
         <p class="small muted" style="margin-top:5px">Paste a prediction from another app or astrologer. Satya checks it against your chart and flags fear framing, spend pressure and guaranteed claims.</p>
         <label class="field" style="margin-top:11px"><span>Pasted reading</span>
@@ -2367,7 +2452,7 @@
     const d = derivedData(c);
     const kind = CT.KINDS.find(k => k.key === d.kind) || CT.KINDS[0];
     return `<div class="section-title">\u0935\u094d\u092f\u0941\u0924\u094d\u092a\u0928\u094d\u0928 \u0915\u0941\u0902\u0921\u0932\u0940 \u00b7 Derived charts</div>
-      <div class="card">
+      <div class="card jump-target" id="chart-derived" tabindex="-1">
         <div class="card-head"><h2>One sky, five ways of looking at it</h2><span class="pill">${esc(kind.deva)} ${esc(kind.label)}</span></div>
         <div class="row wrap" style="gap:6px;margin-bottom:10px">
           ${CT.KINDS.map(k => `<button class="btn sm ${state.derived === k.key ? 'primary' : ''}" data-action="derived" data-value="${k.key}" title="${esc(k.note)}" aria-pressed="${state.derived === k.key}">${esc(k.label)}</button>`).join('')}
@@ -3238,7 +3323,20 @@
     { title: 'Birth-time certainty & sensitivity', hint: 'More · honesty about time', tab: 'more', target: 'more-certainty', q: 'birth time unknown certainty sensitivity lagna window minutes flips provisional rectification' },
     { title: 'Language / interface language', hint: 'More', tab: 'more', target: 'more-language', q: 'language hindi odia tamil telugu bengali translate interface' },
     { title: 'Your kundlis (family)', hint: 'Saved charts on this device', action: 'manage-profiles', q: 'family kundlis multiple profiles saved people partner children switch new add delete yours' },
-    { title: 'Export, backup & erase', hint: 'More · your data', tab: 'more', target: 'more-data', q: 'export pdf backup download share print report json erase privacy data delete all' }
+    { title: 'Export, backup & erase', hint: 'More · your data', tab: 'more', target: 'more-data', q: 'export pdf backup download share print report json erase privacy data delete all' },
+    { title: 'Right now, measured', hint: 'Today · day arc, hora, choghadiya, Moon phase, dasha progress', tab: 'today', target: 'today-live', q: 'right now measured live day arc hora choghadiya moon phase rahu kaal active dasha progress elapsed due claims' },
+    { title: 'Birth profile', hint: 'Chart · your saved details', tab: 'chart', target: 'chart-profile', q: 'profile birth details edit name place ayanamsa certainty saved' },
+    { title: 'Derived charts — one sky, five views', hint: 'Chart · harmonic · draconic · progressions · solar arc', tab: 'chart', target: 'chart-derived', q: 'derived harmonic draconic secondary progression solar arc formula views' },
+    { title: 'Panchang at birth', hint: 'Chart · the day you were born', tab: 'chart', target: 'chart-birth-panchang', q: 'panchang at birth tithi nakshatra sunrise born day limbs' },
+    { title: 'Selected house — lord & grahas', hint: 'Chart · tap a house to inspect', tab: 'chart', target: 'chart-house', q: 'selected house lord inspect tap occupied grahas' },
+    { title: 'Graha positions — tap a graha for its receipt', hint: 'Chart · planet inspector', tab: 'chart', target: 'chart-grahas', q: 'graha positions planets degrees dignity nakshatra inspector tap receipt dispositor ruled houses aspects' },
+    { title: 'Every varga Lagna in one table', hint: 'Chart · divisional quick table', tab: 'chart', target: 'chart-vargas', q: 'varga lagna table every division list shodashavarga quick' },
+    { title: 'Birth-time sensitivity (±60 min)', hint: 'Chart · what flips near your stated time', tab: 'chart', target: 'chart-sensitivity', q: 'sensitivity sixty minutes lagna changes house flips stated time chart' },
+    { title: "Partner's birth details", hint: 'Match · the second profile', tab: 'match', target: 'match-partner', q: 'partner details spouse second birth profile matching form' },
+    { title: 'Due claims — windows passed', hint: 'Ledger · ready to resolve', tab: 'ledger', target: 'ledger-due', filter: 'due', q: 'due resolve overdue pending outcome happened windows passed waiting claims' },
+    { title: 'Current place for Today', hint: 'Today · where I am now', tab: 'today', target: 'today-top', q: 'current place where i am location today here panchang place tap' },
+    { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
+
   ];
 
   function renderSearchResults(query) {
@@ -3251,7 +3349,7 @@
     host.innerHTML = hits.length ? `<div class="stack">${hits.map(e => {
       const attrs = e.action
         ? `data-action="${esc(e.action)}"`
-        : `data-action="goto" data-tab="${esc(e.tab || 'today')}"${e.target ? ` data-target="${esc(e.target)}"` : ''}${e.varga ? ` data-varga="${esc(e.varga)}"` : ''}${e.style ? ` data-style="${esc(e.style)}"` : ''}${e.topic ? ` data-topic="${esc(e.topic)}"` : ''}`;
+        : `data-action="goto" data-tab="${esc(e.tab || 'today')}"${e.target ? ` data-target="${esc(e.target)}" data-focus="${esc(e.target)}"` : ''}${e.filter ? ` data-filter="${esc(e.filter)}"` : ''}${e.varga ? ` data-varga="${esc(e.varga)}"` : ''}${e.style ? ` data-style="${esc(e.style)}"` : ''}${e.topic ? ` data-topic="${esc(e.topic)}"` : ''}`;
       return `<button class="btn block search-hit" type="button" ${attrs}><span><strong>${esc(e.title)}</strong><br><span class="tiny muted">${esc(e.hint)}</span></span><span aria-hidden="true">→</span></button>`;
     }).join('')}</div>`
       : `<p class="small muted">Nothing matches “${esc(query)}”. Try a tool (“panchang”), a chart (“d9”), or a worry (“sade sati”).</p>`;
@@ -3265,6 +3363,70 @@
       <p class="tiny muted" style="margin-top:10px">Every result is a real computed screen already in this app — no ads, no unlock wall. Press Ctrl+K anywhere to open this.</p>
     `);
     renderSearchResults('');
+  }
+
+  /* ---------------- Planet inspector: one graha, full receipt ---------------- */
+  function planetSheet(name) {
+    const c = safeChart();
+    const pl = c.byName[name];
+    if (!pl) { toast('That graha is not in this chart'); return; }
+    const sun = c.byName.Sun;
+    const sepSun = name === 'Sun' || !sun ? null
+      : Math.round(Math.abs((((pl.longitude - sun.longitude) % 360) + 540) % 360 - 180) * 100) / 100;
+    const signLord = E.SIGNS[pl.sign].lord;
+    const signLordPl = c.byName[signLord];
+    const houseLord = c.houses[pl.house - 1].lord;
+    const houseLordPl = c.byName[houseLord];
+    const owns = c.houses.filter(h => h.lord === name)
+      .map(h => `H${h.house} ${h.signName}`);
+    const nak = pl.nakshatra || E.nakshatraFor(pl.longitude);
+    const kp = DSH.kpChain(pl.longitude);
+
+    // Whole-sign Parashari drishti: every graha aspects the 7th from itself;
+    // Mars adds the 4th and 8th, Jupiter the 5th and 9th, Saturn the 3rd and 10th.
+    const aspectOffsets = g => {
+      const set = [7];
+      if (g === 'Mars') set.push(4, 8);
+      if (g === 'Jupiter') set.push(5, 9);
+      if (g === 'Saturn') set.push(3, 10);
+      return set;
+    };
+    const houseOffset = (from, to) => ((to - from + 12) % 12) + 1;
+    const conjunctions = c.planets.filter(q => q.name !== name && q.house === pl.house)
+      .map(q => q.name);
+    const thrown = c.planets
+      .filter(q => q.name !== name && q.house !== pl.house && aspectOffsets(name).includes(houseOffset(pl.house, q.house)))
+      .map(q => `${q.name} (H${q.house}, ${houseOffset(pl.house, q.house)}th from here)`);
+    const received = c.planets
+      .filter(q => q.name !== name && q.house !== pl.house && aspectOffsets(q.name).includes(houseOffset(q.house, pl.house)))
+      .map(q => `${q.name} (H${q.house})`);
+
+    let shad = null;
+    let vim = null;
+    try { const sb = shadbalaData(c); shad = (sb.ranked || []).find(p => p.name === name) || null; } catch (err) { shad = null; }
+    try { const vv = vimshopakaData(c); vim = (vv.ranked || []).find(p => p.name === name) || null; } catch (err) { vim = null; }
+
+    const row = (k, v) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny" style="text-align:right;max-width:62%">${v}</span></div>`;
+    openSheet(`<div class="sheet-head"><h2>${esc(DEVA[name] || '')} ${esc(name)}</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <div class="row wrap" style="margin-bottom:8px">
+        <span class="pill gold">${esc(pl.signName)} · H${pl.house}</span>
+        <span class="pill">${esc(pl.dignity || '—')}</span>
+        ${pl.retrograde ? '<span class="pill danger">℞ retrograde</span>' : '<span class="pill teal">direct</span>'}
+      </div>
+      ${row('Position', `${esc(pl.signName)} ${esc(pl.formattedDegree)} · ${esc((Math.round(pl.longitude * 100) / 100).toFixed(2))}° absolute`)}
+      ${row('House & lord', `House ${pl.house} (${esc(c.houses[pl.house - 1].signName)}) · lord ${esc(DEVA[houseLord] || '')} ${esc(houseLord)}${houseLordPl ? ` in ${esc(houseLordPl.signName)}, H${houseLordPl.house}` : ''}`)}
+      ${row('Sign lord (dispositor)', `${esc(DEVA[signLord] || '')} ${esc(signLord)}${signLordPl ? ` in ${esc(signLordPl.signName)}, H${signLordPl.house}` : ''}`)}
+      ${row('Rules', owns.length ? esc(owns.join(' · ')) : 'Rahu/Ketu rule no sign in this scheme')}
+      ${row('Nakshatra', `${esc(nak.name)} pada ${esc(nak.pada)} · lord ${esc(nak.lord)}`)}
+      ${row('Navamsa (D9)', `${esc(E.SIGNS[pl.d9Sign].name)}${pl.d9Sign === pl.sign ? ' · vargottama (same sign in D1 and D9)' : ''}`)}
+      ${row('KP chain', esc(kp.path))}
+      ${sepSun != null ? row('Distance from the Sun', `${esc(sepSun)}°${name === 'Mercury' && sepSun < 14 ? ' · inside the 14° range Satya treats as combust for Mercury' : ''}`) : ''}
+      ${row('With it in H' + pl.house, conjunctions.length ? esc(conjunctions.join(', ')) : 'Nothing — it stands alone in this house')}
+      ${row('Aspects it throws (whole-sign)', thrown.length ? esc(thrown.join(' · ')) : 'No other graha in its 7th/special-aspect houses')}
+      ${row('Aspected by', received.length ? esc(received.join(' · ')) : 'No graha aspects this house')}
+      ${shad ? row('Shadbala', `${esc(shad.rupas.toFixed(2))} rupas · ${esc(shad.ratio.toFixed(2))}× its minimum · rank ${esc(shad.rank)} of 7`) : ''}
+      ${vim ? row('Vimshopaka (16-varga)', `${esc(vim.schemes.shodashavarga.score.toFixed(2))} / 20 · ${esc(vim.schemes.shodashavarga.grade.label)} · rank ${esc(vim.rank)} of 7`) : ''}
+      <p class="tiny muted" style="margin-top:9px">Placements are computed from your birth profile in the ${esc(c.ayanamsaSystem || state.profile.ayanamsa)} ayanamsa; aspects are whole-sign Parashari drishti. This sheet prints the geometry — what it means is interpretation, and Satya will not sell you the meaning by the minute.</p>`);
   }
 
   function shortcutsSheet() {
@@ -3375,14 +3537,16 @@
         break;
       }
       case 'open-search': searchSheet(); break;
+      case 'search-go':
       case 'goto': {
         closeSheet();
         state.tab = el.dataset.tab || state.tab;
+        if (el.dataset.filter) state.ledgerFilter = el.dataset.filter;
         if (el.dataset.varga) { state.varga = el.dataset.varga; state.rotate = 1; state.selectedHouse = 1; }
         if (el.dataset.style) state.chartStyle = el.dataset.style;
         if (el.dataset.topic) { state.topic = el.dataset.topic; state.reading = null; }
         render();
-        const targetId = el.dataset.target || '';
+        const targetId = el.dataset.target || el.dataset.focus || '';
         const target = targetId ? document.getElementById(targetId) : null;
         if (target) {
           if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
@@ -3423,6 +3587,7 @@
         break;
       }
       case 'close-sheet': closeSheet(); break;
+      case 'planet': planetSheet(el.dataset.value); break;
       case 'style': state.chartStyle = el.dataset.value; render(); break;
       case 'derived': state.derived = el.dataset.value; state.derivedCache = null; render(); break;
       case 'jaimini-rahu': state.jaiminiRahu = el.dataset.value === '1'; render(); break;
@@ -3949,7 +4114,8 @@
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') closeSheet();
     trapSheetFocus(ev);
-    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'k' || ev.key === 'K')) {
+    // Ctrl/⌘+K: Find anything, from anywhere — even while typing elsewhere.
+    if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 'k') {
       ev.preventDefault();
       searchSheet();
       return;
