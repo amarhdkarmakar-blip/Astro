@@ -207,6 +207,34 @@
     return pos;
   }
 
+  /**
+   * Sidereal longitude of one graha at a Julian day — the same arithmetic as
+   * siderealPositions(), for scan loops that only need one body (Sade Sati,
+   * transit boundaries, year-ahead contacts). Computing all eleven bodies for
+   * every daily sample was the single largest cost of opening the More tab.
+   */
+  function grahaLongitude(graha, jd, ayanamsaSystem) {
+    const ay = ayanamsa(jd, ayanamsaSystem);
+    // same arithmetic as siderealPositions(): Ketu is taken from the tropical node + 180
+    if (graha === 'Ketu') return mod(mod(moonNodeLongitude(jd) + 180, 360) - ay, 360);
+    const tropical = graha === 'Sun' ? sunLongitude(jd)
+      : graha === 'Moon' ? moonLongitude(jd)
+        : graha === 'Rahu' ? moonNodeLongitude(jd)
+          : planetGeocentricLongitude(graha, jd);
+    return mod(tropical - ay, 360);
+  }
+
+  /** Retrograde flag of one graha, from its motion over one day. */
+  function grahaRetrograde(graha, jd, ayanamsaSystem) {
+    if (graha === 'Rahu' || graha === 'Ketu') return true;
+    const a = grahaLongitude(graha, jd, ayanamsaSystem);
+    const b = grahaLongitude(graha, jd + 1, ayanamsaSystem);
+    let delta = b - a;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    return delta < 0;
+  }
+
   /** Sidereal (nirayana) longitudes for the 9 Vedic grahas. */
   function siderealPositions(jd, ayanamsaSystem) {
     const ay = ayanamsa(jd, ayanamsaSystem);
@@ -460,7 +488,8 @@
     DEG, RAD, SIGNS, GRAHAS, NAKSHATRAS, TITHIS, DASHA_ORDER, DASHA_YEARS,
     mod, julianDay, julianCenturies, toUtcMs, ayanamsa, sunLongitude, moonLongitude,
     moonNodeLongitude, planetHeliocentric, planetGeocentricLongitude, tropicalPositions,
-    siderealPositions, retrogradeFlags, ascendantLongitude, d9Sign, nakshatraFor,
+    grahaLongitude, grahaRetrograde, siderealPositions, retrogradeFlags,
+    ascendantLongitude, d9Sign, nakshatraFor,
     vimshottari, dashaAt, sunTimes, buildChart, panchangForDate,
     planetGeocentricPosition, precise: P, deltaT: P.deltaT
   };
