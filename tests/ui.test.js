@@ -1217,4 +1217,51 @@ test('ui: a valid saved profile shows no fallback warning', () => {
   assert.doesNotMatch(screen(), /This is not your chart/);
 });
 
+test('ui: Today names the next grahan and jumps to the full eclipse list on More', () => {
+  const { doc, click, errors } = boot({ tab: 'today' });
+  const card = doc.getElementById('today-grahan');
+  assert.ok(card, 'Today has a grahan card');
+  assert.ok(doc.querySelector('[data-action="jump"][data-value="today-grahan"]'), 'with a jump chip');
+  const text = card.textContent;
+  assert.match(text, /Next eclipse/);
+  assert.match(text, /(Solar|Lunar) eclipse · (Total|Partial|Annular|Hybrid|Penumbral)/);
+  assert.match(text, /\d{4}-\d{2}-\d{2}/);
+  assert.match(text, /Hash [0-9a-f]{8}/);
+  click('#today-grahan [data-action="open-more"]');
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'more');
+  assert.equal(doc.activeElement && doc.activeElement.id, 'more-grahan', 'lands on the eclipse section');
+  assert.deepEqual(errors, []);
+});
+
+test('ui: the eclipse list shows local contacts, sutak with its source, and the natal houses', () => {
+  const { doc, errors } = boot({ tab: 'more' });
+  assert.ok(doc.querySelector('[data-action="jump"][data-value="grahan"]'), 'the More index lists Eclipses');
+  const sec = doc.getElementById('more-grahan');
+  const text = sec.textContent;
+  const rows = sec.querySelectorAll('.grahan-row');
+  // any two-year window holds at least four eclipse seasons of two or three eclipses each
+  assert.ok(rows.length >= 7 && rows.length <= 15, rows.length + ' eclipses in two years');
+  assert.match(text, /Clock times are for Bhubaneswar \(UTC\+05:30 · Asia\/Kolkata\)/);
+  assert.match(text, /In your chart: house \d+ from the Moon · \d+\??\s*from the Lagna/);
+  assert.match(text, /Dharmasindhu/);
+  assert.match(text, /no health claim/i);
+  for (const r of rows) {
+    assert.match(r.textContent, /Sutak \(convention\)|No sutak:/, 'each eclipse has a sutak window or says why not');
+    assert.match(r.textContent, /visible here|not visible here|visible · faint|too faint to notice|under way here now/);
+    assert.match(r.textContent, /Hash [0-9a-f]{8}/);
+  }
+  assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: eclipse times follow the profile\'s own zone, daylight saving included', () => {
+  const ny = { name: 'NY', birthDateTime: '1985-07-04T09:30', place: 'New York', latitude: 40.7128, longitude: -74.006, utcOffsetMinutes: -240, zoneId: 'America/New_York', ayanamsa: 'Lahiri' };
+  const { doc, errors } = boot({ tab: 'more', storedProfile: ny });
+  const text = doc.getElementById('more-grahan').textContent;
+  assert.match(text, /Clock times are for New York \(UTC-0[45]:00 · America\/New_York, with daylight saving applied on each eclipse date\)/);
+  assert.match(text, /computed for 40\.71°, -74\.01°/);
+  assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  assert.deepEqual(errors, []);
+});
+
 } // end if (JSDOM)

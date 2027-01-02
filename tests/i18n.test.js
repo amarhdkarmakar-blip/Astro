@@ -97,6 +97,34 @@ test('i18n: whole words only, and Devanagari longest-first, in every script', ()
   assert.equal(I.replaceTokens('साढ़े साती', 'ta'), 'சாடே சாதி');
 });
 
+test('i18n: ग्रह (planet) never eats ग्रहण (eclipse), in any script', () => {
+  // before the eclipse terms existed, Tamil read सूर्य ग्रहण as "Sun planet"
+  assert.equal(I.replaceTokens('खग्रास सूर्य ग्रहण', 'ta'), 'முழு சூரிய கிரகணம்');
+  assert.equal(I.replaceTokens('उपच्छाया चंद्र ग्रहण', 'od'), 'ଉପଚ୍ଛାୟା ଚନ୍ଦ୍ରଗ୍ରହଣ');
+  assert.equal(I.replaceTokens('कंकणाकृति सूर्य ग्रहण', 'bn'), 'বলয়গ্রাস সূর্যগ্রহণ');
+  assert.equal(I.replaceTokens('खंडग्रास चंद्र ग्रहण', 'te'), 'పాక్షిక చంద్ర గ్రహణం');
+  assert.equal(I.replaceTokens('ग्रह', 'ta'), 'கிரகம்', 'the planet is still the planet');
+  // a heading the dictionary knows whole is translated whole, not token by token first
+  assert.equal(I.t('ग्रहण · Next eclipse', 'od'), 'ପରବର୍ତ୍ତୀ ଗ୍ରହଣ');
+});
+
+test('i18n: a whole-phrase heading survives the token pass in the live DOM', () => {
+  let JSDOM;
+  try { ({ JSDOM } = require('jsdom')); } catch (err) { return; }
+  const dom = new JSDOM('<div id="r"><h2>ग्रहण · Next eclipse</h2><div class="section-title">पर्व · Festivals 2027</div><span>खग्रास सूर्य ग्रहण · Solar eclipse · Total</span></div>');
+  const root = dom.window.document.getElementById('r');
+  const prev = I.current();
+  try {
+    I.setLanguage('od');
+    I.translateTree(root, dom.window.document);
+    assert.equal(root.querySelector('h2').textContent, 'ପରବର୍ତ୍ତୀ ଗ୍ରହଣ');
+    assert.equal(root.querySelector('.section-title').textContent, 'ପର୍ବ 2027', 'the pattern wins over the token');
+    assert.equal(root.querySelector('span').textContent, 'ଖଗ୍ରାସ ସୂର୍ଯ୍ୟଗ୍ରହଣ · Solar eclipse · Total');
+  } finally {
+    I.setLanguage(prev);
+  }
+});
+
 test('i18n: the language survives a reload', () => {
   const store = new Map();
   global.localStorage = {
