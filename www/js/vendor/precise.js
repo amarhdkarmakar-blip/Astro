@@ -26,6 +26,31 @@
   const sin = d => Math.sin(d * D2R);
   const cos = d => Math.cos(d * D2R);
 
+  /* ---------------- bounded memoisation of pure series ----------------
+   * Every function below is a pure function of its arguments, and a single
+   * screen (More, Year ahead, Eclipse scan, Sky Lab) evaluates the same JD
+   * dozens of times across different cards. Caching the expensive VSOP87 /
+   * nutation series with a small LRU removes that redundancy without
+   * changing a single digit of the output. Callers must treat returned
+   * objects as immutable (all core callers do). */
+  const CACHE_LIMIT = 4096;
+  function memo(fn, keyOf) {
+    const map = new Map();
+    return function (...args) {
+      const key = keyOf ? keyOf(args) : args.join('\u0000');
+      if (map.has(key)) {
+        const hit = map.get(key);
+        map.delete(key);
+        map.set(key, hit);
+        return hit;
+      }
+      const value = fn.apply(this, args);
+      if (map.size >= CACHE_LIMIT) map.delete(map.keys().next().value);
+      map.set(key, value);
+      return value;
+    };
+  }
+
   /* ---------------- ΔT (TT − UT), Espenak & Meeus ---------------- */
   function deltaT(jd) {
     const y = 2000 + (jd - J2000) / 365.25;
@@ -66,7 +91,7 @@
   const toTT = jdUT => jdUT + deltaT(jdUT) / 86400;
 
   /* ---------------- nutation (IAU 1980, 63 terms) ---------------- */
-  function nutation(jdTT) {
+  const nutation = memo(function nutation(jdTT) {
     const T = (jdTT - J2000) / 36525;
     const D = 297.85036 + 445267.111480 * T - 0.0019142 * T ** 2 + T ** 3 / 189474;
     const M = 357.52772 + 35999.050340 * T - 0.0001603 * T ** 2 - T ** 3 / 300000;
@@ -82,7 +107,7 @@
     }
     // table is in 0.0001", result in degrees
     return { dpsi: dpsi * 1e-4 / 3600, deps: deps * 1e-4 / 3600 };
-  }
+  }, a => a[0]);
 
   /* ---------------- obliquity & sidereal time ---------------- */
   function meanObliquity(jdTT) {
@@ -134,7 +159,7 @@
   const VSOP_NAMES = { Mercury: 'mercury', Venus: 'venus', Earth: 'earth', Mars: 'mars', Jupiter: 'jupiter', Saturn: 'saturn', Uranus: 'uranus', Neptune: 'neptune' };
 
   /** Heliocentric ecliptic longitude/latitude (deg, ecliptic of date) and radius (AU). */
-  function heliocentric(name, jdTT) {
+  const heliocentric = memo(function heliocentric(name, jdTT) {
     const key = VSOP_NAMES[name] || String(name).toLowerCase();
     const planet = DATA.planets[key];
     if (!planet) throw new Error('No VSOP87 series for ' + name);
@@ -144,7 +169,7 @@
       lat: sumSeries(planet.B, tau) * R2D,
       r: sumSeries(planet.R, tau)
     };
-  }
+  }, a => a[0] + '\u0000' + a[1]);
 
   const toXyz = (lonDeg, latDeg, r) => {
     const l = lonDeg * D2R, b = latDeg * D2R;
@@ -153,12 +178,11 @@
 
   /* ---------------- geocentric planets ---------------- */
   /** Apparent geocentric ecliptic position (deg, ecliptic & equinox of date). */
-  function geocentric(name, jdTT) {
+  const geocentric = memo(function geocentric(name, jdTT) {
     const earth = heliocentric('Earth', jdTT);
     const e = toXyz(earth.lon, earth.lat, earth.r);
-    const kl = geocentricTwice(name, jdTT, e, false);
-    return kl;
-  }
+    return geocentricTwice(name, jdTT, e, false);
+  }, a => a[0] + '\u0000' + a[1]);
 
   function geocentricTwice(name, jdTT, earthXyz, _unused) {
     let planet = heliocentric(name, jdTT);
@@ -180,7 +204,7 @@
   }
 
   /** Apparent geocentric longitude of the Sun (deg, ecliptic of date). */
-  function sunLongitude(jdUT) {
+  const sunLongitude = memo(function sunLongitude(jdUT) {
     const jdTT = toTT(jdUT);
     const earth = heliocentric('Earth', jdTT);
     const geoLon = mod(earth.lon + 180, 360);
@@ -188,10 +212,10 @@
     const aberr = -20.4898 / 3600 / earth.r;
     const { dpsi } = nutation(jdTT);
     return mod(geoLon + aberr + dpsi, 360);
-  }
+  }, a => a[0]);
 
   /* ---------------- the Moon (ELP-2000/82, Meeus ch. 47) ---------------- */
-  function moonPosition(jdUT) {
+  const moonPosition = memo(function moonPosition(jdUT) {
     const jdTT = toTT(jdUT);
     const T = (jdTT - J2000) / 36525;
     const Lp = mod(218.3164477 + 481267.88123421 * T - 0.0015786 * T ** 2 + T ** 3 / 538841 - T ** 4 / 65194000, 360);
@@ -228,7 +252,7 @@
       dist: 385000.56 + sr / 1000,           // km
       parallax: Math.asin(6378.14 / (385000.56 + sr / 1000)) * R2D
     };
-  }
+  }, a => a[0]);
 
   /** Mean lunar node (Rahu), degrees. */
   function meanNode(jd) {

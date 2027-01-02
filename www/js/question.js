@@ -92,6 +92,28 @@
       ['conceive', 5], ['conception', 5], ['offspring', 5], ['बच्चा', 5], ['संतान', 5],
       ['पुत्र', 5], ['पुत्री', 5], ['ପିଲା', 5], ['ସନ୍ତାନ', 5], ['ପୁଅ', 5], ['ଝିଅ', 5],
       ['குழந்தை', 5], ['పిల్లలు', 5], ['সন্তান', 5], ['ছেলে', 4], ['মেয়ে', 4]
+    ],
+    spirituality: [
+      ['spiritual', 4], ['spirituality', 4], ['meditation', 4], ['practice', 3],
+      ['purpose', 3], ['religion', 3], ['temple', 3], ['moksha', 4], ['dharma', 3], ['yoga', 2],
+      ['आध्यात्म', 4], ['ध्यान', 4], ['भगवान', 3], ['मोक्ष', 4], ['धर्म', 3], ['मंदिर', 3],
+      ['ଆଧ୍ୟାତ୍ମିକ', 4], ['ధ్యାନ', 4], ['భగవాన', 3], ['മോക്ഷ', 4], ['धर्म', 3]
+    ],
+    legal: [
+      ['legal', 4], ['lawsuit', 4], ['court', 4], ['case', 2], ['dispute', 3],
+      ['verdict', 4], ['sue', 3], ['contract', 2], ['legal advice', 5],
+      ['कानून', 4], ['अदालत', 4], ['मुकदमा', 4], ['कानूनी सलाह', 5],
+      ['ନିୟମ', 4], ['ଅଦାଲତ', 4], ['ମାମଲା', 4], ['சட்டம்', 4], ['நீதிமன்றம்', 4]
+    ],
+    siblings: [
+      ['sibling', 4], ['brother', 4], ['sister', 4], ['friend', 3], ['friends', 3],
+      ['network', 2], ['cousin', 3], ['भाई', 4], ['बहन', 4], ['दोस्त', 3],
+      ['ଭାଇ', 4], ['ଭଣି', 4], ['సోదరుడు', 4], ['স্নেহিত', 3]
+    ],
+    general: [
+      ['future', 3], ['destiny', 3], ['life direction', 4], ['overall', 2],
+      ['year ahead', 3], ['period', 2], ['watch', 1], ['luck', 2],
+      ['भविष्य', 3], ['किस्मत', 3], ['জীবন', 2], ['ଭବିଷ୍ୟ', 3]
     ]
   };
 
@@ -178,9 +200,9 @@
     if (/(diagnos|cure|treatment|medicine|medication|surgery|symptom|disease|cancer|diabetes|pregnan|abortion|suicide|kill myself|end my life|will i die|death date|when will i die|how long will i live| Mental illness|depression cure)/i.test(lower)
       || /(इलाज|बीमारी|कैंसर|दवा|मृत्यु|मरूँ|आत्महत्या|गर्भपात)/.test(lower)
       || /(ଚିକିତ୍ସା|ରୋଗ|ଔଷଧ|ମୃତ୍ୟୁ|ଆତ୍ମହତ୍ୟା)/.test(lower)) return REFUSALS.medical;
-    if (/(lawsuit|court case|sue\b|verdict|legal advice|will i win the case|contract dispute)/i.test(lower)
-      || /(मुकदमा|कोर्ट|कानूनी सलाह)/.test(lower)
-      || /(ମକଦ୍ଦମା|କୋର୍ଟ|ଆଇନ ପରାମର୍ଶ)/.test(lower)) return REFUSALS.legal;
+    if (/(lawsuit|court case|\bcourt\b|sue\b|verdict|legal advice|legal outcome|legal matters?|will i win the case|contract|dispute|resolve in my favour)/i.test(lower)
+      || /(मुकदमा|कोर्ट|कानूनी सलाह|विवाद)/.test(lower)
+      || /(ମକଦ୍ଦମା|କୋର୍ଟ|ଆଇନ ପରାମର୍ଶ|ବିବାଦ)/.test(lower)) return REFUSALS.legal;
     if (/(lottery|jackpot|guaranteed (return|profit|money)|double my money|which stock|which share|pick a stock|crypto pump|insider)/i.test(lower)
       || /(लॉटरी|गारंटीड रिटर्न|गारंटीड मुनाफा|कौन सा शेयर)/.test(lower)
       || /(ଲଟେରୀ|ଗ୍ୟାରେଣ୍ଟେଡ୍|କେଉଁ ସେୟାର)/.test(lower)) return REFUSALS.financial;
@@ -415,7 +437,7 @@
     const text = String(raw || '').trim();
     const lower = text.toLowerCase();
     const nowMs = typeof o.nowMs === 'number' ? o.nowMs : Date.now();
-    const fallback = o.defaultTopic || 'career';
+    const fallback = o.routedTopic || o.defaultTopic || 'career';
 
     const offset = o.utcOffsetMinutes || 0;
     const refusal = refusalFor(lower);
@@ -426,11 +448,14 @@
 
     if (!refusal && !found.topic && !house && text) {
       const mentionsChart = CHART_WORDS.some(w => lower.includes(w));
-      if (!mentionsChart) return {
+      // The UI may supply a topic matched by its twelve-area router. That is
+      // enough to keep an otherwise unrecognised but on-topic question in the
+      // same dated parser; without a router match, off-topic text is refused.
+      if (!mentionsChart && !o.routedTopic) return {
         raw: text, topic, refusal: REFUSALS.scope, window: null, targetMs: nowMs,
         targetLabel: 'now', person: null, caveats: [], hash: shortHash('refusal:scope:' + lower)
       };
-      topic = 'general';
+      topic = o.routedTopic || 'general';
     }
 
     const badDate = refusal ? null : invalidDateIn(lower);
@@ -502,7 +527,8 @@
     const at = plan.window.start; // the civil date the reader asked about
     const topics = { career: [10, 6, 2], marriage: [7, 2, 11], finance: [2, 11, 5],
       home: [4, 2, 11], wellbeing: [1, 6, 12], travel: [3, 9, 12],
-      education: [5, 4, 11], children: [5, 11], general: [1, 10, 11] };
+      education: [4, 5, 9], children: [5, 2, 9], spirituality: [9, 12, 4],
+      legal: [6, 11, 12], siblings: [3, 11, 5], general: [1, 9, 10] };
     const houses = topics[plan.topic] || [1];
     const out = [];
 

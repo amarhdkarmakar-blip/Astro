@@ -5,7 +5,7 @@
  *   node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
  *
  * Options: --date YYYY-MM-DD  --time HH:MM  --lat  --lon  --tz +05:30
- *          --ayanamsa Lahiri|Raman|KP|Sayan  --topic career|marriage|finance|home|wellbeing
+ *          --ayanamsa Lahiri|Raman|KP|Sayan  --topic career|marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general
  *          --certainty "Exact"|"±15 min"|"Unknown"  --name  --json
  */
 const E = require('../www/js/ephemeris.js');
@@ -44,7 +44,7 @@ if (args.help || !args.date || !args.time || args.lat === undefined || args.lon 
 
   node tools/kundli.js --date 1996-05-14 --time 06:35 \\
     --lat 20.2961 --lon 85.8245 --tz +05:30 [--ayanamsa Lahiri] \\
-    [--topic career|marriage|finance|home|wellbeing|travel|education|children|general] \\
+    [--topic career|marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general] \\
     [--question "career growth in August 2027"] [--certainty "Exact"] \\
     [--name "Your name"] [--json]
 
@@ -106,7 +106,7 @@ const pan = E.panchangForDate(args.date, profile.latitude, profile.longitude, tz
 console.log(`\nPANCHANG ON BIRTH DATE`);
 console.log(`  ${pan.weekday} · tithi ${pan.tithi} · nakshatra ${pan.nakshatra} · sunrise ${pan.sunrise} · sunset ${pan.sunset} · Rahu Kaal ${pan.rahuKaal}`);
 
-const topics = args.topic ? [args.topic] : ['career', 'marriage', 'finance', 'home', 'wellbeing', 'travel', 'education', 'children', 'general'];
+const topics = args.topic ? [args.topic] : Object.keys(V.TOPICS);
 console.log(`\n${line}\n  READINGS · every line cites a chart fact + rule ID\n${line}`);
 
 function printReading(r) {
