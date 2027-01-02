@@ -26,6 +26,7 @@
   const SUD = window.SatyaSudarshana;     // Sudarshana Chakra (three-ring house reading)     // Jaimini Chara Karakas + Karakamsa (the other classical school)
   const RECT = window.SatyaRectify;    // birth-time rectification from dated life events
   const YEAR = window.SatyaYearAhead;
+  const RET = window.SatyaReturns;   // life returns: Saturn / Jupiter / Rahu exact-degree returns
   const C = window.SatyaCharts;
   const SYN = window.SatyaSynastry;
   const CT = window.SatyaChartTypes;
@@ -50,6 +51,7 @@
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
   const SHARE = window.SatyaShare;    // shareable receipt images
   const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
+  const DP = window.SatyaDayPlanner;  // today planner (full day arc) + next-30-days outlook + .ics
   const EV = window.SatyaEvidence;    // calibrated accuracy + independent sky witness
   const DOME = window.SatyaSkyDome;   // horizon-accurate sky dome SVG
   const REMIND = window.SatyaReminders; // factual on-device reminders
@@ -97,6 +99,29 @@
     bootProfileId = PROF.activeId();
   } catch (err) { bootProfileId = null; }
 
+  /* Sign-first rashifal (1.2): the sign a visitor picks — Moon sign from a
+   * chart, or Sun sign from a birthday when the Moon sign is unknown — is
+   * pinned on this device so returning readers land on their sign without a
+   * birth form. The pick and its basis are labelled wherever they print. */
+  const RASHI_PIN_KEY = 'satya.rashiSign.v1';
+  const RASHI_BASIS_KEY = 'satya.rashiBasis.v1';
+  function loadPinnedSign() {
+    try {
+      const v = Number(localStorage.getItem(RASHI_PIN_KEY));
+      return Number.isInteger(v) && v >= 0 && v < 12 ? v : null;
+    } catch (err) { return null; }
+  }
+  function loadRashiBasis() {
+    try { return localStorage.getItem(RASHI_BASIS_KEY) === 'Sun' ? 'Sun' : 'Moon'; } catch (err) { return 'Moon'; }
+  }
+  function saveRashiPin(sign, basis) {
+    try {
+      if (sign === null || sign === undefined) localStorage.removeItem(RASHI_PIN_KEY);
+      else localStorage.setItem(RASHI_PIN_KEY, String(sign));
+      localStorage.setItem(RASHI_BASIS_KEY, basis === 'Sun' ? 'Sun' : 'Moon');
+    } catch (err) { /* private mode: the pick lasts this session */ }
+  }
+
   const state = {
     profile: PROF.active() || L.getProfile() || DEFAULT_PROFILE,
     profileId: bootProfileId,
@@ -109,6 +134,9 @@
     rotate: 1,
     selectedHouse: 1,
     showDegrees: false,
+    rashiBasis: loadRashiBasis(),
+    plannerLens: 'all',
+    outlookAll: false,
     topic: 'career',
     topicLocked: false,
     routing: null,
@@ -123,7 +151,7 @@
     today: null,
     currentDasha: null,
     next: null,
-    rashiSign: null,
+    rashiSign: loadPinnedSign(),
     calMonth: null,
     calDay: null,
     calendar: null,
@@ -152,6 +180,7 @@
     shadbala: null,
     vimshopaka: null,
     udu: null,
+    returns: null,
     varshphal: null,
     varshphalYear: null,
     skyAt: null,
@@ -176,7 +205,9 @@
     voiceCtrl: null,
     domeOverlay: true,
     witnessText: '',
-    witnessResult: null
+    witnessResult: null,
+    intentionDraft: { action: '', evidence: '', reviewDate: '' },
+    savedIntentionId: null
   };
 
   function esc(s) {
@@ -236,6 +267,21 @@
   /** The local civil date at the effective place's offset — the date the sky is computed for. */
   function localToday() {
     return TD.localDate(Date.now(), todayOffset());
+  }
+
+  /** A reading plan becomes due on its own review date, independently of claims. */
+  function dueIntentions() {
+    const today = localToday();
+    return L.getIntentions().filter(item => item.status === 'pending' && item.reviewDate && item.reviewDate <= today);
+  }
+
+  function defaultIntentionDraft(reading) {
+    const today = localToday();
+    const start = Date.parse(today + 'T00:00:00Z');
+    const windowEnd = reading && reading.window ? Date.parse(reading.window.end + 'T00:00:00Z') : NaN;
+    const suggested = isFinite(windowEnd) && windowEnd >= start && windowEnd < start + 30 * 86400000
+      ? windowEnd : start + 30 * 86400000;
+    return { action: '', evidence: '', reviewDate: new Date(suggested).toISOString().slice(0, 10) };
   }
 
   /** A card that could not be computed says why, rather than silently vanishing. */
@@ -312,6 +358,16 @@
       state.vimshopaka = { key, data: VIMP.score(c) };
     }
     return state.vimshopaka.data;
+  }
+
+  /** Life returns for this chart, computed once per profile (~a second of
+   *  ephemeris work for a century of slow-graha passes, then cached). */
+  function returnsData(c) {
+    const key = profileKey(state.profile);
+    if (!state.returns || state.returns.key !== key) {
+      state.returns = { key, data: RET.returns(c, { now: Date.now() }) };
+    }
+    return state.returns.data;
   }
 
   /** Exact transit contacts for the coming year, computed once per day. */
@@ -486,6 +542,7 @@
     state.auditResult = null;
     state.matchResult = null;   // ashtakoota of the OLD chart × partner
     state.muhuratResult = null; // windows searched for the OLD place
+    state.returns = null;       // return dates belong to the OLD natal degrees
     state.prashna = null;       // cast at the OLD place
     state.labAt = null;         // a chosen local moment belongs to the old place
     state.lab = null;
@@ -1443,25 +1500,136 @@
     const r = rashifalData();
     if (!r) return computeError('राशिफल · All twelve Moon signs', state.rashi && state.rashi.error);
     const mine = c.byName.Moon.sign;
-    const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+    const pinned = state.rashiSign !== null && state.rashiSign !== undefined;
+    const sign = pinned ? state.rashiSign : mine;
     const row = r.signs[sign];
-    const signButtons = r.signs.map(s => `<button class="btn sm ${s.sign === sign ? 'primary' : ''}" data-action="rashi" data-value="${s.sign}" title="${esc(s.tally)}">${esc(s.signDeva)}${s.sign === mine ? ' \u2022' : ''}</button>`).join('');
+    const basis = state.rashiBasis === 'Sun' ? 'Sun' : 'Moon';
+    // Sign-first tiles (1.2): English + Devanagari name, the settled count as
+    // a bar, and a Sade Sati badge where one runs — the ten-second scan a
+    // first-time visitor does, with the disputed node rows kept out of the
+    // headline number. Exactly one tile per sign.
+    const signTiles = r.signs.map(s => {
+      const pct = Math.round((s.settledFavourable / 7) * 100);
+      return `<button class="sign-tile${s.sign === sign ? ' sel' : ''}" type="button" data-action="rashi" data-value="${s.sign}" aria-pressed="${s.sign === sign ? 'true' : 'false'}" title="${esc(s.tally)}">
+        <span class="st-deva">${esc(s.signDeva)}</span>
+        <span class="st-name">${esc(s.signName)}${s.sign === mine ? ' \u2022' : ''}</span>
+        <span class="st-count">${s.settledFavourable}/7 settled favourable${s.disputedFavourable ? ' + ' + s.disputedFavourable + ' disputed' : ''}</span>
+        <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+        ${s.sadeSati ? `<span class="st-sade">Sade Sati \u00b7 ${esc(s.sadeSati)}</span>` : ''}
+      </button>`;
+    }).join('');
     const rows = row.rows.map(x => `<div class="kv">
         <span class="k">${esc(x.deva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} <em class="deva" style="opacity:.65">· ${esc(x.signName)}</em></span>
         <span class="v tiny num">${x.house}${x.house === 1 ? 'st' : x.house === 2 ? 'nd' : x.house === 3 ? 'rd' : 'th'}
           <span class="${x.favourable ? 'gold-text' : 'muted'}">${x.favourable ? '\u00b7 favourable' : '\u00b7 not favourable'}</span>
           ${x.disputed ? '<em class="deva" style="opacity:.6">· disputed</em>' : ''}</span>
       </div>`).join('');
-    return `<div class="card jump-target" id="today-rashifal">
-        <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 All twelve Moon signs</h2><span class="pill">today</span></div>
-        <div class="row wrap" style="gap:5px;margin-bottom:10px">${signButtons}</div>
+    const basisBtn = (v, label) => `<button class="btn sm ${basis === v ? 'primary' : ''}" type="button" data-action="rashi-basis" data-value="${v}" aria-pressed="${basis === v ? 'true' : 'false'}">${label}</button>`;
+    return `<div class="card jump-target" id="today-rashifal" tabindex="-1">
+        <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 Your sign today \u00b7 All twelve Moon signs \u2014 no birth details needed</h2><span class="pill">today</span></div>
+        <p class="tiny muted" style="margin-bottom:8px">Tap your sign: your <strong>Moon sign</strong> if you know it (the \u2022 marks the chart\u2019s Moon), or your <strong>Sun sign</strong> from your birthday if you don\u2019t. Your pick is remembered on this device only. The count reads <em>settled</em> favourable transits \u2014 Rahu/Ketu are disputed in the texts and counted separately, never folded into the headline.</p>
+        <div class="row wrap" style="gap:5px;margin-bottom:8px" role="group" aria-label="Which sign you picked">
+          ${basisBtn('Moon', 'Moon sign')}
+          ${basisBtn('Sun', 'Sun sign (from my birthday)')}
+          ${pinned && sign !== mine ? `<button class="btn sm ghost" type="button" data-action="rashi-mine">Use my chart Moon \u00b7 ${esc(r.signs[mine].signName)}</button>` : ''}
+        </div>
+        <div class="sign-tiles">${signTiles}</div>
         <div class="row between wrap" style="margin-bottom:6px">
-          <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your Moon' : ''}</span>
+          <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your chart\u2019s Moon' : ''} \u00b7 ${basis} sign as picked</span>
           <span class="tiny muted">${esc(row.tally)}</span>
           <button class="btn sm ghost" type="button" data-action="copy-rashifal" title="Copy this sign's rashifal as plain text — for WhatsApp or status">⧉ Copy for WhatsApp</button>
         </div>
         ${rows}
-        <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the Moon sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="share-rashi">Share this sign\u2019s receipt</button>
+          <button class="btn sm ghost" type="button" data-action="rashi-mine" ${pinned && sign !== mine ? '' : 'hidden'}>Back to my Moon sign</button>
+        </div>
+        <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  /* -------- Day planner + next 30 days (1.2): cached like the glance -------- */
+  function plannerData() {
+    const tc = todayCoords();
+    const key = [localToday(), todayPlaceKey(), state.profile.ayanamsa || 'Lahiri'].join('|');
+    if (state.planner && state.planner.key === key) return state.planner.value;
+    let value = null, error = null;
+    try { value = DP.planForDate(localToday(), tc.latitude, tc.longitude, tc.utcOffsetMinutes, state.profile.ayanamsa, Date.now()); }
+    catch (err) { error = err; }
+    state.planner = { key, value, error };
+    return value;
+  }
+
+  function plannerCard() {
+    const plan = plannerData();
+    if (!plan) return computeError('दिन योजना · Day planner', state.planner && state.planner.error);
+    const tc = todayCoords();
+    const lensKind = state.plannerLens || 'all';
+    const segs = DP.lens(plan, lensKind);
+    const lensBtn = (v, label) => `<button class="btn sm ${lensKind === v ? 'primary' : ''}" type="button" data-action="planner-lens" data-value="${v}" aria-pressed="${lensKind === v ? 'true' : 'false'}">${label}</button>`;
+    const segRow = s => `<div class="plan-row${s.past ? ' past' : ''}${s.isNow ? ' now' : ''}">
+        <span class="pr-time num">${esc(s.start)}\u2013${esc(s.end)}</span>
+        <span class="pr-body"><span class="pr-name">${esc(s.deva)} ${esc(s.name)}${s.isNow ? '<span class="plan-now-badge">NOW</span>' : ''}</span>
+        <span class="pr-sub"><span class="${s.quality === 'best' ? 'q-best' : s.quality === 'avoid' ? 'q-avoid' : ''}">${esc(s.quality)}</span> \u00b7 lord ${esc(s.lord || '\u2014')} \u00b7 ${esc(s.period)}${s.flags.length ? ' \u00b7 overlaps ' + esc(s.flags.join(', ')) : ''}</span></span>
+      </div>`;
+    const headFacts = plan.polar
+      ? '<p class="small muted">No sunrise or sunset at this latitude today (polar day/night), so there are no sunrise-anchored windows to lay out \u2014 Satya prints that instead of a generic table.</p>'
+      : `<div class="kv"><span class="k">Sunrise / Sunset</span><span class="v tiny num">${esc(plan.sunrise)} / ${esc(plan.sunset)} \u00b7 next sunrise ${esc(plan.nextSunrise || '\u2014')}</span></div>
+        <div class="kv"><span class="k">Rahu Kaal</span><span class="v tiny num">${esc(plan.rahuKaal || '\u2014')}${plan.now.inRahuKaal ? ' \u00b7 <strong class="gold-text">active now</strong>' : ''}</span></div>
+        ${plan.now.hora ? `<div class="kv"><span class="k">Hora now</span><span class="v tiny">${esc(plan.now.hora.lord)} \u00b7 ${esc(plan.now.hora.start)}\u2013${esc(plan.now.hora.end)}</span></div>` : ''}
+        ${plan.nextGood ? `<div class="kv"><span class="k">${plan.nextGood.isNow ? 'Good to begin now' : 'Good to begin next'}</span><span class="v tiny">${esc(plan.nextGood.deva)} ${esc(plan.nextGood.name)} \u00b7 ${esc(plan.nextGood.start)}\u2013${esc(plan.nextGood.end)} (${esc(plan.nextGood.quality)})</span></div>` : ''}`;
+    return `<div class="card jump-target" id="today-planner" tabindex="-1">
+        <div class="card-head"><h2>\u0926\u093f\u0928 \u092f\u094b\u091c\u0928\u093e \u00b7 Day planner</h2><span class="pill">${esc(tc.label)}</span></div>
+        ${headFacts}
+        <div class="row wrap" style="gap:5px;margin:9px 0" role="group" aria-label="Planner lens">
+          ${lensBtn('all', 'All day')}
+          ${lensBtn('good', 'Good to begin')}
+          ${lensBtn('avoid', 'Avoid windows')}
+        </div>
+        ${segs.length ? segs.map(segRow).join('') : '<p class="small muted">No segments match this lens today.</p>'}
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="share-plan">Share today\u2019s planner</button>
+        </div>
+        <p class="tiny muted" style="margin-top:7px">${esc(plan.notes[1])} Computed for ${esc(tc.label)} on ${esc(plan.date)}. Hash <code>${esc(plan.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  function outlookData(c) {
+    const tc = todayCoords();
+    const key = [profileKey(state.profile), localToday(), todayPlaceKey()].join('|');
+    if (state.outlookCache && state.outlookCache.key === key) return state.outlookCache.value;
+    let value = null, error = null;
+    try {
+      value = DP.outlook(c, Date.now(), {
+        days: 30, latitude: tc.latitude, longitude: tc.longitude,
+        utcOffsetMinutes: tc.utcOffsetMinutes, ayanamsa: state.profile.ayanamsa
+      });
+    } catch (err) { error = err; }
+    state.outlookCache = { key, value, error };
+    return value;
+  }
+
+  function outlookCard(c) {
+    const out = outlookData(c);
+    if (!out) return computeError('अगले 30 दिन · Next 30 days', state.outlookCache && state.outlookCache.error);
+    const showAll = !!state.outlookAll;
+    const list = showAll ? out.events : out.events.slice(0, 12);
+    const KIND_LABEL = { contact: 'Contact', ingress: 'Ingress', station: 'Station', dasha: 'Dasha', festival: 'Festival', grahan: 'Grahan' };
+    const rows = list.map(e => `<div class="kv">
+        <span class="k num"><strong>${esc(e.date)}</strong> <span class="outlook-kind">${esc(KIND_LABEL[e.kind] || e.kind)}</span></span>
+        <span class="v tiny" style="text-align:right;max-width:64%"><strong>${esc(e.title)}</strong>${e.detail ? '<br><span class="muted">' + esc(e.detail) + '</span>' : ''}</span>
+      </div>`).join('');
+    const countsLine = Object.entries(out.counts || {}).map(([k, n]) => `${n} ${(KIND_LABEL[k] || k).toLowerCase()}${n === 1 ? '' : 's'}`).join(' \u00b7 ');
+    return `<div class="card jump-target" id="today-outlook" tabindex="-1">
+        <div class="card-head"><h2>\u0905\u0917\u0932\u0947 30 \u0926\u093f\u0928 \u00b7 Next 30 days, dated</h2><span class="pill gold">${out.events.length} dated facts</span></div>
+        <p class="tiny muted" style="margin-bottom:6px">${esc(out.fromDate)} \u2192 ${esc(out.toDate)} \u00b7 ${esc(countsLine)}. The monthly page other apps sell as prose, answered with dates you can check in the sky.</p>
+        ${rows || '<p class="small muted">Nothing dated falls in this window \u2014 which is itself the honest answer some months.</p>'}
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="outlook-ics">Add to my calendar (.ics)</button>
+          <button class="btn sm" type="button" data-action="share-outlook">Share the list</button>
+          ${out.events.length > 12 ? `<button class="btn sm ghost" type="button" data-action="outlook-toggle" aria-expanded="${showAll ? 'true' : 'false'}">${showAll ? 'Show fewer' : 'Show all ' + out.events.length}</button>` : ''}
+        </div>
+        <p class="tiny muted" style="margin-top:7px">${esc(out.notes[1])} Hash <code>${esc(out.determinismHash)}</code>.</p>
       </div>`;
   }
 
@@ -1905,6 +2073,7 @@
     const mahaProg = periodProgress(maha, t.at);
     const antarProg = periodProgress(antar, t.at);
     const due = dueEntries();
+    const plansDue = dueIntentions();
     const arcPct = live.percent == null ? null : Math.max(0, Math.min(100, live.percent));
     const arcRow = arcPct == null
       ? `<p class="tiny muted" style="margin-top:5px">${live.segment === 'night' && live.minutesToEnd != null
@@ -1927,8 +2096,10 @@
           ${antar ? `<div class="tiny muted row between" style="margin-top:5px"><span>${esc(antar.lord)} antar · ${esc(antarProg.percent)}% elapsed</span><span class="num">ends ${esc(fmtDateMs(antar.end))}${antarProg.daysRemaining != null ? ' · in ' + esc(antarProg.daysRemaining) + 'd' : ''}</span></div>
           <div class="bar live-bar slim" role="img" aria-label="${esc(antar.lord)} antardasha is ${esc(antarProg.percent)} percent elapsed"><span style="width:${antarProg.percent}%"></span></div>` : ''}` : ''}
           <div class="kv" style="margin-top:6px"><span class="k">Ledger windows passed</span><span class="v tiny ${due.length ? 'gold-text' : 'muted'}">${due.length ? `<strong>${due.length} claim${due.length === 1 ? '' : 's'} ready to resolve</strong>` : 'None — nothing is waiting on an outcome'}</span></div>
+          <div class="kv"><span class="k">Reading plans due</span><span class="v tiny ${plansDue.length ? 'gold-text' : 'muted'}">${plansDue.length ? `<strong>${plansDue.length} plan${plansDue.length === 1 ? '' : 's'} ready for review</strong>` : 'None — your next steps are up to date'}</span></div>
         </div>
         ${due.length ? `<button class="btn sm block" style="margin-top:9px" type="button" data-action="goto" data-tab="ledger" data-focus="ledger-due" data-filter="due">Resolve ${due.length} due claim${due.length === 1 ? '' : 's'} in the Ledger</button>` : ''}
+        ${plansDue.length ? `<button class="btn sm block" style="margin-top:7px" type="button" data-action="goto" data-tab="ledger" data-focus="ledger-plans">Review ${plansDue.length} reading plan${plansDue.length === 1 ? '' : 's'}</button>` : ''}
         <p class="tiny muted" style="margin-top:7px">Measured, not predicted: hora and choghadiya are classical divisions of this place's day, and the dasha bars show elapsed time — none of it says the day will be good or bad.</p>
       </div>`;
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
@@ -1975,7 +2146,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-bigthree', 'Big Three'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-plan', 'Day plan'], ['today-moon', 'Moon today'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-bigthree', 'Big Three'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-rashifal', 'Your sign'], ['today-planner', 'Day planner'], ['today-plan', 'Day plan'], ['today-moon', 'Moon today'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-outlook', 'Next 30 days'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
@@ -2059,6 +2230,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${glanceCard(c, t)}
       ${liveCard}
       ${remindersCard(c)}
+      ${rashifalCard(c)}
+      ${plannerCard()}
       ${dayPlanCard(c, comp, t)}
       ${moonTodayCard(c, comp)}
       ${dailyGlanceCard(c, t, d)}
@@ -2114,7 +2287,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
       </div>
 
-      ${rashifalCard(c)}
+      ${outlookCard(c)}
       ${rashifalOutlookCard(c)}
       ${calendarCard()}
       ${grahanTodayCard(c)}
@@ -2430,6 +2603,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <span><span class="syn-dot" style="background:${SYN_RING_A}"></span>${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna (inner)</span>
           <span><span class="syn-dot" style="background:${SYN_RING_B}"></span>${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna (outer)</span>
         </div>
+        <details class="source-charts" style="margin-top:10px">
+          <summary class="small">Source charts, side by side</summary>
+          <div class="grid2" style="margin-top:8px">
+            <div class="chart-wrap">${chartSvg(c, { style: 'north', interactive: false, degrees: false })}</div>
+            <div class="chart-wrap">${chartSvg(b, { style: 'north', interactive: false, degrees: false })}</div>
+          </div>
+          <p class="tiny muted" style="margin-top:6px">The original charts stay available for reference; the overlay above is the primary comparison view.</p>
+        </details>
         <p class="tiny muted" style="margin-top:5px">One wheel, two skies: your grahas inside, theirs outside, counted from your lagna on the left. Chords are the cross-aspects below \u2014 the tighter the orb, the stronger the line (${wheel.shown} of ${wheel.total} drawn). A graha nudged along its ring to avoid a collision still sits in its true sign.</p>
         <p class="tiny muted" style="margin-top:9px">${counts || 'No major cross-aspects within orb.'}</p>
         ${pairRows || '<p class="small muted">No contacts inside the orbs. That is a result too, not an error.</p>'}
@@ -2637,6 +2818,41 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     general: ['What does my future hold?', 'Which period should I watch?', 'What does my chart say overall?']
   };
 
+  /** Turn interpretation into an observable, user-owned next step. */
+  function readingPlanCard(reading) {
+    const draft = state.intentionDraft && state.intentionDraft.reviewDate
+      ? state.intentionDraft : defaultIntentionDraft(reading);
+    state.intentionDraft = draft;
+    const saved = state.savedIntentionId
+      ? L.getIntentions().find(item => item.id === state.savedIntentionId) : null;
+    if (saved) {
+      return `<div class="card teal intention-card" id="reading-plan">
+        <div class="card-head"><h2>Your reading plan is saved</h2><span class="pill teal">Observable</span></div>
+        <p class="small"><strong>My action:</strong> ${esc(saved.action)}</p>
+        <div class="evidence"><strong>Success looks like:</strong> ${esc(saved.evidence)}<br><span class="num">Review on ${esc(saved.reviewDate)}</span></div>
+        <p class="tiny muted" style="margin-top:8px">This is your intention, not an astrological prediction. It is tracked separately from claim accuracy.</p>
+        <div class="row wrap" style="margin-top:10px">
+          <button class="btn primary" type="button" data-action="goto" data-tab="ledger" data-focus="ledger-plans">Review in Ledger</button>
+          <button class="btn ghost" type="button" data-action="new-intention">Create another plan</button>
+        </div>
+      </div>`;
+    }
+    return `<div class="card intention-card" id="reading-plan">
+      <div class="card-head"><h2>Turn this into a plan you can check</h2><span class="pill gold">Your choice</span></div>
+      <p class="small muted">Satya will not choose your goal for you. Name one action and what would count as evidence. A date window alone does not prove that an outcome happened.</p>
+      <form id="intentionForm" style="margin-top:12px">
+        <label class="field"><span>What will you do?</span>
+          <input id="intentionAction" name="action" required minlength="3" maxlength="240" value="${esc(draft.action)}" placeholder="e.g. Apply for two roles that match my skills"></label>
+        <label class="field"><span>What will prove it worked?</span>
+          <textarea id="intentionEvidence" name="evidence" required minlength="3" maxlength="280" placeholder="e.g. I receive two interview invitations by the review date">${esc(draft.evidence)}</textarea></label>
+        <label class="field"><span>Review date</span>
+          <input id="intentionReviewDate" name="reviewDate" type="date" required min="${esc(localToday())}" value="${esc(draft.reviewDate)}"></label>
+        <button class="btn primary block" type="submit">Save my reading plan</button>
+        <p class="tiny muted" style="margin-top:7px">Saved on this device and tracked separately from astrology claim accuracy.</p>
+      </form>
+    </div>`;
+  }
+
   /** The "understood as" line under the question box. */
   function askRouteHtml(route) {
     if (!route) return '';
@@ -2730,8 +2946,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
           <p style="margin-top:8px;font-size:12.5px">${esc(cl.statement)}</p>
           <div class="evidence"><code>${esc(cl.evidence[0].ruleId)}</code> · ${esc(cl.evidence[0].title)}<br>${esc(cl.evidence[0].fact)}</div>
-          <div class="tiny muted" style="margin-top:7px"><strong>Checkable window:</strong> ${esc(cl.window.start)} → ${esc(cl.window.end)}</div>
+          <div class="tiny muted" style="margin-top:7px"><strong>Classical window:</strong> ${esc(cl.window.start)} → ${esc(cl.window.end)} · interpretive, not a guaranteed event</div>
         </div>`).join('')}
+      ${readingPlanCard(r)}
       <div class="row wrap" style="margin-top:10px">
         <button class="btn primary grow" data-action="save-claims">Save ${r.claims.length} claims to Ledger</button>
         <button class="btn" data-action="listen-reading">🔊 Listen</button>
@@ -2837,6 +3054,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
 
   function viewLedger() {
     const s = L.scorecard(), entries = L.getEntries();
+    const intentions = L.getIntentions();
     const journal = L.getJournal();
     const journalCard = `<div class="card">
       <div class="card-head"><h2>दैनिक जाँच · Check-in history</h2><span class="pill">${journal.length} day${journal.length === 1 ? '' : 's'}</span></div>
@@ -2852,6 +3070,27 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const filterBtn = (v, label) => `<button class="btn sm ${filter === v ? 'primary' : ''}" data-action="ledger-filter" data-value="${v}" aria-pressed="${filter === v}">${label} <span class="num">${counts[v]}</span></button>`;
     const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
       `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
+    const plansHtml = `<div class="section-title jump-target" id="ledger-plans" tabindex="-1">reading plans · Your observable next steps</div>
+      <div class="card intention-ledger" id="reading-plans">
+        <div class="card-head"><h2>What you chose to do</h2><span class="pill ${dueIntentions().length ? 'gold' : 'teal'}">${dueIntentions().length ? dueIntentions().length + ' due' : intentions.length + ' saved'}</span></div>
+        <p class="tiny muted" style="margin-bottom:10px">Your plans are separate from astrology claims: completing one never changes the accuracy score above.</p>
+        ${intentions.length ? intentions.map(item => {
+          const due = item.status === 'pending' && item.reviewDate <= localToday();
+          const statusLabel = item.status === 'completed' ? 'Completed' : item.status === 'not_completed' ? 'Not completed' : due ? 'Review due' : 'Pending';
+          return `<article class="intention-item ${esc(item.status)}">
+            <div class="row between wrap"><span class="pill ${item.status === 'completed' ? 'teal' : item.status === 'not_completed' ? '' : 'gold'}">${esc(statusLabel)}</span><span class="tiny muted num">Review ${esc(item.reviewDate)}</span></div>
+            <p class="intention-action">${esc(item.action)}</p>
+            <div class="evidence"><strong>Success looks like:</strong> ${esc(item.evidence)}</div>
+            <div class="tiny muted" style="margin-top:6px">${esc(V.TOPICS[item.topic] ? V.TOPICS[item.topic].label : item.topic)}${item.profileName ? ' · Kundli: ' + esc(item.profileName) : ''}${item.readingHash ? ' · Reading <code>' + esc(item.readingHash) + '</code>' : ''}</div>
+            ${item.resolutionNote ? `<p class="small" style="margin-top:7px"><strong>What happened:</strong> ${esc(item.resolutionNote)}</p>` : ''}
+            <div class="entry-actions">
+              <button class="btn sm" type="button" data-action="resolve-intention" data-id="${esc(item.id)}">${item.status === 'pending' ? 'Record outcome' : 'Update outcome'}</button>
+              <button class="btn sm ghost" type="button" data-action="delete-intention" data-id="${esc(item.id)}">Delete</button>
+            </div>
+          </article>`;
+        }).join('') : `<div class="empty" style="padding:18px 8px">No reading plans yet.<br>Generate a reading, then define one action and its evidence.</div>
+          <button class="btn sm primary block" type="button" data-action="navigate" data-value="ask">Start from a reading</button>`}
+      </div>`;
     return `
       <div class="section-title">पंजी · Prediction Ledger</div>
       <div class="card gold" id="ledger-top" tabindex="-1">
@@ -2867,10 +3106,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${evidenceLabCard()}
       ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
       ${journalCard}
+      ${plansHtml}
       <div class="row wrap" style="margin-bottom:12px">
-        <button class="btn sm" data-action="export-ledger">Export JSON</button>
+        <button class="btn sm" data-action="export-ledger">Export claims &amp; plans</button>
         <button class="btn sm" data-action="import-ledger">Import JSON</button>
-        <button class="btn sm danger" data-action="clear-ledger">Clear ledger</button>
+        <button class="btn sm danger" data-action="clear-ledger">Clear claims</button>
       </div>
       <div class="row wrap" style="margin-bottom:10px" role="group" aria-label="Filter claims by outcome">
         ${filterBtn('all', 'All')} ${filterBtn('pending', 'Awaiting')} ${filterBtn('due', 'Due to resolve')} ${filterBtn('confirmed', 'Happened')} ${filterBtn('not_happened', 'Did not')}
@@ -3496,6 +3736,44 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  /**
+   * Life returns: every dated pass of Saturn, Jupiter and Rahu over the exact
+   * natal degree, grouped into returns. The dates other apps print as one
+   * range per two-year birth window, bisected here — retrograde triples and
+   * all — with the age at each pass and nothing sold about what it means.
+   */
+  function returnsCard() {
+    const c = safeChart();
+    const r = returnsData(c);
+    const groupRows = b => b.groups.map(g => {
+      const isNext = b.next && g.index === b.next.index;
+      const isLast = b.last && g.index === b.last.index;
+      const passList = g.passes.map(p => `${esc(p.date)}${p.retrograde ? ' \u211e' : ''}`).join(' \u00b7 ');
+      return `<div class="kv">
+        <span class="k num"><strong>${esc(g.firstDate)}</strong> return ${g.index}${g.infancy ? ' <span class="tiny muted">(infancy)</span>' : ''}${g.passCount > 1 ? ` <span class="tiny muted">\u00b7 ${g.passCount} passes</span>` : ''}${isNext ? ' <span class="pill gold">next</span>' : ''}${isLast ? ' <span class="pill">last</span>' : ''}</span>
+        <span class="v tiny num">age ${esc(g.ageLabel)}<span class="tiny muted" style="display:block">${passList}</span></span>
+      </div>`;
+    }).join('');
+    const grahaBlock = b => {
+      const pct = b.progress == null ? null : Math.round(b.progress * 100);
+      return `<div class="card">
+        <div class="card-head"><h2>${esc(b.deva)} ${esc(b.graha)} returns</h2>
+          <span class="pill gold num">${b.next ? `next in ${b.daysToNext}d \u00b7 age ${esc(b.next.ageLabel)}` : (b.last ? `last rise ${esc(b.last.firstDate)}` : 'none in horizon')}</span></div>
+        <p class="tiny muted" style="margin-bottom:7px">Natal ${esc(b.graha)}: <span class="num">${b.degreeInSign.toFixed(2)}\u00b0 ${esc(b.signName)}</span> \u2014 the degree every return below is measured against (nominal period ${b.nominalYears}y; no date here is derived from it).</p>
+        ${pct == null ? '' : `<div class="bar live-bar slim" role="img" aria-label="${esc(b.graha)} return cycle is ${pct} percent elapsed"><span style="width:${pct}%"></span></div>
+        <div class="tiny muted row between" style="margin:3px 0 6px"><span>${b.last ? `last return ${esc(b.last.firstDate)} \u00b7 ${b.daysSinceLast}d ago` : 'cycle runs from birth'}</span><span class="num">${b.next ? `next ${esc(b.next.firstDate)} \u00b7 ${pct}% of the cycle elapsed` : ''}</span></div>`}
+        ${groupRows(b) || '<p class="small muted">No return in this horizon.</p>'}
+      </div>`;
+    };
+    return `<div class="section-title">\u0935\u093e\u092a\u0938\u0940 \u00b7 Life returns</div>
+      ${r.grahas.map(grahaBlock).join('')}
+      <div class="card">
+        <div class="card-head"><h2>How this was computed</h2><span class="pill">one question, answered exactly</span></div>
+        <ul class="list-clean">${r.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}</ul>
+        <p class="tiny muted" style="margin-top:8px">Ages are from the birth instant; dates are sidereal (${esc(r.ayanamsaSystem)} ayanamsa) and bisected to the second from the same VSOP87 positions as your kundli. Hash <code>${r.determinismHash}</code>.</p>
+      </div>`;
+  }
+
   function kpCard() {
     const c = safeChart();
     const k = kpData(c);
@@ -3754,12 +4032,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['Saved kundlis (family)', `${PROF.list().length} on this device`],
       ['Current place for Today', state.todayPlace ? `stored — ${esc(todayCoords().label)}` : 'not set — Today uses your birth place'],
       ['Prediction ledger', `${L.getEntries().length} claims`],
+      ['Reading plans', `${L.getIntentions().length} observable next steps`],
       ['Daily check-ins', `${L.getJournal().length} days`],
       ['Reminders', reminderPrefs().notify ? 'due-item notifications on' : 'list on Today (notifications off)'],
       ['Interface language', esc(I18N.current())]
     ];
     return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
-      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.todayPlace.v1</code> (only if you asked for your current place), <code>satya.reminders.v1</code> (reminder switches and which items already notified), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
+      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.intentions.v1</code> (reading plans), <code>satya.todayPlace.v1</code> (only if you asked for your current place), <code>satya.rashiSign.v1</code> + <code>satya.rashiBasis.v1</code> (only if you pinned a rashifal sign), <code>satya.reminders.v1</code> (reminder switches and which items already notified), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
   }
 
   function varshphalCard(v) {
@@ -3868,6 +4147,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['grahan', 'Eclipses', grahanCard()],
       ['gochar', 'Transits', gocharCard(go, c)],
       ['year', 'Year ahead', yearAheadCard()],
+      ['returns', 'Life returns', returnsCard()],
       // before the cards that carry its notices, so the reader meets the rule
       // before the exceptions
       ['certainty', 'Birth time', certaintyCard()],
@@ -3947,13 +4227,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     if (pageTitle) pageTitle.textContent = pageNames[state.tab] || 'Satya';
     const app = document.getElementById('app');
     if (app) app.dataset.tab = state.tab;
+    const compactDock = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 820px)').matches;
+    const semanticTab = compactDock && (state.tab === 'ledger' || state.tab === 'audit') ? 'more' : state.tab;
+    screen.setAttribute('aria-labelledby', 'tab-' + semanticTab);
     document.querySelectorAll('.tab').forEach(b => {
-      const on = b.dataset.tab === state.tab;
-      b.classList.toggle('active', on);
-      // On the phone dock Ledger and Audit live under More. Keep the parent
-      // destination visibly active without changing the real tab semantics.
+      const current = b.dataset.tab === state.tab;
+      const selected = b.dataset.tab === semanticTab;
+      b.classList.toggle('active', current || selected);
+      b.setAttribute('aria-selected', selected ? 'true' : 'false');
+      b.tabIndex = selected ? 0 : -1;
+      // On the phone dock Ledger and Audit live under More. The visible parent
+      // owns selection and the panel label; the hidden child is not a tab stop.
       b.classList.toggle('mobile-parent-active', (state.tab === 'ledger' || state.tab === 'audit') && b.dataset.tab === 'more');
-      if (on) b.setAttribute('aria-current', 'page');
+      if (selected) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
     // segmented controls announce which option is on
@@ -3971,6 +4257,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     updateLiveSkyPill();
   }
 
+  /** Plain reading results must never survive a change of person or birth data. */
+  function clearReadingState() {
+    state.reading = null;
+    state.determinismOk = null;
+    state.savedIntentionId = null;
+    state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
+    state.matchResult = null;
+    state.synastry = null;
+    state.prashna = null;
+    state.rectifyResult = null;
+    state.rectifySignature = null;
+  }
+
   /**
    * Make a plain profile the active kundli everywhere: state, the mirror
    * key older readers use, and every memoised card. Anything computed for
@@ -3982,6 +4281,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     state.profileFallback = null;
     L.saveProfile(plainProfile);
     state.today = null; state.next = null; state.calendar = null; state.numerology = null;
+    clearReadingState();
     invalidateChartDerived();
     lastGood = null;
   }
@@ -4033,6 +4333,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const dstOn = p.autoDst !== false;
     openSheet(`
       <div class="sheet-head"><h2>${isNew ? 'New kundli' : 'Birth profile'}</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <button class="btn sm ghost block" type="button" data-action="manage-profiles" style="margin-bottom:12px">Manage all saved kundlis</button>
       ${editingInactive ? '<p class="tiny muted" style="margin-bottom:10px">You are editing a saved kundli that is not on screen. Saving keeps it saved; tap <strong>Switch</strong> in “Your kundlis” to view its chart.</p>' : ''}
       <form id="profileForm">
         <input type="hidden" name="profileId" value="${esc(targetId)}">
@@ -4341,6 +4642,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'What changed since yesterday', hint: 'Today', tab: 'today', target: 'today-changed', q: 'changed yesterday sign retrograde flip news' },
     { title: 'Transit flags (Sade Sati & co.)', hint: 'Today · rule-named', tab: 'today', target: 'today-flags', q: 'sade sati flags transit classical kantaka jupiter gochar rules' },
     { title: 'Rashifal — all twelve Moon signs', hint: 'Today · Phaladeepika table', tab: 'today', target: 'today-rashifal', q: 'rashifal daily horoscope moon sign rashi twelve signs favourable' },
+    { title: 'Day planner — the whole day, hour by hour', hint: 'Today · good-to-begin & avoid windows at your place', tab: 'today', target: 'today-planner', q: 'day planner hour by hour today good time to begin avoid windows rahu kaal when shubh amrit labh yog schedule timing' },
+    { title: 'Next 30 days, dated — plus calendar export', hint: 'Today · contacts, Moon ingresses, stations, dasha changes, festivals, grahan', tab: 'today', target: 'today-outlook', q: 'next 30 days month outlook monthly horoscope when dates calendar ics add to calendar moon enters retrograde station mercury turns dasha changes festivals this month upcoming' },
+    { title: 'Your sign today — rashifal without a birth form', hint: 'Today · pick Moon sign or Sun sign, pinned on this device', tab: 'today', target: 'today-rashifal', q: 'my sign today rashifal no birth details sun sign moon sign birthday pick sign zodiac sign horoscope today fourfold' },
     { title: 'Panchang calendar (month view)', hint: 'Today', tab: 'today', target: 'today-calendar', q: 'calendar month grid panchang festivals tithi nakshatra day' },
     { title: 'Next exact dates', hint: 'Today · next 2 months', tab: 'today', target: 'today-next', q: 'next dates contacts upcoming exact when antardasha' },
     { title: 'Next eclipse (grahan) & sutak', hint: 'Today · computed for where you are', tab: 'today', target: 'today-grahan', q: 'grahan eclipse next solar lunar surya chandra sutak sparsha moksha visible' },
@@ -4370,7 +4674,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Udu dashas — Ashtottari & Shodashottari', hint: 'More', tab: 'more', target: 'more-udu', q: 'udu ashtottari shodashottari conditional dasha nakshatra' },
     { title: 'Transits, Sade Sati windows & Varshphal', hint: 'More', tab: 'more', target: 'more-gochar', q: 'gochar transit sade sati windows saturn jupiter varshphal annual chart muntha' },
     { title: 'Year ahead — the next 12 months, dated', hint: 'More · exact contacts + calendar export', tab: 'more', target: 'more-year', q: 'year ahead 12 months dated contacts ingresses calendar ics forecast when' },
-    { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran namkaran baby naming annaprashan mundan first haircut first food upanayana thread ceremony' },
+    { title: 'Life returns — Saturn, Jupiter & Rahu return dates', hint: 'More · exact-degree returns with your age at each', tab: 'more', target: 'more-returns', q: 'saturn return jupiter return rahu return life returns milestone age 29 12 18 when is my return my age degree birth' },
+    { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran' },
+{ title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran namkaran baby naming annaprashan mundan first haircut first food upanayana thread ceremony' },
     { title: 'Festival calendar (computed)', hint: 'More', tab: 'more', target: 'more-festivals', q: 'festivals calendar dates computed diwali holi ram navami year' },
     { title: 'Eclipses — every grahan for two years', hint: 'More · local contacts, sutak, your chart', tab: 'more', target: 'more-grahan', q: 'grahan eclipses solar lunar total annular partial penumbral hybrid ring of fire blood moon sutak contacts visible two years' },
     { title: 'Full panchang — Choghadiya, Hora, Abhijit', hint: 'More', tab: 'more', target: 'more-panchang', q: 'panchang full choghadiya hora abhijit gulika yamaganda day night timings' },
@@ -4713,7 +5019,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'listen-reading': {
         const r = state.reading;
         if (!r) break;
-        speakText(r.summary + ' ' + r.claims.map((cl, i) => 'Claim ' + (i + 1) + '. ' + cl.statement + ' Checkable window: ' + cl.window.start + ' to ' + cl.window.end + '.').join(' '));
+        speakText(r.summary + ' ' + r.claims.map((cl, i) => 'Claim ' + (i + 1) + '. ' + cl.statement + ' Classical window, interpretive: ' + cl.window.start + ' to ' + cl.window.end + '.').join(' '));
         break;
       }
       case 'open-search': searchSheet(); break;
@@ -4737,6 +5043,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'dismiss-welcome': markWelcomed(); render(); break;
       case 'welcome-create': markWelcomed(); dismissWelcome(); haptic(12); profileSheet(); break;
       case 'welcome-sample': markWelcomed(); dismissWelcome(); toast('Exploring the sample chart — enter your own birth details when ready'); break;
+      case 'welcome-sign': {
+        // the ten-second door: no birth form, land on the sign picker
+        markWelcomed(); dismissWelcome();
+        state.tab = 'today';
+        render();
+        const target = document.getElementById('today-rashifal');
+        if (target) {
+          if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+          if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+        }
+        toast('Tap your Moon sign — or your Sun sign from your birthday');
+        break;
+      }
       case 'share-today': {
         const t = todayData(safeChart());
         if (!t) { toast('The sky is not computed yet'); break; }
@@ -4937,17 +5256,57 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'rectify-apply': {
         const when = el.dataset.value;
         if (!when || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when) || state.profileFallback) break;
-        state.profile = Object.assign({}, state.profile, { birthDateTime: when });
-        state.profileFallback = null;
-        L.saveProfile(state.profile);
-        invalidateChartDerived();
-        state.rectifyResult = null;
+        const corrected = Object.assign({}, state.profile, { birthDateTime: when });
+        if (state.profileId) PROF.update(state.profileId, corrected);
+        activateProfile(corrected, state.profileId);
         render();
         toast('Birth time set to ' + when.replace('T', ' ') + ' — the centre of the best-scoring window');
         break;
       }
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
-      case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
+      case 'rashi':
+        state.rashiSign = Number(el.dataset.value);
+        saveRashiPin(state.rashiSign, state.rashiBasis);
+        render(); break;
+      case 'rashi-basis':
+        state.rashiBasis = el.dataset.value === 'Sun' ? 'Sun' : 'Moon';
+        if (state.rashiSign !== null && state.rashiSign !== undefined) saveRashiPin(state.rashiSign, state.rashiBasis);
+        render(); break;
+      case 'rashi-mine':
+        state.rashiSign = null; state.rashiBasis = 'Moon';
+        saveRashiPin(null, 'Moon');
+        render(); break;
+      case 'share-rashi': {
+        const c = safeChart();
+        const r = rashifalData();
+        if (!r) { toast('Rashifal is not computed yet'); break; }
+        const mine = c.byName.Moon.sign;
+        const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+        const basis = state.rashiBasis === 'Sun' ? 'Sun sign (as picked)' : (sign === mine ? 'your Moon sign' : 'Moon sign (as picked)');
+        shareText(RF.shareText(r.signs[sign], { basis }), 'Satya rashifal');
+        break;
+      }
+      case 'planner-lens': state.plannerLens = el.dataset.value || 'all'; render(); break;
+      case 'share-plan': {
+        const plan = plannerData();
+        if (!plan) { toast('Planner is not computed yet'); break; }
+        shareText(DP.plannerText(plan, { placeLabel: todayCoords().label }), 'Satya day planner');
+        break;
+      }
+      case 'outlook-ics': {
+        const out = outlookData(safeChart());
+        if (!out) { toast('Next 30 days is not computed yet'); break; }
+        download(`satya-next30-${out.fromDate}.ics`, DP.toICS(out, { name: state.profile.name }), 'text/calendar');
+        toast('Calendar file downloaded — import it in your calendar app');
+        break;
+      }
+      case 'share-outlook': {
+        const out = outlookData(safeChart());
+        if (!out) { toast('Next 30 days is not computed yet'); break; }
+        shareText(DP.outlookText(out, { limit: 15 }), 'Satya · next 30 days');
+        break;
+      }
+      case 'outlook-toggle': state.outlookAll = !state.outlookAll; render(); break;
       case 'copy-rashifal': {
         const c = safeChart();
         const r = rashifalData();
@@ -5057,9 +5416,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         state.reading = null;
         state.routing = null;
         state.determinismOk = null;
+        state.savedIntentionId = null;
+        state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
         render();
         break;
       }
+      case 'new-intention':
+        state.savedIntentionId = null;
+        state.intentionDraft = defaultIntentionDraft(state.reading);
+        render();
+        break;
       case 'checkin-mood': {
         const noteEl = document.getElementById('checkinNote');
         if (noteEl) state.checkinNote = noteEl.value;
@@ -5125,6 +5491,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         state.topicLocked = true;
         state.topicManual = true;   // an explicit tap outranks both routers until the text changes or "Understand" runs again
         state.reading = null; state.routing = null; state.determinismOk = null;
+        state.savedIntentionId = null;
+        state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
         render();
         break;
       case 'understand-ask': {
@@ -5260,6 +5628,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           break;
         }
         state.determinismOk = null;
+        state.savedIntentionId = null;
+        state.intentionDraft = defaultIntentionDraft(state.reading);
         render();
         break;
       }
@@ -5300,6 +5670,38 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         });
         break;
       }
+      case 'resolve-intention': {
+        const item = L.getIntentions().find(x => x.id === el.dataset.id);
+        if (!item) { toast('That reading plan is no longer saved'); break; }
+        openSheet(`<div class="sheet-head"><h2>Record what happened</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+          <p class="small muted" style="margin-bottom:10px">${esc(item.action)}</p>
+          <form id="intentionOutcomeForm" data-id="${esc(item.id)}">
+            <label class="field"><span>Outcome</span><select name="status">
+              <option value="completed" ${item.status === 'completed' ? 'selected' : ''}>Completed — the evidence was observed</option>
+              <option value="not_completed" ${item.status === 'not_completed' ? 'selected' : ''}>Not completed</option>
+            </select></label>
+            <label class="field"><span>What actually happened?</span><textarea name="note" required minlength="3" maxlength="500" placeholder="Be specific about the evidence you observed">${esc(item.resolutionNote || '')}</textarea></label>
+            <button class="btn primary block" type="submit">Save outcome</button>
+          </form>
+          <p class="tiny muted" style="margin-top:8px">This records your intention only. It does not change astrology claim accuracy.</p>`);
+        document.getElementById('intentionOutcomeForm').addEventListener('submit', event => {
+          event.preventDefault();
+          const data = new FormData(event.target);
+          try {
+            L.resolveIntention(el.dataset.id, String(data.get('status')), String(data.get('note') || ''));
+            closeSheet(); render();
+            toast('Reading plan outcome saved — separate from astrology accuracy');
+          } catch (err) { toast(err.message); }
+        });
+        break;
+      }
+      case 'delete-intention':
+        if (confirm('Delete this reading plan from this device?')) {
+          L.removeIntention(el.dataset.id);
+          if (state.savedIntentionId === el.dataset.id) state.savedIntentionId = null;
+          render(); toast('Reading plan deleted');
+        }
+        break;
       case 'year-ics': {
         const c = safeChart(); const y = yearAheadData(c);
         const slug = String(state.profile.name || 'chart').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -5314,14 +5716,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       // what the app holds on them got an incomplete answer.
       case 'export-all': download('satya-backup.json', JSON.stringify({
         app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
-        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(), journal: L.getJournal(),
+        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(), intentions: L.getIntentions(), journal: L.getJournal(),
         profiles: PROF.list(), activeProfileId: PROF.activeId(), reminders: reminderPrefs()
-      }, null, 2)); toast('Backup exported (all kundlis, partner, ledger, check-ins, reminders)'); break;
+      }, null, 2)); toast('Backup exported (all kundlis, partner, claims, reading plans, check-ins, reminders)'); break;
       case 'import-ledger': {
         openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
           <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
           <button class="btn primary block" type="submit">Import</button></form>
-          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, every saved kundli, the saved partner, the ledger claims and daily check-ins. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
+          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, every saved kundli, the saved partner, ledger claims, reading plans and daily check-ins. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
         document.getElementById('importForm').addEventListener('submit', e => {
           e.preventDefault();
           let parsed;
@@ -5354,6 +5756,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           }
           const hasEntries = Array.isArray(parsed) || Array.isArray(parsed.entries);
           if (hasEntries) { const r = L.importEntries(String(new FormData(e.target).get('json'))); notes.push(`${r.added} claims`); }
+          if (Array.isArray(parsed.intentions)) {
+            const r = L.importIntentions(String(new FormData(e.target).get('json')));
+            notes.push(`${r.added} reading plans${r.rejected ? `, ${r.rejected} rejected` : ''}`);
+          }
           if (Array.isArray(parsed.journal)) {
             const r = L.importJournal(String(new FormData(e.target).get('json')));
             notes.push(`${r.added} check-ins${r.rejected ? `, ${r.rejected} rejected` : ''}`);
@@ -5362,6 +5768,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
             saveReminderPrefs(REMIND.normalisePrefs(parsed.reminders));
             notes.push('reminder preferences');
           }
+          clearReadingState();
           invalidateChartDerived();
           closeSheet(); render();
           toast(notes.length ? `Imported ${notes.join(', ')}` : 'Nothing importable in that file');
@@ -5383,7 +5790,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, daily check-ins, current-place coordinates and reminder preferences from this device?')) {
+        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, reading plans, daily check-ins, current-place coordinates and reminder preferences from this device?')) {
           // one call owns every key that stores a fact about a person, so a new
           // kind of stored data cannot be left behind by this button
           L.eraseAll();
@@ -5391,9 +5798,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           state.profile = Object.assign({}, DEFAULT_PROFILE);
           state.profileId = null;
           clearTodayPlace();
+          state.rashiSign = null; state.rashiBasis = 'Moon';
           state.partner = null;
           state.synastry = null;
           state.profileFallback = null;
+          clearReadingState();
           invalidateChartDerived();
           lastGood = null;
           state.tab = 'chart'; render(); toast('All local data erased');
@@ -5452,6 +5861,32 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     }
   });
   document.addEventListener('submit', ev => {
+    if (ev.target.id === 'intentionForm') {
+      ev.preventDefault();
+      if (!state.reading) { toast('Generate a reading first'); return; }
+      const data = new FormData(ev.target);
+      const draft = {
+        action: String(data.get('action') || ''),
+        evidence: String(data.get('evidence') || ''),
+        reviewDate: String(data.get('reviewDate') || '')
+      };
+      state.intentionDraft = draft;
+      try {
+        const entry = L.addIntention({
+          topic: state.topic,
+          readingHash: state.reading.determinismHash,
+          profileName: state.profile.name,
+          profileKey: profileKey(state.profile),
+          action: draft.action,
+          evidence: draft.evidence,
+          reviewDate: draft.reviewDate
+        }, { today: localToday() });
+        state.savedIntentionId = entry.id;
+        render();
+        toast('Reading plan saved — your action, your evidence, your review date');
+      } catch (err) { toast(err.message); }
+      return;
+    }
     if (ev.target.id === 'matchForm') {
       ev.preventDefault();
       const f = new FormData(ev.target);
@@ -5610,12 +6045,17 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       if (ev.key === '?') { shortcutsSheet(); return; }
     }
-    // left/right arrows walk the tab bar when focus is in it, as a tablist should
-    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
-      const tab = ev.target.closest && ev.target.closest('.tab');
-      if (!tab) return;
-      const tabs = Array.from(document.querySelectorAll('.tab'));
-      const next = tabs[(tabs.indexOf(tab) + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    // Arrow keys, Home and End walk only the visible tabs in the tablist.
+    const tab = ev.target.closest && ev.target.closest('.tab');
+    if (tab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) {
+      const all = Array.from(document.querySelectorAll('.tab'));
+      const visible = all.filter(b => window.getComputedStyle(b).display !== 'none');
+      const tabs = visible.length ? visible : all;
+      const current = Math.max(0, tabs.indexOf(tab));
+      const nextIndex = ev.key === 'Home' ? 0
+        : ev.key === 'End' ? tabs.length - 1
+        : (current + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      const next = tabs[nextIndex];
       ev.preventDefault();
       state.tab = next.dataset.tab;
       render();
@@ -5651,6 +6091,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       if (live) live.innerHTML = askRouteHtml(route);
       syncAskTopic(route.fallback ? state.topic : route.topic);
     }
+    if (ev.target.id === 'intentionAction' && state.intentionDraft) state.intentionDraft.action = ev.target.value;
+    if (ev.target.id === 'intentionEvidence' && state.intentionDraft) state.intentionDraft.evidence = ev.target.value;
+    if (ev.target.id === 'intentionReviewDate' && state.intentionDraft) state.intentionDraft.reviewDate = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
     if (ev.target.id === 'checkinNote') state.checkinNote = ev.target.value;
@@ -5716,6 +6159,12 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   // render of a new civil day. A background timer would keep WebView/jsdom
   // hosts alive for no user-visible gain.
   if (needsOnboarding()) showWelcome();
+  if (typeof window.matchMedia === 'function') {
+    const dockQuery = window.matchMedia('(max-width: 820px)');
+    const syncDockSemantics = () => render();
+    if (typeof dockQuery.addEventListener === 'function') dockQuery.addEventListener('change', syncDockSemantics);
+    else if (typeof dockQuery.addListener === 'function') dockQuery.addListener(syncDockSemantics);
+  }
   /* cold-start brand moment: fade once the first view is on screen */
   (function hideSplash() {
     const splash = document.getElementById('splash');

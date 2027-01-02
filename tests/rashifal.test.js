@@ -90,6 +90,39 @@ test('rashifal: the page says what it is, and never what will happen', () => {
   }
 });
 
+test('rashifal 1.2: settled favourable keeps the disputed nodes out of the headline count', () => {
+  for (const s of day.signs) {
+    assert.equal(s.settledFavourable, s.rows.filter(r => r.favourable && !r.disputed).length, s.signName);
+    assert.equal(s.settledFavourable + s.disputedFavourable, s.favourable, s.signName + ' adds up');
+    assert.ok(s.settledFavourable <= 7, 'only seven settled grahas can be favourable');
+  }
+  const ov = R.overview(AT, { moonSign: 11 });
+  assert.equal(ov.signs.length, 12);
+  assert.deepEqual(ov.signs.map(s => s.signName), E.SIGNS.map(s => s.name), 'zodiac order, not a league table');
+  assert.deepEqual(ov.signs.map(s => s.settledFavourable), day.signs.map(s => s.settledFavourable),
+    'overview agrees with the full table');
+  assert.equal(ov.signs.filter(s => s.sadeSati).length, 3, 'three signs carry Sade Sati today');
+  assert.equal(ov.moonSign, 11);
+  assert.match(ov.determinismHash, /^[0-9a-f]{8}$/);
+});
+
+test('rashifal 1.2: the share text names the basis, prints every row, and forecasts nothing', () => {
+  const one = R.forSign(0, AT, { ayanamsa: 'Lahiri' });
+  const text = R.shareText(one, { basis: 'Sun sign (as picked)' });
+  assert.match(text, /Aries/);
+  assert.match(text, /मेष/);
+  assert.match(text, /Sun sign \(as picked\)/, 'a Sun-sign pick is labelled as one, never dressed as a Moon sign');
+  assert.match(text, /Settled favourable: \d of 9/);
+  assert.match(text, /disputed/);
+  assert.match(text, /not a forecast/i);
+  for (const g of R.GRAHAS) assert.ok(text.includes(g), 'row printed for ' + g);
+  const flat = text.toLowerCase();
+  for (const banned of ['you will', 'lucky number', 'lucky colour', 'guaranteed']) {
+    assert.ok(!flat.includes(banned), 'no invented claim: ' + banned);
+  }
+  assert.throws(() => R.shareText(null, {}), /forSign/);
+});
+
 test('rashifal outlook: today\'s counts are the daily card\'s counts, sign by sign', () => {
   const o = R.outlook(AT, { moonSign: 11, days: 30 });
   assert.equal(o.signs.length, 12);
