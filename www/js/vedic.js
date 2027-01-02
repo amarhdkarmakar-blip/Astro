@@ -431,8 +431,7 @@
    * Preference order: the running antardasha, then the running mahadasha,
    * then the next antardasha (within 30 years) whose lord touches a topic house.
    */
-  function findWindow(chart, topic, nowMs) {
-    const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
+  function windowFor(chart, houses, nowMs) {
     const horizon = nowMs + 30 * MS_YEAR;
     const current = E.dashaAt(chart.dasha, nowMs);
     const clip = end => iso(Math.min(end, nowMs + MAX_WINDOW));
@@ -460,6 +459,10 @@
     }
     const d = E.dashaAt(chart.dasha, nowMs);
     return { start: iso(nowMs), end: clip(d.mahaEnd || nowMs + 12 * MS_YEAR), dasha: `${d.maha}–${d.antara}`, active: true };
+  }
+
+  function findWindow(chart, topic, nowMs) {
+    return windowFor(chart, TOPICS[topic] ? TOPICS[topic].houses : [1], nowMs);
   }
 
   /**
@@ -662,5 +665,5 @@
     };
   }
 
-  return { TOPICS, RULES, interpret, auditReading, shortHash };
+  return { TOPICS, RULES, interpret, windowFor, auditReading, shortHash, GRAHA_ALIASES, WEEKDAY_NAMES };
 });

@@ -143,6 +143,12 @@ All of it is covered by 497 tests (`npm test`), including new suites for the gla
 
 ---
 
+## Question-focused Ask (merged)
+
+The Ask screen also has a deterministic QA focus layer (`js/qa.js`): it reads named houses, grahas and time horizons in six scripts, prints the parse with its confidence, and shows the exact chart placements used as evidence. This layer decorates the shared dated reading; it does not replace its civil-date parsing, twelve-area routing, safety refusals, or verification path. Saved claims retain the question, and **Share this answer** carries the reading hash.
+
+---
+
 ## Why this exists
 
 A teardown of the dominant Indian astrology app (AstroSage Kundli: AI Astrology — 50M+ downloads, 4.3★ / 1.13M reviews) shows a powerful free chart tool used as a funnel into metered consultations. Google's own AI review summary on its Play listing flags *"unexpected price increases"* and *"minimum balance rules and unexpected fees"*. Reviews describe advertised ₹1/min rates jumping to ₹15–₹16/min, minimum wallet balances that trap unused money, AI that asks extra questions to extend billable time, contradictory answers from different personas, and AI/human guru listings that are not clearly distinguished.

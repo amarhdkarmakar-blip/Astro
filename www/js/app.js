@@ -4,6 +4,7 @@
   const E = window.SatyaEphemeris;
   const PR = window.SatyaPrecision;   // measured cross-check against a second ephemeris
   const V = window.SatyaVedic;
+  const QA = window.SatyaQA;      // question focus and transparent chart findings
   const ASK = window.SatyaAsk;      // deterministic 12-topic question router
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
@@ -88,6 +89,10 @@
   const DEVA = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
   const DEVA_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
   const devaNum = n => String(n).split('').map(d => DEVA_DIGITS[Number(d)] || d).join('');
+  const ordWord = n => {
+    const v = Number(n), s = ['th', 'st', 'nd', 'rd'], k = v % 100;
+    return v + (s[(k - 20) % 10] || s[k] || s[0]);
+  };
 
   // Family kundlis boot: reconcile the collection with the mirror key
   // (satya.profile.v1) before anything reads a profile, so a pre-profiles
@@ -2851,6 +2856,44 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     general: ['What does my chart say about the year ahead?', 'What does my future hold?', 'Which period should I watch?']
   };
 
+  function qaChips(p) {
+    if (!p) return '';
+    const chips = [`<span class="pill">${esc(topicLabel(p.topic))}</span>`];
+    (p.houses || []).forEach(h => chips.push(`<span class="pill">${ordWord(h)} house</span>`));
+    (p.planets || []).forEach(g => chips.push(`<span class="pill">${esc(g)}</span>`));
+    if (p.time && p.time.label) chips.push(`<span class="pill">${esc(p.time.label)}</span>`);
+    return chips.join('');
+  }
+
+  function qaParsedCard(p) {
+    if (!p) return '';
+    const tone = p.confidence === 'high' ? 'teal' : p.confidence === 'medium' ? 'gold' : '';
+    return `<div class="card"><div class="card-head"><h2>How we read your question</h2><span class="pill ${tone}">${esc(p.confidence)} confidence</span></div>
+      <p class="small">${esc(p.summary)}</p><div class="row wrap" style="margin-top:8px">${qaChips(p)}</div>
+      <p class="tiny muted" style="margin-top:8px">The focus is visible; dated evidence and safety refusals still come from the shared question parser.</p></div>`;
+  }
+
+  function qaFocusCard(focus, parsed) {
+    if (!focus || (!focus.houses.length && !focus.planets.length)) return '';
+    const rows = [];
+    for (const h of focus.houses) rows.push(`<div class="kv"><span class="k">${ordWord(h.house)} house · ${esc(h.signName)}</span><span class="v small">${esc(h.statement)}</span></div>`);
+    for (const g of focus.planets) rows.push(`<div class="kv"><span class="k">${esc(g.planet)}</span><span class="v small">${esc(g.statement)}</span></div>`);
+    return `<div class="card"><div class="card-head"><h2>What we looked at</h2><span class="pill">chart facts</span></div>
+      ${parsed ? `<div class="row wrap" style="margin-bottom:8px">${qaChips(parsed)}</div>` : ''}${rows.join('')}
+      <p class="tiny muted" style="margin-top:8px">These are the exact placements the question named — evidence, not additional predictions.</p></div>`;
+  }
+
+  function addQuestionFocus(reading, chart, question, topic) {
+    if (!reading || !QA) return reading;
+    const parsed = QA.parse(question, { topic, topicLocked: true, nowMs: Date.now() });
+    reading.parsed = parsed;
+    reading.focus = {
+      houses: parsed.houses.map(h => QA.houseFinding(chart, h)),
+      planets: parsed.planets.map(g => QA.planetFinding(chart, g)).filter(Boolean)
+    };
+    return reading;
+  }
+
   function topicLabel(topic) {
     return V.TOPICS[topic] ? V.TOPICS[topic].label : topic;
   }
@@ -2930,9 +2973,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const legacyTopic = receipt.matched.length && V.TOPICS[receipt.topic] ? receipt.topic : null;
     const routedTopic = route && !route.fallback && V.TOPICS[route.topic]
       ? route.topic : legacyTopic;
-    const guideTopic = !manual && !routedTopic && guide && guide.topic && V.TOPICS[guide.topic]
+    const qaParsed = QA ? QA.parse(state.question, { topic: state.topic, nowMs: Date.now() }) : null;
+    const qaTopic = !manual && qaParsed && V.TOPICS[qaParsed.topic]
+      && (qaParsed.detectedTopic || qaParsed.inferred || qaParsed.houses.length || qaParsed.planets.length)
+      ? qaParsed.topic : null;
+    const guideTopic = !manual && !routedTopic && !qaTopic && guide && guide.topic && V.TOPICS[guide.topic]
       ? guide.topic : null;
-    const fallbackTopic = routedTopic || guideTopic || (manual && V.TOPICS[state.topic] ? state.topic : null);
+    const fallbackTopic = routedTopic || qaTopic || guideTopic || (manual && V.TOPICS[state.topic] ? state.topic : null);
     let plan = Q.parse(state.question, questionOpts(fallbackTopic));
 
     if (!plan.refusal && !plan.invalidDate) {
@@ -2942,11 +2989,15 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         plan = withPlanTopic(plan, state.topic, 0);
       } else if (!plan.house && routedTopic && plan.topic !== routedTopic) {
         plan = withPlanTopic(plan, routedTopic, route.score || 0);
+      } else if (!plan.house && qaTopic && plan.topic !== qaTopic) {
+        // QA understands Indic house numbers and other focus vocabulary that
+        // the dated lexicon does not; it supplies only the topic fallback.
+        plan = withPlanTopic(plan, qaTopic, 0);
       } else if (!plan.house && guideTopic && plan.topic !== guideTopic) {
         // The guide covers transliterated vocabulary missing from the other
         // routers; it only supplies a topic, never a chart claim.
         plan = withPlanTopic(plan, guideTopic, 0);
-      } else if (route.fallback && !guideTopic && !plan.topicScore && !plan.house && V.TOPICS[state.topic] && plan.topic !== state.topic) {
+      } else if (route.fallback && !qaTopic && !guideTopic && !plan.topicScore && !plan.house && V.TOPICS[state.topic] && plan.topic !== state.topic) {
         plan = withPlanTopic(plan, state.topic, 0);
       }
     }
@@ -2973,14 +3024,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       return;
     }
 
-    const textTopic = routedTopic || guideTopic || (plan.topicScore > 0 ? plan.topic : null);
+    const textTopic = routedTopic || qaTopic || guideTopic || (plan.topicScore > 0 ? plan.topic : null);
     const matched = route && route.matched && route.matched.length
       ? route.matched : (guideTopic && guide ? guide.matchedTerms || [] : receipt.matched || []);
     state.routing = Object.assign({}, route, {
       topic: plan.topic,
       routedTopic: textTopic || plan.topic,
       manual: manual && !!textTopic && plan.topic !== textTopic,
-      fallback: route ? (route.fallback && !guideTopic) : true,
+      fallback: route ? (route.fallback && !qaTopic && !guideTopic) : true,
       matched,
       confidence: route && route.confidence !== 'Unclear' ? route.confidence : (guide ? guide.confidence : 'Unclear')
     });
@@ -3003,6 +3054,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       state.topic = plan.topic;
       state.reading = V.interpret(chart, plan.topic, state.question, now,
         { questionPlan: plan, datedEvidence: dated });
+      addQuestionFocus(state.reading, chart, state.question, plan.topic);
       state.savedIntentionId = null;
       state.intentionDraft = defaultIntentionDraft(state.reading);
     } catch (err) {
@@ -3215,6 +3267,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${routingLineHtml(state.routing)}
         ${r.dated ? '<p class="tiny" style="margin-top:7px">Dated measurements below are computed from the sky and dasha table for the window you asked about — not prose generated for a sign.</p>' : ''}
       </div>
+      ${qaParsedCard(r.parsed)}${qaFocusCard(r.focus, r.parsed)}
       ${claims.map((cl, i) => `
         <div class="claim split">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
@@ -3228,6 +3281,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <button class="btn" data-action="listen-reading">🔊 Listen</button>
         <button class="btn" data-action="copy-reading">Copy reading</button>
         <button class="btn" data-action="verify-determinism">Verify determinism</button>
+        <button class="btn" data-action="share-reading">↗ Share this answer</button>
       </div>
       ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
@@ -5987,8 +6041,15 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         const chart = safeChart();
         const again = V.interpret(chart, state.reading.topic, state.reading.question, Date.now(),
           plan ? { questionPlan: plan, datedEvidence: Q.datedEvidence(chart, plan) } : undefined);
+        again.parsed = state.reading.parsed;
+        again.focus = state.reading.focus;
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
+        break;
+      }
+      case 'share-reading': {
+        if (!state.reading) break;
+        shareReceipt(SHARE.readingReceipt(state.reading), `satya-answer-${state.reading.topic}-${state.reading.determinismHash}.png`);
         break;
       }
       case 'save-claims': {

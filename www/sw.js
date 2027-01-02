@@ -1,5 +1,5 @@
 /* Satya service worker — network-first so updates land, cache as offline fallback. */
-const CACHE = 'satya-v52';
+const CACHE = 'satya-v54';
 const ASSETS = [
   './index.html', './css/styles.css', './js/vendor/astro-data.js',
   './js/vendor/precise.js', './js/ephemeris.js', './js/jaimini.js',
@@ -25,6 +25,7 @@ const ASSETS = [
   './js/returns.js', './js/dayplanner.js', './js/namakshara.js',
   './js/vendor/city-atlas.js', './js/reminders.js', './js/voice.js',
   './js/question-receipt.js', './js/vendor/astronomy-engine.js', './js/precision.js',
+  './js/qa.js',
 ];
 
 self.addEventListener('install', e => {
