@@ -8,7 +8,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { JSDOM, VirtualConsole } = require('jsdom');
+
+// jsdom is a dev dependency. The two static packaging checks below must run on
+// a bare clone (that is the point: the shipped shell is checked without any
+// install), so only the two DOM-boot checks are guarded — the same split
+// tests/ui.test.js uses. Requiring it unconditionally here made `npm test`
+// fail, not skip, on a machine without dev dependencies.
+let JSDOM, VirtualConsole;
+try {
+  ({ JSDOM, VirtualConsole } = require('jsdom'));
+} catch {
+  JSDOM = null;
+}
 
 const ROOT = path.join(__dirname, '..', 'www');
 const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -46,7 +57,7 @@ test('packaging: the service worker precaches every script and stylesheet the sh
   assert.match(sw, /const CACHE = 'satya-v\d+';/, 'versioned cache');
 });
 
-test('packaging: the real index.html renders all four recently wired cards', () => {
+test('packaging: the real index.html renders all four recently wired cards', { skip: JSDOM ? false : 'jsdom not installed — run npm install' }, () => {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e.message));
@@ -92,7 +103,7 @@ test('packaging: the real index.html renders all four recently wired cards', () 
   assert.deepEqual(errors, []);
 });
 
-test('packaging: the More tab jump index reaches every reference section', () => {
+test('packaging: the More tab jump index reaches every reference section', { skip: JSDOM ? false : 'jsdom not installed — run npm install' }, () => {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e.message));
