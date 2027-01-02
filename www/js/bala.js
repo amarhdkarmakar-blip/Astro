@@ -205,6 +205,70 @@
     return 'weak';
   }
 
+  /**
+   * Ashtakavarga gochara: how the natal bindus score today's transit.
+   *
+   * For each graha, the classical transit rule (BPHS, the Ashtakavarga
+   * gochara chapter) reads its own BAV bindus in the sign it transits:
+   * below 4 unfavourable, exactly 4 neutral, above 4 favourable. The sign's
+   * Sarvashtakavarga total is printed alongside — the same sign viewed as a
+   * whole — because the two answers are often not the same, and the honest
+   * card shows both instead of averaging them into silence. Rahu and Ketu
+   * have no BAV table (classically they are excluded from Ashtakavarga), so
+   * they carry the SAV total and a printed reason.
+   *
+   * @param {object} chart   natal chart from E.buildChart
+   * @param {object} sav     result of sarvashtakavarga(chart)
+   * @param {object} transitSigns { graha: 0-based transiting sign } for the nine grahas
+   */
+  function gocharBindus(chart, sav, transitSigns) {
+    if (!chart || !sav || !sav.bav || !sav.sav) throw new Error('gocharBindus needs a chart and its Sarvashtakavarga');
+    if (!transitSigns) throw new Error('gocharBindus needs transit signs');
+    const RULE = 'A graha transiting a sign where its own BAV holds fewer than 4 bindus is read as unfavourable, exactly 4 as neutral, above 4 as favourable (BPHS, Ashtakavarga gochara). The sign\'s SAV total is the same sign read as a whole.';
+    const verdictFor = points => {
+      if (points == null) return null;
+      if (points < 4) return { tone: 'below', label: 'below 4 bindus — unfavourable' };
+      if (points === 4) return { tone: 'neutral', label: 'exactly 4 bindus — neutral' };
+      return { tone: 'above', label: 'above 4 bindus — favourable' };
+    };
+    const grahas = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'];
+    const rows = grahas.map(g => {
+      const sign = transitSigns[g];
+      if (!isFinite(sign) || sign < 0 || sign > 11) throw new Error('gocharBindus: bad transit sign for ' + g);
+      const savPoints = sav.sav[sign];
+      const bav = sav.bav[g] || null;
+      const bindus = bav ? bav.bindus[sign] : null;
+      const verdict = verdictFor(bindus);
+      return {
+        graha: g,
+        sign,
+        signName: SIGN_SHORT[sign],
+        savPoints,
+        savBand: band(savPoints),
+        bindus,
+        verdict,
+        average: bav ? bav.average : null,
+        excluded: !bav,
+        exclusionReason: bav ? null : 'Rahu/Ketu are classically excluded from Ashtakavarga — no BAV table exists, so only the sign\'s SAV total applies'
+      };
+    });
+    const scored = rows.filter(r => !r.excluded);
+    return {
+      rows,
+      rule: RULE,
+      favourable: scored.filter(r => r.verdict.tone === 'above').map(r => r.graha),
+      neutral: scored.filter(r => r.verdict.tone === 'neutral').map(r => r.graha),
+      unfavourable: scored.filter(r => r.verdict.tone === 'below').map(r => r.graha),
+      moon: rows.find(r => r.graha === 'Moon'),
+      saturn: rows.find(r => r.graha === 'Saturn'),
+      determinismHash: hash(JSON.stringify({
+        asc: chart.ascendantSign,
+        transit: rows.map(r => [r.graha, r.sign, r.bindus, r.savPoints])
+      }))
+    };
+  }
+
+
   function hash(str) {
     let h = 0x811c9dc5;
     for (let i = 0; i < str.length; i++) {
@@ -221,5 +285,5 @@
     if (n !== EXPECTED[graha]) throw new Error('Ashtakavarga table for ' + graha + ' has ' + n + ' places, expected ' + EXPECTED[graha]);
   }
 
-  return { TABLES, EXPECTED, SAV_TOTAL, CONTRIBUTORS, TRADITION_NOTES, bhinnashtakavarga, sarvashtakavarga, band, hash };
+  return { TABLES, EXPECTED, SAV_TOTAL, CONTRIBUTORS, TRADITION_NOTES, bhinnashtakavarga, sarvashtakavarga, band, gocharBindus, hash };
 });
