@@ -40,6 +40,7 @@
     ask: { hi: 'प्रश्न', od: 'ପ୍ରଶ୍ନ' },
     ledger: { hi: 'पंजी', od: 'ପଞ୍ଜି' },
     audit: { hi: 'परीक्षा', od: 'ପରୀକ୍ଷା' },
+    sky: { hi: 'आकाश', od: 'ଆକାଶ' },
     more: { hi: 'अधिक', od: 'ଅଧିକ' }
   };
 
@@ -107,6 +108,7 @@
     'पंचांग · Panchang today': { hi: 'पंचांग · Panchang today', od: 'ପଞ୍ଚାଙ୍ଗ · Panchang today' },
     'आकाश अभी · The sky now': { hi: 'आकाश अभी · The sky now', od: 'ଆକାଶ ଏବେ · The sky now' },
     'कल से क्या बदला · What changed since yesterday': { hi: 'कल से क्या बदला · What changed since yesterday', od: 'କାଲିଠାରୁ କଣ ବଦଳିଲା · What changed since yesterday' },
+    'पिछली बार से क्या बदला · What changed since your last visit': { hi: 'पिछली बार से क्या बदला · What changed since your last visit', od: 'ଗତ ଥରଠାରୁ କଣ ବଦଳିଲା · What changed since your last visit' },
     'गोचर संकेत · Transit flags': { hi: 'गोचर संकेत · Transit flags', od: 'ଗୋଚର ସଙ୍କେତ · Transit flags' },
     'आगे की तारीख़ें · Next exact dates': { hi: 'आगे की तारीख़ें · Next exact dates', od: 'ଆଗାମୀ ତାରିଖ · Next exact dates' },
     'तिथि': { hi: 'तिथि', od: 'ତିଥି' },
