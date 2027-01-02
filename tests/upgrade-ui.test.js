@@ -69,12 +69,13 @@ if (JSDOM) {
     click('[data-action="open-search"]');
     const sheet = doc.getElementById('sheet');
     assert.equal(sheet.classList.contains('hidden'), false, 'search sheet opens');
-    assert.ok(doc.querySelectorAll('.search-hit').length >= 25, 'the whole app is indexed');
+    assert.ok(doc.querySelectorAll('.search-hit').length >= 10, 'Find anything opens with the quick list');
     typeIn('#searchInput', 'dasha timeline');
     const hits = [...doc.querySelectorAll('.search-hit')];
     assert.ok(hits.length >= 1 && hits.length <= 5, 'filter narrows to the dasha tools');
-    assert.match(hits[0].textContent, /timeline/i);
-    click(hits[0]);
+    const dashaHit = hits.find(h => /Dasha/.test(h.textContent));
+    assert.ok(dashaHit, 'the dasha tool is the timeline hit');
+    click(dashaHit);
     assert.equal(sheet.classList.contains('hidden'), true, 'sheet closes on selection');
     assert.ok(doc.querySelector('[data-tab="more"]').classList.contains('active'), 'lands on More');
     assert.ok(doc.getElementById('more-dasha'), 'dasha section exists');
@@ -87,7 +88,7 @@ if (JSDOM) {
     const { doc, click, typeIn, errors } = boot();
     click('[data-action="open-search"]');
     typeIn('#searchInput', 'zzzznope');
-    assert.match(doc.getElementById('searchResults').textContent, /No tool matches/);
+    assert.match(doc.getElementById('searchResults').textContent, /Nothing matches/);
     typeIn('#searchInput', 'yogas');
     const hit = [...doc.querySelectorAll('.search-hit')].find(h => /Yogas/.test(h.textContent));
     assert.ok(hit, 'yogas tool is indexed');
@@ -119,8 +120,8 @@ if (JSDOM) {
     assert.ok(filter, 'city filter input present');
     filter.value = 'cuttack';
     filter.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
-    assert.equal(opt('Cuttack').style.display, '', 'matching city stays visible');
-    assert.equal(opt('Bhubaneswar').style.display, 'none', 'non-matching cities hide');
+    assert.equal(opt('Cuttack').hidden, false, 'matching city stays visible');
+    assert.equal(opt('Bhubaneswar').hidden, true, 'non-matching cities hide (main’s filter uses hidden)');
     assert.deepEqual(errors, []);
   });
 
