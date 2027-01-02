@@ -137,8 +137,17 @@
   function vargaChart(chart, vargaKey) {
     const key = VARGAS[vargaKey] ? vargaKey : 'D1';
     const asc = vargaPosition(chart.ascendant, key);
+    // A varga is a sign/part map rather than another ephemeris. Keep the
+    // part-based degree already used by the chart, and give it a finite
+    // longitude so the wheel renderer can place the grahas without falling
+    // back to the natal chart's coordinates. D1 retains the exact sky
+    // longitude because it is the birth chart itself.
+    const ascDegree = key === 'D1' ? mod(chart.ascendant, 30) : asc.part * asc.partSpan;
+    const ascLongitude = key === 'D1' ? chart.ascendant : asc.sign * 30 + ascDegree;
     const planets = chart.planets.map(p => {
       const vp = vargaPosition(p.longitude, key);
+      const degree = key === 'D1' ? mod(p.longitude, 30) : vp.part * vp.partSpan;
+      const longitude = key === 'D1' ? p.longitude : vp.sign * 30 + degree;
       return {
         name: p.name,
         sign: vp.sign,
@@ -146,7 +155,8 @@
         house: mod(vp.sign - asc.sign, 12) + 1,
         retrograde: p.retrograde,
         part: vp.part,
-        degreeInSign: Math.round(vp.part * vp.partSpan * 100) / 100
+        longitude,
+        degreeInSign: Math.round(degree * 100) / 100
       };
     });
     const houses = Array.from({ length: 12 }, (_, i) => {
@@ -164,6 +174,8 @@
       label: VARGAS[key].label,
       deva: VARGAS[key].deva,
       note: VARGAS[key].note,
+      ascendant: ascLongitude,
+      ascendantDegreeInSign: Math.round(ascDegree * 100) / 100,
       ascendantSign: asc.sign,
       ascendantSignName: asc.signName,
       planets,

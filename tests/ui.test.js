@@ -35,6 +35,16 @@ function boot(opts) {
     url: 'http://localhost:8080/', runScripts: 'outside-only', virtualConsole: vc
   });
   const { window } = dom;
+  // A fixed clock makes place/civil-date regressions reproducible at UTC
+  // boundaries and before sunrise without changing the application code.
+  if (opts && opts.now != null) {
+    const NativeDate = window.Date;
+    const fixed = Number(opts.now);
+    window.Date = class extends NativeDate {
+      constructor(...args) { super(...(args.length ? args : [fixed])); }
+      static now() { return fixed; }
+    };
+  }
   window.confirm = () => true;
   if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
   if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
@@ -459,8 +469,25 @@ if (JSDOM) {
     click('[data-action="varga"][data-value="D9"]');
     assert.match(screen(), /D9 Navamsa chart/);
     assert.match(screen(), /Lagna Cancer/);
-    // the varga chart itself: twelve houses (the derived card below draws its own)
-    assert.equal(doc.querySelector('.chart-wrap').querySelectorAll('.chart-house').length, 12);
+    // The inspector must describe the division being drawn, not the natal
+    // Taurus chart that was visible before this selector was changed.
+    const inspector = doc.getElementById('chart-house').textContent;
+    assert.match(inspector, /House 1 · Cancer/);
+    assert.match(inspector, /Lord Moon/);
+    assert.match(inspector, /Rahu/);
+    assert.doesNotMatch(inspector, /House 1 · Taurus|Lord Venus|NaN|undefined/);
+    // Every renderer consumes the varga ascendant and planet longitudes. In
+    // particular the wheel used to emit NaN coordinates and lose its chords.
+    for (const style of ['north', 'south', 'east', 'wheel']) {
+      click(`[data-action="style"][data-value="${style}"]`);
+      const svg = doc.querySelector('#chart-main .chart-wrap svg');
+      assert.ok(svg, style + ' renders the D9 chart');
+      assert.doesNotMatch(svg.outerHTML, /NaN|undefined/, style + ' has finite SVG geometry');
+      assert.equal(svg.querySelectorAll('.chart-house').length >= 12, true, style + ' keeps all houses');
+    }
+    assert.ok(doc.querySelectorAll('#chart-main .aspect').length > 0, 'D9 wheel draws aspect chords');
+    // the varga chart itself remains present above the derived charts
+    assert.ok(doc.querySelector('#chart-main .chart-wrap svg'));
     assert.deepEqual(errors, []);
   });
 
@@ -908,6 +935,26 @@ if (JSDOM) {
     assert.equal(JSON.parse(fresh.window.localStorage.getItem('satya.partner.v1')).name, 'Priya', 'partner restored');
     assert.equal(JSON.parse(fresh.window.localStorage.getItem('satya.journal.v1'))[0].note, 'backup check-in', 'check-ins restored');
     assert.deepEqual(fresh.errors, []);
+  });
+
+  test('ui: backup import invalidates cached chart metadata and Today views', () => {
+    const before = PROFILE('Exact');
+    const imported = PROFILE('±1 hour', { name: 'Imported', place: 'Imported place' });
+    const b = boot({ storedProfile: before });
+    b.click('[data-tab="ledger"]');
+    b.click('[data-action="import-ledger"]');
+    const form = b.doc.getElementById('importForm');
+    form.querySelector('[name="json"]').value = JSON.stringify({ app: 'Satya', profile: imported });
+    form.requestSubmit();
+
+    b.click('[data-tab="today"]');
+    assert.match(b.doc.querySelector('.home-hero').textContent, /Imported/);
+    assert.match(b.doc.querySelector('.home-hero').textContent, /Imported place/);
+    b.click('[data-tab="more"]');
+    const rectify = b.doc.getElementById('more-rectify').textContent;
+    assert.match(rectify, /±1 hour/);
+    assert.doesNotMatch(rectify, /time settled|recorded as Exact/);
+    assert.deepEqual(b.errors, []);
   });
 
   test('ui: importing a backup with impossible coordinates is refused, not loaded', () => {
@@ -1364,6 +1411,35 @@ test('ui: eclipse times follow the profile\'s own zone, daylight saving included
   assert.match(text, /Clock times are for New York \(UTC-0[45]:00 · America\/New_York, with daylight saving applied on each eclipse date\)/);
   assert.match(text, /computed for 40\.71°, -74\.01°/);
   assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: Today uses one effective place everywhere and clears stale place caches', () => {
+  const profile = {
+    name: 'Aarav', birthDateTime: '1996-05-14T06:35', place: 'Bhubaneswar',
+    latitude: 20.2961, longitude: 85.8245, utcOffsetMinutes: 330,
+    zoneId: 'Asia/Kolkata', autoDst: true, ayanamsa: 'Lahiri', birthTimeCertainty: 'Exact'
+  };
+  const current = { label: 'New York (current)', latitude: 40.7128, longitude: -74.006, utcOffsetMinutes: -300 };
+  // 06:30 in New York, before its 07:20 sunrise; 17:00 in Bhubaneswar.
+  const { doc, click, screen, errors } = boot({
+    tab: 'today', now: Date.UTC(2027, 0, 2, 11, 30), storedProfile: profile,
+    storage: { 'satya.todayPlace.v1': current }
+  });
+  assert.match(doc.querySelector('.home-hero').textContent, /New York \(current\)/);
+  assert.match(doc.getElementById('today-panchang').textContent, /07:20 \/ 16:40/);
+  assert.match(doc.getElementById('today-panchang').textContent, /09:40 – 10:50/);
+  assert.match(doc.getElementById('today-daily-glance').textContent, /Choghadiya now—before sunrise/);
+  assert.match(doc.getElementById('today-daily-glance').textContent, /Hora now—before sunrise/);
+  assert.match(doc.getElementById('today-order').textContent, /06:30/);
+
+  click('[data-action="today-place-birth"]');
+  assert.match(doc.querySelector('.home-hero').textContent, /Bhubaneswar/);
+  assert.match(doc.getElementById('today-panchang').textContent, /06:23 \/ 17:18/);
+  assert.match(doc.getElementById('today-panchang').textContent, /09:07 – 10:29/);
+  assert.match(doc.getElementById('today-daily-glance').textContent, /Choghadiya now[\s\S]*?15:56–17:18/);
+  assert.match(doc.getElementById('today-order').textContent, /17:00/);
+  assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
   assert.deepEqual(errors, []);
 });
 

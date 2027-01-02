@@ -118,11 +118,25 @@ test('vargas: every chart is complete, houses are contiguous and deterministic',
       assert.equal(h.house, i + 1);
       assert.ok(h.lord, key + ' lord of house ' + (i + 1));
     });
+    assert.ok(Number.isFinite(v.ascendant), key + ' has a finite ascendant longitude');
+    assert.ok(Number.isFinite(v.ascendantDegreeInSign), key + ' has a finite ascendant degree');
     for (const p of v.planets) {
       assert.equal(v.houses[p.house - 1].sign, p.sign, key + ' ' + p.name + ' house/sign agree');
+      assert.ok(Number.isFinite(p.longitude) && p.longitude >= 0 && p.longitude < 360,
+        key + ' ' + p.name + ' has a renderer-safe longitude');
+      assert.ok(Number.isFinite(p.degreeInSign), key + ' ' + p.name + ' has a finite degree');
     }
     const again = G.vargaChart(E.buildChart(BASE), key);
     assert.equal(again.determinismHash, v.determinismHash, key + ' determinism');
+  }
+});
+
+test('vargas: D1 keeps the exact birth-sky longitudes', () => {
+  const d1 = G.vargaChart(chart, 'D1');
+  assert.equal(d1.ascendant, chart.ascendant);
+  for (const p of d1.planets) {
+    const natal = chart.byName[p.name];
+    assert.equal(p.longitude, natal.longitude, p.name + ' is not replaced by a sign/part approximation');
   }
 });
 
