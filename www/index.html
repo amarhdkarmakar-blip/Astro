@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#screen">Skip to the chart</a>
+  <a class="skip-link" href="#screen">Skip to main content</a>
   <div class="mandala-bg" aria-hidden="true"></div>
 
   <!-- A local icon sprite keeps the interface crisp without a font or network request. -->
@@ -67,6 +67,7 @@
       </ul>
       <button class="btn primary block welcome-cta" type="button" data-action="welcome-create">Create my kundli</button>
       <button class="btn ghost block" type="button" data-action="welcome-sample" style="margin-top:8px">Look at a sample chart first</button>
+      <button class="btn ghost block" type="button" data-action="welcome-sign" style="margin-top:8px">No birth details handy? Pick your sign ☾</button>
       <p class="welcome-fine">Free · Offline · Open source</p>
     </div>
 
@@ -80,14 +81,14 @@
       </div>
       <div class="nav-caption">YOUR SPACE</div>
       <nav class="tabbar" aria-label="Main navigation" role="tablist">
-        <button class="tab" data-tab="today" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-today"></use></svg><span class="tab-label">आज<em>Today</em></span></button>
-        <button class="tab" data-tab="chart" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chart"></use></svg><span class="tab-label">कुंडली<em>Chart</em></span></button>
-        <button class="tab" data-tab="match" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-match"></use></svg><span class="tab-label">मिलान<em>Match</em></span></button>
-        <button class="tab" data-tab="ask" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ask"></use></svg><span class="tab-label">प्रश्न<em>Ask</em></span></button>
-        <button class="tab" data-tab="ledger" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ledger"></use></svg><span class="tab-label">पंजी<em>Ledger</em></span></button>
-        <button class="tab" data-tab="audit" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-audit"></use></svg><span class="tab-label">परीक्षा<em>Audit</em></span></button>
-        <button class="tab" data-tab="sky" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-moon"></use></svg><span class="tab-label">आकाश<em>Sky</em></span></button>
-        <button class="tab" data-tab="more" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"></use></svg><span class="tab-label">अधिक<em>More</em></span></button>
+        <button class="tab" id="tab-today" data-tab="today" type="button" role="tab" aria-controls="screen" aria-selected="true" tabindex="0"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-today"></use></svg><span class="tab-label">आज<em>Today</em></span></button>
+        <button class="tab" id="tab-chart" data-tab="chart" type="button" role="tab" aria-controls="screen" aria-selected="false" tabindex="-1"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chart"></use></svg><span class="tab-label">कुंडली<em>Chart</em></span></button>
+        <button class="tab" id="tab-match" data-tab="match" type="button" role="tab" aria-controls="screen" aria-selected="false" tabindex="-1"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-match"></use></svg><span class="tab-label">मिलान<em>Match</em></span></button>
+        <button class="tab" id="tab-ask" data-tab="ask" type="button" role="tab" aria-controls="screen" aria-selected="false" tabindex="-1"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ask"></use></svg><span class="tab-label">प्रश्न<em>Ask</em></span></button>
+        <button class="tab" id="tab-ledger" data-tab="ledger" type="button" role="tab" aria-controls="screen" aria-selected="false" tabindex="-1"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ledger"></use></svg><span class="tab-label">पंजी<em>Ledger</em></span></button>
+        <button class="tab" id="tab-audit" data-tab="audit" type="button" role="tab" aria-controls="screen" aria-selected="false" tabindex="-1"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-audit"></use></svg><span class="tab-label">परीक्षा<em>Audit</em></span></button>
+        <button class="tab" id="tab-sky" data-tab="sky" type="button" role="tab" aria-controls="screen" aria-selected="false" tabindex="-1"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-moon"></use></svg><span class="tab-label">आकाश<em>Sky</em></span></button>
+        <button class="tab" id="tab-more" data-tab="more" type="button" role="tab" aria-controls="screen" aria-selected="false" tabindex="-1"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"></use></svg><span class="tab-label">अधिक<em>More</em></span></button>
       </nav>
       <div class="sidebar-note"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"></use></svg><span>On-device.<br><strong>Always private.</strong></span></div>
     </aside>
@@ -106,7 +107,9 @@
         </div>
       </header>
 
-      <main id="screen" class="screen" role="main" tabindex="-1"></main>
+      <main id="main-content" class="main-content">
+        <div id="screen" class="screen" role="tabpanel" aria-labelledby="tab-today" tabindex="-1"></div>
+      </main>
     </div>
   </div>
   <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true"></div>
@@ -117,6 +120,8 @@
   <script src="js/vargas.js" defer></script>
   <script src="js/ephemeris.js" defer></script>
   <script src="js/jaimini.js" defer></script>
+  <script src="js/chara-dasha.js" defer></script>
+  <script src="js/sudarshana.js" defer></script>
   <script src="js/match.js" defer></script>
   <script src="js/yogas.js" defer></script>
   <script src="js/sensitivity.js" defer></script>
@@ -137,6 +142,7 @@
   <script src="js/udu.js" defer></script>
   <script src="js/kp.js" defer></script>
   <script src="js/yearahead.js" defer></script>
+  <script src="js/returns.js" defer></script>
   <script src="js/charts.js" defer></script>
   <script src="js/charttypes.js" defer></script>
   <script src="js/synastry.js" defer></script>
@@ -146,6 +152,7 @@
   <script src="js/calendar.js" defer></script>
   <script src="js/numerology.js" defer></script>
   <script src="js/vivaha.js" defer></script>
+  <script src="js/namakshara.js" defer></script>
   <script src="js/share.js" defer></script>
   <script src="js/petals.js" defer></script>
   <script src="js/vedic.js" defer></script>
@@ -163,6 +170,7 @@
   <script src="js/companion.js" defer></script>
   <script src="js/learn.js" defer></script>
   <script src="js/sky.js" defer></script>
+  <script src="js/dayplanner.js" defer></script>
   <script src="js/skydome.js" defer></script>
   <script src="js/evidence.js" defer></script>
   <script src="js/app.js" defer></script>

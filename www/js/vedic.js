@@ -513,7 +513,7 @@
       evidence: [{ ruleId: m.id, title: m.title, fact: m.fact }],
       window: { start: window.start, end: window.end },
       falsifiable: dasha
-        ? `In the ${window.start} → ${window.end} window (${window.dasha} dasha), expect a measurable shift toward: ${TOPICS[key].label.toLowerCase()}.`
+        ? `Classical context for ${window.start} → ${window.end} (${window.dasha} dasha). A specific outcome becomes checkable only when you define an observable action and evidence in a reading plan.`
         : 'No dasha-based prediction is made for this instant; only the chart placements are shown.',
       createdAt: new Date(at).toISOString(),
       status: 'pending',
@@ -535,7 +535,7 @@
         ? `Dasha at the start of the asked window: maha ${rulesDasha.maha}, antara ${rulesDasha.antara}. The period asked about is ${window.start} → ${window.end}.`
         : `Current maha: ${dasha.maha}, antara: ${dasha.antara}; ${window.active ? 'relevant window now' : 'next relevant window'} ${window.start} → ${window.end}.` }],
       window: { start: window.start, end: window.end },
-      falsifiable: `Between ${window.start} and ${window.end}, a specific ${TOPICS[key].label.toLowerCase()} development occurs (define it yourself now).`,
+      falsifiable: `The ${window.start} → ${window.end} dasha window is classical context, not proof. Define your own observable outcome in a reading plan to review it separately.`,
       createdAt: new Date(at).toISOString(),
       status: 'pending',
       resolutionNote: ''
