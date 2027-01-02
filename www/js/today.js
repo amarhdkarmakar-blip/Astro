@@ -10,8 +10,9 @@
  *     sunset and Rahu Kaal, computed from the sky rather than read from a table;
  *   • where every graha actually is at this moment, in the sidereal zodiac, and
  *     which house of *your* Moon and *your* Lagna it occupies;
- *   • what changed since yesterday — a sign change or a retrograde flip, which
- *     are the events that make a day different from the day before;
+ *   • what changed since your last visit (or since yesterday, on a first
+ *     visit) — a sign change or a retrograde flip, which are the events that
+ *     make a day different from the day before;
  *   • the classical transit flags (Sade Sati phase, Kantaka Shani, Jupiter's
  *     gochar) named with the rule that produced them, or nothing if nothing
  *     applies;
@@ -142,8 +143,10 @@
    * Everything the Today screen shows.
    * @param {object} chart  buildChart output (the birth chart)
    * @param {number} atMs   the instant to report on (defaults to now)
+   * @param {number} [sinceMs]  the instant to compare against — the caller's
+   *   last visit. When absent or implausible the window is the last 24 hours.
    */
-  function brief(chart, atMs) {
+  function brief(chart, atMs, sinceMs) {
     const at = isFinite(atMs) ? atMs : Date.now();
     const p = chart.profile || {};
     const off = Number(p.utcOffsetMinutes) || 0;
@@ -160,7 +163,13 @@
     }
 
     const now = G.positionsAt(at, ay).positions;
-    const before = G.positionsAt(at - DAY, ay).positions;
+    // The "changed since" window: the last visit when it is in the past and
+    // not absurdly old, else 24 hours. A corrupted or future timestamp must
+    // never widen the window into nonsense.
+    const MAX_WINDOW = 400 * DAY;
+    const visitOk = isFinite(sinceMs) && sinceMs < at && (at - sinceMs) <= MAX_WINDOW;
+    const since = visitOk ? sinceMs : at - DAY;
+    const before = G.positionsAt(since, ay).positions;
     const moonSign = chart.byName.Moon.sign;
     const lagnaSign = chart.ascendantSign;
 
@@ -213,6 +222,9 @@
       live,
       sky,
       changed,
+      since,
+      sinceIsVisit: visitOk,
+      windowHours: Math.round(((at - since) / 3600000) * 10) / 10,
       labels,
       moon: {
         sign: now.Moon.sign, signName: E.SIGNS[now.Moon.sign].name,

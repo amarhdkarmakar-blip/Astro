@@ -74,6 +74,28 @@ test('today: only real changes are reported, and the Moon is not treated as news
   }
 });
 
+test('today: the changed window follows the last-visit instant when one is given', () => {
+  const DAY = 86400000;
+  // no visit given: the plain 24-hour window, exactly as before
+  assert.equal(b.sinceIsVisit, false);
+  assert.equal(b.windowHours, 24);
+  assert.equal(b.since, AT - DAY);
+  // a visit 40 days ago: the Sun travels ~40 degrees in 40 days, so it has
+  // certainly changed sign and must be reported, in a visit-sized window
+  const back = T.brief(chart, AT, AT - 40 * DAY);
+  assert.equal(back.sinceIsVisit, true);
+  assert.equal(back.since, AT - 40 * DAY);
+  assert.equal(back.windowHours, 40 * 24);
+  const sun = back.changed.find(r => r.graha === 'Sun');
+  assert.ok(sun && sun.movedSign, 'the Sun changed sign in 40 days and is reported');
+  // the window changes what is compared, never what the sky is
+  assert.equal(back.determinismHash, b.determinismHash);
+  // implausible instants fall back to 24 hours rather than widening forever
+  assert.equal(T.brief(chart, AT, AT + DAY).sinceIsVisit, false, 'a future "visit" is ignored');
+  assert.equal(T.brief(chart, AT, AT - 500 * DAY).sinceIsVisit, false, 'an absurdly old visit is ignored');
+  assert.equal(T.brief(chart, AT, NaN).sinceIsVisit, false);
+});
+
 test('today: transit flags are the classical rules, or nothing', () => {
   const saturnSign = G.positionsAt(AT, 'Lahiri').positions.Saturn.sign;
   const jupiterSign = G.positionsAt(AT, 'Lahiri').positions.Jupiter.sign;
