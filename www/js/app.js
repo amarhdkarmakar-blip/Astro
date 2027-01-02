@@ -23,6 +23,7 @@
   const JAI = window.SatyaJaimini;     // Jaimini Chara Karakas + Karakamsa (the other classical school)
   const RECT = window.SatyaRectify;    // birth-time rectification from dated life events
   const YEAR = window.SatyaYearAhead;
+  const RET = window.SatyaReturns;   // life returns: Saturn / Jupiter / Rahu exact-degree returns
   const C = window.SatyaCharts;
   const SYN = window.SatyaSynastry;
   const CT = window.SatyaChartTypes;
@@ -140,6 +141,7 @@
     shadbala: null,
     vimshopaka: null,
     udu: null,
+    returns: null,
     varshphal: null,
     varshphalYear: null,
     skyAt: null,
@@ -288,6 +290,16 @@
       state.vimshopaka = { key, data: VIMP.score(c) };
     }
     return state.vimshopaka.data;
+  }
+
+  /** Life returns for this chart, computed once per profile (~a second of
+   *  ephemeris work for a century of slow-graha passes, then cached). */
+  function returnsData(c) {
+    const key = profileKey(state.profile);
+    if (!state.returns || state.returns.key !== key) {
+      state.returns = { key, data: RET.returns(c, { now: Date.now() }) };
+    }
+    return state.returns.data;
   }
 
   /** Exact transit contacts for the coming year, computed once per day. */
@@ -462,6 +474,7 @@
     state.auditResult = null;
     state.matchResult = null;   // ashtakoota of the OLD chart × partner
     state.muhuratResult = null; // windows searched for the OLD place
+    state.returns = null;       // return dates belong to the OLD natal degrees
     state.prashna = null;       // cast at the OLD place
     state.labAt = null;         // a chosen local moment belongs to the old place
     state.lab = null;
@@ -2900,6 +2913,44 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  /**
+   * Life returns: every dated pass of Saturn, Jupiter and Rahu over the exact
+   * natal degree, grouped into returns. The dates other apps print as one
+   * range per two-year birth window, bisected here — retrograde triples and
+   * all — with the age at each pass and nothing sold about what it means.
+   */
+  function returnsCard() {
+    const c = safeChart();
+    const r = returnsData(c);
+    const groupRows = b => b.groups.map(g => {
+      const isNext = b.next && g.index === b.next.index;
+      const isLast = b.last && g.index === b.last.index;
+      const passList = g.passes.map(p => `${esc(p.date)}${p.retrograde ? ' \u211e' : ''}`).join(' \u00b7 ');
+      return `<div class="kv">
+        <span class="k num"><strong>${esc(g.firstDate)}</strong> return ${g.index}${g.infancy ? ' <span class="tiny muted">(infancy)</span>' : ''}${g.passCount > 1 ? ` <span class="tiny muted">\u00b7 ${g.passCount} passes</span>` : ''}${isNext ? ' <span class="pill gold">next</span>' : ''}${isLast ? ' <span class="pill">last</span>' : ''}</span>
+        <span class="v tiny num">age ${esc(g.ageLabel)}<span class="tiny muted" style="display:block">${passList}</span></span>
+      </div>`;
+    }).join('');
+    const grahaBlock = b => {
+      const pct = b.progress == null ? null : Math.round(b.progress * 100);
+      return `<div class="card">
+        <div class="card-head"><h2>${esc(b.deva)} ${esc(b.graha)} returns</h2>
+          <span class="pill gold num">${b.next ? `next in ${b.daysToNext}d \u00b7 age ${esc(b.next.ageLabel)}` : (b.last ? `last rise ${esc(b.last.firstDate)}` : 'none in horizon')}</span></div>
+        <p class="tiny muted" style="margin-bottom:7px">Natal ${esc(b.graha)}: <span class="num">${b.degreeInSign.toFixed(2)}\u00b0 ${esc(b.signName)}</span> \u2014 the degree every return below is measured against (nominal period ${b.nominalYears}y; no date here is derived from it).</p>
+        ${pct == null ? '' : `<div class="bar live-bar slim" role="img" aria-label="${esc(b.graha)} return cycle is ${pct} percent elapsed"><span style="width:${pct}%"></span></div>
+        <div class="tiny muted row between" style="margin:3px 0 6px"><span>${b.last ? `last return ${esc(b.last.firstDate)} \u00b7 ${b.daysSinceLast}d ago` : 'cycle runs from birth'}</span><span class="num">${b.next ? `next ${esc(b.next.firstDate)} \u00b7 ${pct}% of the cycle elapsed` : ''}</span></div>`}
+        ${groupRows(b) || '<p class="small muted">No return in this horizon.</p>'}
+      </div>`;
+    };
+    return `<div class="section-title">\u0935\u093e\u092a\u0938\u0940 \u00b7 Life returns</div>
+      ${r.grahas.map(grahaBlock).join('')}
+      <div class="card">
+        <div class="card-head"><h2>How this was computed</h2><span class="pill">one question, answered exactly</span></div>
+        <ul class="list-clean">${r.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}</ul>
+        <p class="tiny muted" style="margin-top:8px">Ages are from the birth instant; dates are sidereal (${esc(r.ayanamsaSystem)} ayanamsa) and bisected to the second from the same VSOP87 positions as your kundli. Hash <code>${r.determinismHash}</code>.</p>
+      </div>`;
+  }
+
   function kpCard() {
     const c = safeChart();
     const k = kpData(c);
@@ -3271,6 +3322,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['grahan', 'Eclipses', grahanCard()],
       ['gochar', 'Transits', gocharCard(go, c)],
       ['year', 'Year ahead', yearAheadCard()],
+      ['returns', 'Life returns', returnsCard()],
       // before the cards that carry its notices, so the reader meets the rule
       // before the exceptions
       ['certainty', 'Birth time', certaintyCard()],
@@ -3742,6 +3794,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Udu dashas — Ashtottari & Shodashottari', hint: 'More', tab: 'more', target: 'more-udu', q: 'udu ashtottari shodashottari conditional dasha nakshatra' },
     { title: 'Transits, Sade Sati windows & Varshphal', hint: 'More', tab: 'more', target: 'more-gochar', q: 'gochar transit sade sati windows saturn jupiter varshphal annual chart muntha' },
     { title: 'Year ahead — the next 12 months, dated', hint: 'More · exact contacts + calendar export', tab: 'more', target: 'more-year', q: 'year ahead 12 months dated contacts ingresses calendar ics forecast when' },
+    { title: 'Life returns — Saturn, Jupiter & Rahu return dates', hint: 'More · exact-degree returns with your age at each', tab: 'more', target: 'more-returns', q: 'saturn return jupiter return rahu return life returns milestone age 29 12 18 when is my return my age degree birth' },
     { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran' },
     { title: 'Festival calendar (computed)', hint: 'More', tab: 'more', target: 'more-festivals', q: 'festivals calendar dates computed diwali holi ram navami year' },
     { title: 'Eclipses — every grahan for two years', hint: 'More · local contacts, sutak, your chart', tab: 'more', target: 'more-grahan', q: 'grahan eclipses solar lunar total annular partial penumbral hybrid ring of fire blood moon sutak contacts visible two years' },
