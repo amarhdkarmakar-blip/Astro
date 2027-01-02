@@ -2339,10 +2339,14 @@
     ];
     return `
       <div class="section-title">अधिक · Jump to a tool</div>
-      <div class="card"><div class="row wrap" style="gap:6px">
-        ${sections.map(([key, label]) => `<button class="btn sm ghost" data-action="jump" data-value="${key}">${esc(label)}</button>`).join('')}
-      </div></div>
-      ${sections.map(([key, , html]) => `<section id="more-${key}" tabindex="-1">${html}</section>`).join('')}`;
+      <div class="card">
+        <label class="field" style="margin:0 0 9px"><span>Filter the tools below</span><input id="moreFilter" type="search" placeholder="Try “dasha”, “rectify”, “panchang”…" autocomplete="off"></label>
+        <div class="row wrap" style="gap:6px">
+        ${sections.map(([key, label]) => `<button class="btn sm ghost" data-action="jump" data-value="${key}" data-label="${esc(label.toLowerCase())}">${esc(label)}</button>`).join('')}
+        </div>
+        <p class="tiny muted" id="moreFilterCount" style="margin-top:8px"></p>
+      </div>
+      ${sections.map(([key, label, html]) => `<section id="more-${key}" tabindex="-1" data-label="${esc(label.toLowerCase())}">${html}</section>`).join('')}`;
   }
 
   function render() {
@@ -3044,6 +3048,25 @@
     if (ev.target.id === 'questionInput') state.question = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
+    if (ev.target.id === 'moreFilter') {
+      // The More tab is the whole reference shelf in one scroll; filtering is
+      // pure DOM visibility (no render) so the input keeps focus while typing.
+      const q = ev.target.value.trim().toLowerCase();
+      const secs = Array.from(document.querySelectorAll('#screen section[data-label]'));
+      const vis = {};
+      let shown = 0;
+      for (const el of secs) {
+        const on = !q || el.dataset.label.includes(q) || (el.textContent || '').toLowerCase().includes(q);
+        el.style.display = on ? '' : 'none';
+        vis[el.id.replace('more-', '')] = on;
+        if (on) shown++;
+      }
+      document.querySelectorAll('#screen [data-action="jump"][data-label]').forEach(chip => {
+        chip.style.display = !q || vis[chip.dataset.value] ? '' : 'none';
+      });
+      const count = document.getElementById('moreFilterCount');
+      if (count) count.textContent = q ? shown + ' of ' + secs.length + ' tools match "' + ev.target.value.trim() + '"' : '';
+    }
     const dm = /^rectifyDate(\d+)$/.exec(ev.target.id || '');
     if (dm && state.rectifyEvents && state.rectifyEvents[Number(dm[1])]) {
       // Re-render only to retire a displayed result the edit just invalidated;
