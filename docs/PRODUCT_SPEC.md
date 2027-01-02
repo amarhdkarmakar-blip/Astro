@@ -58,6 +58,7 @@ The principles above are unchanged; this is what actually ships against them.
 | Interface | **Global search (⌕ / Ctrl+K)** landing on the exact card; six languages; paginated 14-page A4 report free with no paywall; keyboard/screen-reader support; offline cache with honest status |
 | First impression | Native Android 12+ splash + in-app fade splash; full-screen first-run welcome (the three vows, two doors); Today hero with hour-aware greeting, long date and CSS diya; marigold burst on saved profile / confirmed outcome |
 | Sharing | Receipt images (1080×1350, canvas-drawn on device): Today at a glance or a sealed ledger claim, carrying the determinism hash or ledger reference; share sheet → PNG download → clipboard text fallback |
+| Precision receipt | More → Precision recomputes the active chart's seven grahas and tropical ascendant with a second, independent VSOP87/ELP implementation (vendored MIT `astronomy-engine` 2.1.19) and prints each longitude pair, the arcsecond delta, worst/mean, grade, stated comparison frame and a receipt hash; the per-graha delta also appears in the graha inspector; if the second engine is missing the card prints "unavailable" rather than a zero |
 | Trust | No `INTERNET` permission, zero network calls in the app core, determinism hashes on every computed card, JSON export and one-tap erase |
 
 Not shipped, and deliberately so: a meter, a remedy shop, push notifications
