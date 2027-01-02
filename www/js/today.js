@@ -86,6 +86,7 @@
       name: MOON_PHASES[sector],
       elongation: Math.round(elongation * 100) / 100,
       illumination: Math.round(illumination * 1000) / 10,
+      waxing: elongation < 180,
       daysToNextExact: Math.round(Math.abs(toExact) / SYNODIC_REL_SPEED * 10) / 10,
       exactPhase: MOON_PHASES[sector]
     };
@@ -238,5 +239,12 @@
     return result;
   }
 
-  return { brief, localDate, houseFrom, hash, GRAHAS, DEVA, MOON_PHASES, moonPhase, localClock, liveArc };
+  /** The phase at an instant, from the same ephemeris as the rest of the sky. */
+  function moonPhaseAt(atMs, ayanamsa) {
+    const at = isFinite(atMs) ? atMs : Date.now();
+    const pos = G.positionsAt(at, ayanamsa || 'Lahiri').positions;
+    return moonPhase(pos.Sun.longitude, pos.Moon.longitude);
+  }
+
+  return { brief, localDate, houseFrom, hash, GRAHAS, DEVA, MOON_PHASES, moonPhase, moonPhaseAt, localClock, liveArc };
 });

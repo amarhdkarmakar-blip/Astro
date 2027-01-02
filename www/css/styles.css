@@ -854,6 +854,35 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 }
 .planet-btn:hover { color: var(--gold-bright); }
 
+/* ---- Topbar actions (Find anything · Your kundlis) ---- */
+.topbar .brand { margin-right: auto; }
+.topbar-icon { flex: 0 0 auto; font-size: 16px; }
+.topbar-icon:active { transform: translateY(1px); }
+
+/* ---- Today brief: drawn Moon + the day's computed facts ---- */
+.today-brief {
+  display: flex; align-items: center; gap: 14px;
+  margin-top: 11px; padding-top: 10px;
+  border-top: 1px solid var(--gold-line, rgba(228,176,74,.35));
+}
+.moon-svg { width: 56px; height: 56px; flex: 0 0 auto; filter: drop-shadow(0 0 6px rgba(243,227,195,.18)); }
+.today-brief-facts { flex: 1 1 auto; min-width: 0; }
+.today-brief-facts .kv { border-bottom: none; padding: 2px 0; }
+@media (max-width: 360px) { .moon-svg { width: 44px; height: 44px; } }
+
+/* ---- Your kundlis (family manager rows) ---- */
+.profile-row { align-items: flex-start; gap: 8px; padding: 9px 0; }
+.profile-row .k { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
+.profile-row .v { flex: 0 0 auto; }
+.profile-row .btn:disabled { cursor: not-allowed; }
+
+/* ---- Find anything (search hits) ---- */
+.search-hit {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left; line-height: 1.4;
+}
+.search-hit:hover { border-color: rgba(228,176,74,.55); }
+
 /* ---- In-app kundli preview ---- */
 .report-frame {
   width: 100%;

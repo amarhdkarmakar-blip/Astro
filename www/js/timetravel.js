@@ -157,7 +157,9 @@
       dasha = { beforeBirth: true, maha: null, antara: null, mahaEnd: null, antaraEnd: null };
     } else {
       const d = E.dashaAt(chart.dasha, at);
-      dasha = { beforeBirth: false, maha: d.maha, antara: d.antara, mahaEnd: d.mahaEnd, antaraEnd: d.antaraEnd };
+      dasha = d
+        ? { beforeBirth: false, maha: d.maha, antara: d.antara, mahaEnd: d.mahaEnd, antaraEnd: d.antaraEnd }
+        : { beforeBirth: false, unavailable: true, maha: null, antara: null, mahaEnd: null, antaraEnd: null };
     }
 
     const date = localDate(at, off);

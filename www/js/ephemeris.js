@@ -90,10 +90,30 @@
 
   /** Convert local civil date/time + UTC offset (minutes) to epoch ms. */
   function toUtcMs(localDateTime, utcOffsetMinutes) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(localDateTime || '');
+    // Do not let Date.UTC silently normalize an invalid civil date (for example,
+    // 2026-02-30 becomes March 2). A birth chart must never be cast for a date
+    // the user did not actually enter.
+    const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(String(localDateTime || ''));
     if (!m) throw new Error('Invalid local date/time: ' + localDateTime);
-    const [, y, mo, d, h, mi] = m.map(Number);
-    return Date.UTC(y, mo - 1, d, h, mi) - (utcOffsetMinutes || 0) * 60000;
+    const [, y, mo, d, h, mi, sec = '0', fraction = ''] = m;
+    const year = Number(y), month = Number(mo), day = Number(d);
+    const hour = Number(h), minute = Number(mi), second = Number(sec);
+    const millisecond = Number(fraction.padEnd(3, '0') || 0);
+    const offset = utcOffsetMinutes == null ? 0 : Number(utcOffsetMinutes);
+    if (!isFinite(offset)) throw new Error('Invalid UTC offset: ' + utcOffsetMinutes);
+
+    // setUTCFullYear avoids Date.UTC's special handling of years 0–99. Checking
+    // the resulting components catches month/day/hour overflow as well.
+    const wall = new Date(0);
+    wall.setUTCFullYear(year, month - 1, day);
+    wall.setUTCHours(hour, minute, second, millisecond);
+    if (wall.getUTCFullYear() !== year || wall.getUTCMonth() !== month - 1
+      || wall.getUTCDate() !== day || wall.getUTCHours() !== hour
+      || wall.getUTCMinutes() !== minute || wall.getUTCSeconds() !== second
+      || wall.getUTCMilliseconds() !== millisecond) {
+      throw new Error('Invalid local date/time: ' + localDateTime);
+    }
+    return wall.getTime() - offset * 60000;
   }
 
   /**
@@ -243,6 +263,29 @@
     return { index: idx, name, lord, pada: Math.floor(offset / (span / 4)) + 1, degreesInto: offset };
   }
 
+  /** Build one mahadasha and its proportional antardashas. */
+  function makeMajorPeriod(lord, start, years) {
+    const MS_YEAR = 365.25 * 86400000;
+    const end = start + years * MS_YEAR;
+    // Antardashas within a mahadasha begin with the mahadasha lord.
+    const lordIdx = DASHA_ORDER.indexOf(lord);
+    let subCursor = start;
+    const antardashas = DASHA_ORDER.map((_, j) => {
+      const sub = DASHA_ORDER[(lordIdx + j) % 9];
+      const subYears = years * DASHA_YEARS[sub] / 120 * MS_YEAR;
+      const subStart = subCursor;
+      subCursor += subYears;
+      return { lord: sub, start: subStart, end: subCursor };
+    });
+    return { lord, years, start, end, antardashas };
+  }
+
+  function dashaResult(period, utcMs) {
+    const ad = period.antardashas.find(a => utcMs >= a.start && utcMs < a.end)
+      || period.antardashas[period.antardashas.length - 1];
+    return { maha: period.lord, antara: ad.lord, mahaEnd: period.end, antaraEnd: ad.end };
+  }
+
   /** Vimshottari balance at birth + mahadasha/antardasha timeline. */
   function vimshottari(moonSiderealLon, birthUtcMs, yearsAhead) {
     const nak = nakshatraFor(moonSiderealLon);
@@ -257,34 +300,38 @@
     for (let i = 0; i < 12; i++) {
       const lord = DASHA_ORDER[(idx + i) % 9];
       const years = i === 0 ? firstYears : DASHA_YEARS[lord];
-      const start = cursor;
-      const end = cursor + years * MS_YEAR;
-      if (start > birthUtcMs + (yearsAhead || 30) * MS_YEAR) break;
-      // Antardashas within a mahadasha begin with the mahadasha lord.
-      const lordIdx = DASHA_ORDER.indexOf(lord);
-      let subCursor = start;
-      const antardashas = DASHA_ORDER.map((_, j) => {
-        const sub = DASHA_ORDER[(lordIdx + j) % 9];
-        const subYears = years * DASHA_YEARS[sub] / 120 * MS_YEAR;
-        const subStart = subCursor;
-        subCursor += subYears;
-        return { lord: sub, start: subStart, end: subCursor };
-      });
-      major.push({ lord, years, start, end, antardashas });
-      cursor = end;
+      if (cursor > birthUtcMs + (yearsAhead || 30) * MS_YEAR) break;
+      const period = makeMajorPeriod(lord, cursor, years);
+      major.push(period);
+      cursor = period.end;
     }
     return { birthNakshatra: nak, balanceYears: firstYears, major };
   }
 
   function dashaAt(dasha, utcMs) {
+    if (!dasha || !Array.isArray(dasha.major) || !dasha.major.length
+      || !isFinite(utcMs) || Math.abs(utcMs) > 8.64e15) return null;
+    const first = dasha.major[0];
+    // There is no running dasha before the birth instant. Returning a fallback
+    // period here used to make a time-travel snapshot look historically wrong.
+    if (utcMs < first.start) return null;
     for (const m of dasha.major) {
-      if (utcMs >= m.start && utcMs < m.end) {
-        const ad = m.antardashas.find(a => utcMs >= a.start && utcMs < a.end) || m.antardashas[m.antardashas.length - 1];
-        return { maha: m.lord, antara: ad.lord, mahaEnd: m.end, antaraEnd: ad.end };
-      }
+      if (utcMs >= m.start && utcMs < m.end) return dashaResult(m, utcMs);
     }
+
+    // The stored table is a horizon, not a reason to reuse its last period for
+    // every later date. Extend the same deterministic sequence virtually until
+    // the requested instant is inside a real period.
     const last = dasha.major[dasha.major.length - 1];
-    return last ? { maha: last.lord, antara: last.antardashas[0].lord, mahaEnd: last.end, antaraEnd: last.antardashas[0].end } : { maha: '—', antara: '—', mahaEnd: null, antaraEnd: null };
+    let lord = last.lord;
+    let start = last.end;
+    for (let i = 0; i < 10000; i++) {
+      lord = DASHA_ORDER[(DASHA_ORDER.indexOf(lord) + 1) % DASHA_ORDER.length];
+      const period = makeMajorPeriod(lord, start, DASHA_YEARS[lord]);
+      if (utcMs < period.end) return dashaResult(period, utcMs);
+      start = period.end;
+    }
+    return null;
   }
 
   /** NOAA sunrise/sunset in local clock minutes from midnight. */
@@ -381,7 +428,9 @@
     const tithiName = tithiNumber === 30 ? 'Amavasya' : TITHIS[(tithiNumber - 1) % 15];
     const nak = nakshatraFor(moon);
     const times = sunTimes(jd, latitude, longitudeEast, utcOffsetMinutes);
-    const weekday = new Date(noonUtc).getUTCDay();
+    // The panchang belongs to the local civil date, not the UTC date. At
+    // UTC+14/UTC-12, noon UTC can fall on the previous or next weekday.
+    const weekday = new Date(noonUtc + (utcOffsetMinutes || 0) * 60000).getUTCDay();
     // Rahu Kaal: weekday -> 1-indexed eighth of the daylight (Sun 8, Mon 2, Tue 7,
     // Wed 5, Thu 6, Fri 4, Sat 3 — Muhurta Chintamani). The old table here was
     // shifted for five weekdays; caught by tests/panchang.test.js.
