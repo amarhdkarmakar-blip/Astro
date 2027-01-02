@@ -26,6 +26,7 @@
   }
 
   const PARTNER_KEY = 'satya.partner.v1';
+  const JOURNAL_KEY = 'satya.journal.v1';
 
   function getProfile() { return read(PROFILE_KEY, null); }
   function getPartner() { return read(PARTNER_KEY, null); }
@@ -66,7 +67,7 @@
 
   /**
    * The one-tap erase the app promises. Removes every key that stores a fact
-   * about a person — the birth profile, the logged claims, and the partner.
+   * about a person — the birth profile, the logged claims, the partner, and check-ins.
    *
    * The partner matters most: it is a *third party's* name, exact birth time and
    * coordinates to four decimals, held for a person who never agreed to anything.
@@ -78,14 +79,105 @@
    */
   function eraseAll() {
     if (typeof localStorage === 'undefined') return false;
-    // The family-kundli collection (profiles.js) and the "current place for
-    // Today" coordinates are also facts about a person — a saved relative's
-    // birth date and where you are standing today. This function is the
-    // app's one promised wipe, so it owns those keys too; a new kind of
-    // stored personal data must never be able to hide behind a second path.
-    [PROFILE_KEY, PARTNER_KEY, KEY,
+    // The family-kundli collection (profiles.js), daily check-ins, and the
+    // "current place for Today" coordinates are all facts about a person.
+    // This function is the app's one promised wipe, so it owns those keys too;
+    // a new kind of stored personal data must never hide behind a second path.
+    [PROFILE_KEY, PARTNER_KEY, KEY, JOURNAL_KEY,
      'satya.profiles.v1', 'satya.activeProfileId.v1', 'satya.todayPlace.v1'].forEach(k => localStorage.removeItem(k));
     return true;
+  }
+
+  /* ---------------- Daily check-in journal ----------------
+   * The daily loop competitors use is a mood journal. Satya's version is
+   * deliberately plain: one neutral word + an optional note per day, stored
+   * on this device, with a streak counted from real consecutive dates.
+   * Moods are descriptions, not diagnoses — nothing here is medical advice.
+   */
+  const MOODS = ['Steady', 'Bright', 'Quiet', 'Restless', 'Heavy'];
+
+  /** Return a real ISO calendar day, rejecting values such as 2027-02-30. */
+  function validJournalDate(value) {
+    const date = String(value || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const parsed = new Date(date + 'T00:00:00Z');
+    if (!isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return null;
+    return date;
+  }
+
+  function getJournal() {
+    const list = read(JOURNAL_KEY, []);
+    return Array.isArray(list) ? list : [];
+  }
+  function saveJournal(list) { return write(JOURNAL_KEY, list); }
+
+  function addJournal(entry) {
+    const input = entry && typeof entry === 'object' ? entry : {};
+    const list = getJournal();
+    const date = validJournalDate(input.date);
+    if (!date) return list;
+    const mood = MOODS.includes(input.mood) ? input.mood : 'Steady';
+    const note = String(input.note || '').slice(0, 500);
+    const existing = list.find(e => e.date === date);
+    if (existing) {
+      existing.mood = mood;
+      existing.note = note;
+      existing.updatedAt = new Date().toISOString();
+    } else {
+      list.push({ id: 'j-' + date, date, mood, note, createdAt: new Date().toISOString() });
+    }
+    list.sort((a, b) => b.date.localeCompare(a.date));
+    saveJournal(list);
+    return list;
+  }
+
+  function journalFor(date) {
+    const key = validJournalDate(date);
+    return key ? getJournal().find(e => e.date === key) || null : null;
+  }
+
+  function removeJournal(date) {
+    const list = getJournal().filter(e => e.date !== date);
+    saveJournal(list);
+    return list;
+  }
+
+  function clearJournal() { saveJournal([]); return []; }
+
+  /** Merge check-ins from a full Satya backup, without trusting bad dates. */
+  function importJournal(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    const incoming = Array.isArray(parsed) ? parsed : (parsed && parsed.journal);
+    if (!Array.isArray(incoming)) return { added: 0, total: getJournal().length, rejected: 0 };
+    let added = 0, rejected = 0;
+    for (const entry of incoming) {
+      if (!entry || typeof entry !== 'object' || !validJournalDate(entry.date) || !MOODS.includes(entry.mood)) {
+        rejected++;
+        continue;
+      }
+      const isNew = !journalFor(entry.date);
+      addJournal(entry);
+      if (isNew) added++;
+    }
+    return { added, total: getJournal().length, rejected };
+  }
+
+  function addDays(dateISO, n) {
+    const d = new Date(dateISO + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  /** Consecutive-day streak ending today (or yesterday, if today is not yet logged). */
+  function streak(todayISO) {
+    const dates = new Set(getJournal().map(e => e.date));
+    const today = validJournalDate(todayISO);
+    if (!today) return 0;
+    let cursor = dates.has(today) ? today : addDays(today, -1);
+    if (!dates.has(cursor)) return 0;
+    let n = 0;
+    while (dates.has(cursor)) { n++; cursor = addDays(cursor, -1); }
+    return n;
   }
 
   function importEntries(jsonText) {
@@ -133,5 +225,5 @@
     };
   }
 
-  return { getProfile, saveProfile, getPartner, savePartner, getEntries, addClaims, resolve, remove, clear, eraseAll, importEntries, exportEntries, scorecard };
+  return { getProfile, saveProfile, getPartner, savePartner, getEntries, addClaims, resolve, remove, clear, eraseAll, importEntries, exportEntries, scorecard, getJournal, addJournal, journalFor, removeJournal, clearJournal, importJournal, streak, MOODS, JOURNAL_KEY };
 });
