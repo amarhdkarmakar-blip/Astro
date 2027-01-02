@@ -4,6 +4,16 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.2.0 — the three searches incumbents monetise, answered with receipts
+
+| Incumbent product | Satya 1.2.0 answer |
+|---|---|
+| Baby-name lists by rashi, ending in a gemstone to buy | **जन्म नाम · Janma-naam** (Chart tab): the traditional naming syllable of the actual janma nakshatra-pada, all four pada syllables of that nakshatra, the full 108-syllable table printed whole, and a checker that reads any proposed name's real first syllable — Roman folds stated (ee→i, oo→u, aa→a, w→v), Devanagari read by akshara — then cross-checks its numerology number against the chart. A mismatch is reported as a spelling fact, never as a warning about a child (new `js/naming.js`) |
+| Push notifications that manufacture dread on a timer | **सूचना · Reminders** (Today): dated, sourced, computed on-device — the next Vimshottari antardasha (60 days) and mahadasha (your horizon) boundaries, ledger windows closing or due, Rahu Kaal at your place today, and the next exact transit contacts and slow-graha ingresses. Optional browser notifications fire once per item, ever, each carrying its rule; there is no push service to buy (new `js/reminders.js`) |
+| Voice chat with a persona, metered by the minute | **Ask by voice**: speak the question into the same box you type in, listen back free. Where the browser has no speech recognition the button simply says so; where it does, the disclosure that the browser's speech service may process the audio is printed next to the button — Satya itself stores and sends nothing (new `js/voice.js`) |
+
+Plus one repair the philosophy required: `tests/sky.test.js` crashed a bare clone (`Cannot find module 'astronomia'`) instead of skipping like every other dependency-guarded suite — fixed, so `npm test` is green with no install at all. All of it is covered by 459 tests (`npm test`), including new suites for the naming table and its verdicts, reminder horizons/dedupe/notify-once ids, voice transcript rules, and jsdom click-throughs of toggles, the name checker, the microphone (fake recogniser) and erase-all owning the new key.
+
 ## New in 1.1.0 — closing the last gaps the incumbents actually win on
 
 The engine already out-computed the big apps; what they still won on was the **first sixty seconds** and **shareability**. 1.1.0 closes those — merging the parallel family-kundlis / Find-anything work that landed on `main` (PR #13) with the glance, windows, timeline and share-card work from this branch — still with no ads, no meter and no invented predictions:
@@ -308,6 +318,8 @@ npm test           # node --test tests/*.test.js
 - [x] English, हिन्दी and ଓଡ଼ିଆ interface — labels and data vocabulary translated, notes deliberately left in English
 - [x] Six languages: English, Hindi, Odia, Tamil, Telugu, Bengali — with the review gap stated openly
 - [x] Finish pass: motion with reduced-motion respect, keyboard and screen-reader support, contrast modes, 44 px targets
+- [x] Janma-naam naming syllable: the 108 pada syllables from the janma nakshatra, a proposed-name checker in Roman or Devanagari spelling, and the name number cross-checked in the real chart
+- [x] Reminders: dated, sourced, on-device — dasha boundaries, closing/due ledger windows, Rahu Kaal today, exact contacts and ingresses, with once-per-item optional notifications and no push service
 - [x] The year ahead: every Saturn/Jupiter/Mars/Rahu/Ketu contact to your Lagna, Moon and Sun bisected to the second, plus sign ingresses — the free, re-derivable counterpart to a paid yearly horoscope
 - [x] Year-ahead calendar export: a hand-written RFC 5545 .ics with stable UIDs, so the dates land in the phone's calendar and stay there across re-exports
 - [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
@@ -315,7 +327,7 @@ npm test           # node --test tests/*.test.js
 - [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
 - [x] Illustration where it carries information: the drawn Moon tonight, the dasha life-timeline and the designed share card (pure SVG from the computed chart — no stock art)
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
-- [x] Read readings aloud on-device (system speech in the UI language) — voice *input* still open
+- [x] Read readings aloud on-device (system speech in the UI language), and ask by voice where the browser offers recognition — with the off-device disclosure printed by the button
 - [x] The homecoming experience — native Android 12+ splash, in-app fade splash, first-run welcome with the three vows, Today hero (greeting, long date, CSS diya), shareable receipt images carrying the determinism hash / ledger reference, marigold celebration
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers
 
