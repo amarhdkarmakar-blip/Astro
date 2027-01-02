@@ -4,6 +4,22 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.3.2 — Life returns: the milestone dates nobody else computes
+
+Every astrology app has a Saturn-return page. Almost all of them print one date range for everyone born in a two-and-a-half-year window, then sell you the meaning. Satya 1.3.2 prints **your** dates instead — because a return is not a mood, it is a degree:
+
+| Incumbent answer | Satya 1.3.2 answer |
+|---|---|
+| "Saturn return: ages 28–31" for a whole generation | **Every pass of Saturn, Jupiter and Rahu over your exact natal degree, bisected to the second** from the same VSOP87 ephemeris as your kundli (`js/returns.js`) — e.g. the sample chart's Saturn passes at 2026-03-23, then 2055-05-02 · 2055-10-17 ℞ · 2056-01-22, each with your age (`29y 312d`…) beside it |
+| One range hides the retrograde loop | **A graha that stations over your degree crosses it three times, and you get three dates** — direct, retrograde ℞, direct — grouped into returns with the pass count printed |
+| "Your Saturn return is coming" with no countdown you can check | Next return with **days to go, cycle progress bar, and last return** — measured from the passes themselves, stamped with a determinism hash |
+
+Returns need only the graha's natal degree, so unlike Lagna-based techniques they **do not move with birth-time uncertainty** (an hour of error shifts natal Saturn by ~0.001°, moving a return by hours, not years) — the card says so and prints why. The birth-instant crossing (age zero) is never listed, and an infancy group — a graha still stationed near your natal degree in your first two years — is labelled `(infancy)` rather than silently dropped or dressed up as a milestone. No character reading, no remedies: a return date says a graha was at a degree, and that is where Satya stops.
+
+Find it under **More → Life returns**, or type `saturn return` in Find anything (Ctrl+K). Covered by `tests/returns.test.js`, which re-derives every pass with independent one-day and seven-day scans of the ephemeris and checks the module's longitude at each returned instant against the natal degree.
+
+---
+
 ## New in 1.3.1 — the questions families actually ask, answered as data
 
 On top of main's 1.3.0 daily companion (and the 1.2.x work below it), 1.3.1 closes the next shelf of incumbent features — the ones Indian families search for by name — the Satya way: as computed tables with the working printed, never as paragraph horoscopes or name lists to buy:
@@ -171,6 +187,8 @@ The engine was never the bottleneck — finding and reading its output was. Four
 44. **The daily companion — Big Three, a planned day, and the Moon meeting your chart** — three Today cards from one new pure module (`js/companion.js`). **☉☽↑ · My Big Three** prints the Sun, Moon and Lagna in *both* zodiacs — sidereal degree and tropical degree, element, modality, sign ruler, the Moon's nakshatra-pada and the Lagna lord — with the ayanamsa that separates the zodiacs printed as a number, since the tropical longitude is the sidereal longitude plus exactly that; a birth time that is not Exact marks the Lagna tile **provisional** while the Sun and Moon signs stand. Western apps never show the sidereal sign and Vedic apps never show the tropical one; Satya shows both and the subtraction. **दिन योजना · Your day, planned** merges the day's choghadiya slots (day and night), the hora lord at each slot's midpoint, Rahu Kaal and Abhijit into one timeline bar with a NOW marker and per-slot verdicts — *Begin* for Shubh/Labh/Amrit, *Routine* for Char, *Routine only* for Udveg/Kaal/Rog — where **any Rahu Kaal overlap downgrades the slot even if its choghadiya is Amrit**, with the reason printed; it headlines the next favouring window with a countdown and exports the day's begin windows as a hand-folded RFC 5545 `.ics` with hash-stable UIDs. **चंद्र आज · Moon today** prints the Moon's path for this local day (sign and degree at both midnights, total sweep), any sign ingress to the minute, and every exact contact inside the day — conjunctions with all nine natal grahas and the Lagna, sextile/square/trine/opposition to the Sun, Moon and Lagna — each bisected to the second from the same ELP ephemeris, at the exact natal degree, hash-stamped. The tests recompute the Moon's longitude at each stated contact minute independently and find it within 0.02° of the printed degree. None of the three cards predicts how the day will go; the companion orders the day and dates the geometry, which is the honest version of what the incumbents' widgets gesture at.
 
 ---
+
+45. **Life returns — the exact-degree milestones every incumbent approximates** — a new pure module (`js/returns.js`, in **More → Life returns** and findable by typing `saturn return` in Find anything) lists every pass of Saturn, Jupiter and Rahu over your exact natal sidereal degree across a 100-year horizon: a coarse 30/60-day scan flags intervals near the target degree, a five-day rescan bisects each crossing to the second, passes are grouped into returns (retrograde triples kept as three dated passes, ℞ the middle one), and each group carries your age at it (`29y 312d`), its pass count, and an `(infancy)` label when a graha was still stationed near your natal degree in your first two years. The card shows the next return with days-to-go and a cycle-progress bar measured from the passes themselves, the last return, and a determinism hash. A return needs only the graha's natal degree, so it is unaffected by birth-time uncertainty — the card prints that arithmetic instead of asking you to trust it. The search was verified against independent one-day and seven-day gold scans over a full century (`tests/returns.test.js`): identical pass lists. No character reading is attached to any date, and there is nothing to buy.
 
 ## Bug-hunt log (full app audit)
 
