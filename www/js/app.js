@@ -172,7 +172,9 @@
     companion: null,
     domeOverlay: true,
     witnessText: '',
-    witnessResult: null
+    witnessResult: null,
+    intentionDraft: { action: '', evidence: '', reviewDate: '' },
+    savedIntentionId: null
   };
 
   function esc(s) {
@@ -232,6 +234,21 @@
   /** The local civil date at the effective place's offset — the date the sky is computed for. */
   function localToday() {
     return TD.localDate(Date.now(), todayOffset());
+  }
+
+  /** A reading plan becomes due on its own review date, independently of claims. */
+  function dueIntentions() {
+    const today = localToday();
+    return L.getIntentions().filter(item => item.status === 'pending' && item.reviewDate && item.reviewDate <= today);
+  }
+
+  function defaultIntentionDraft(reading) {
+    const today = localToday();
+    const start = Date.parse(today + 'T00:00:00Z');
+    const windowEnd = reading && reading.window ? Date.parse(reading.window.end + 'T00:00:00Z') : NaN;
+    const suggested = isFinite(windowEnd) && windowEnd >= start && windowEnd < start + 30 * 86400000
+      ? windowEnd : start + 30 * 86400000;
+    return { action: '', evidence: '', reviewDate: new Date(suggested).toISOString().slice(0, 10) };
   }
 
   /** A card that could not be computed says why, rather than silently vanishing. */
@@ -1830,6 +1847,7 @@
     const mahaProg = periodProgress(maha, t.at);
     const antarProg = periodProgress(antar, t.at);
     const due = dueEntries();
+    const plansDue = dueIntentions();
     const arcPct = live.percent == null ? null : Math.max(0, Math.min(100, live.percent));
     const arcRow = arcPct == null
       ? `<p class="tiny muted" style="margin-top:5px">${live.segment === 'night' && live.minutesToEnd != null
@@ -1852,8 +1870,10 @@
           ${antar ? `<div class="tiny muted row between" style="margin-top:5px"><span>${esc(antar.lord)} antar · ${esc(antarProg.percent)}% elapsed</span><span class="num">ends ${esc(fmtDateMs(antar.end))}${antarProg.daysRemaining != null ? ' · in ' + esc(antarProg.daysRemaining) + 'd' : ''}</span></div>
           <div class="bar live-bar slim" role="img" aria-label="${esc(antar.lord)} antardasha is ${esc(antarProg.percent)} percent elapsed"><span style="width:${antarProg.percent}%"></span></div>` : ''}` : ''}
           <div class="kv" style="margin-top:6px"><span class="k">Ledger windows passed</span><span class="v tiny ${due.length ? 'gold-text' : 'muted'}">${due.length ? `<strong>${due.length} claim${due.length === 1 ? '' : 's'} ready to resolve</strong>` : 'None — nothing is waiting on an outcome'}</span></div>
+          <div class="kv"><span class="k">Reading plans due</span><span class="v tiny ${plansDue.length ? 'gold-text' : 'muted'}">${plansDue.length ? `<strong>${plansDue.length} plan${plansDue.length === 1 ? '' : 's'} ready for review</strong>` : 'None — your next steps are up to date'}</span></div>
         </div>
         ${due.length ? `<button class="btn sm block" style="margin-top:9px" type="button" data-action="goto" data-tab="ledger" data-focus="ledger-due" data-filter="due">Resolve ${due.length} due claim${due.length === 1 ? '' : 's'} in the Ledger</button>` : ''}
+        ${plansDue.length ? `<button class="btn sm block" style="margin-top:7px" type="button" data-action="goto" data-tab="ledger" data-focus="ledger-plans">Review ${plansDue.length} reading plan${plansDue.length === 1 ? '' : 's'}</button>` : ''}
         <p class="tiny muted" style="margin-top:7px">Measured, not predicted: hora and choghadiya are classical divisions of this place's day, and the dasha bars show elapsed time — none of it says the day will be good or bad.</p>
       </div>`;
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
@@ -2354,6 +2374,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <span><span class="syn-dot" style="background:${SYN_RING_A}"></span>${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna (inner)</span>
           <span><span class="syn-dot" style="background:${SYN_RING_B}"></span>${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna (outer)</span>
         </div>
+        <details class="source-charts" style="margin-top:10px">
+          <summary class="small">Source charts, side by side</summary>
+          <div class="grid2" style="margin-top:8px">
+            <div class="chart-wrap">${chartSvg(c, { style: 'north', interactive: false, degrees: false })}</div>
+            <div class="chart-wrap">${chartSvg(b, { style: 'north', interactive: false, degrees: false })}</div>
+          </div>
+          <p class="tiny muted" style="margin-top:6px">The original charts stay available for reference; the overlay above is the primary comparison view.</p>
+        </details>
         <p class="tiny muted" style="margin-top:5px">One wheel, two skies: your grahas inside, theirs outside, counted from your lagna on the left. Chords are the cross-aspects below \u2014 the tighter the orb, the stronger the line (${wheel.shown} of ${wheel.total} drawn). A graha nudged along its ring to avoid a collision still sits in its true sign.</p>
         <p class="tiny muted" style="margin-top:9px">${counts || 'No major cross-aspects within orb.'}</p>
         ${pairRows || '<p class="small muted">No contacts inside the orbs. That is a result too, not an error.</p>'}
@@ -2561,6 +2589,41 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     general: ['What does my future hold?', 'Which period should I watch?', 'What does my chart say overall?']
   };
 
+  /** Turn interpretation into an observable, user-owned next step. */
+  function readingPlanCard(reading) {
+    const draft = state.intentionDraft && state.intentionDraft.reviewDate
+      ? state.intentionDraft : defaultIntentionDraft(reading);
+    state.intentionDraft = draft;
+    const saved = state.savedIntentionId
+      ? L.getIntentions().find(item => item.id === state.savedIntentionId) : null;
+    if (saved) {
+      return `<div class="card teal intention-card" id="reading-plan">
+        <div class="card-head"><h2>Your reading plan is saved</h2><span class="pill teal">Observable</span></div>
+        <p class="small"><strong>My action:</strong> ${esc(saved.action)}</p>
+        <div class="evidence"><strong>Success looks like:</strong> ${esc(saved.evidence)}<br><span class="num">Review on ${esc(saved.reviewDate)}</span></div>
+        <p class="tiny muted" style="margin-top:8px">This is your intention, not an astrological prediction. It is tracked separately from claim accuracy.</p>
+        <div class="row wrap" style="margin-top:10px">
+          <button class="btn primary" type="button" data-action="goto" data-tab="ledger" data-focus="ledger-plans">Review in Ledger</button>
+          <button class="btn ghost" type="button" data-action="new-intention">Create another plan</button>
+        </div>
+      </div>`;
+    }
+    return `<div class="card intention-card" id="reading-plan">
+      <div class="card-head"><h2>Turn this into a plan you can check</h2><span class="pill gold">Your choice</span></div>
+      <p class="small muted">Satya will not choose your goal for you. Name one action and what would count as evidence. A date window alone does not prove that an outcome happened.</p>
+      <form id="intentionForm" style="margin-top:12px">
+        <label class="field"><span>What will you do?</span>
+          <input id="intentionAction" name="action" required minlength="3" maxlength="240" value="${esc(draft.action)}" placeholder="e.g. Apply for two roles that match my skills"></label>
+        <label class="field"><span>What will prove it worked?</span>
+          <textarea id="intentionEvidence" name="evidence" required minlength="3" maxlength="280" placeholder="e.g. I receive two interview invitations by the review date">${esc(draft.evidence)}</textarea></label>
+        <label class="field"><span>Review date</span>
+          <input id="intentionReviewDate" name="reviewDate" type="date" required min="${esc(localToday())}" value="${esc(draft.reviewDate)}"></label>
+        <button class="btn primary block" type="submit">Save my reading plan</button>
+        <p class="tiny muted" style="margin-top:7px">Saved on this device and tracked separately from astrology claim accuracy.</p>
+      </form>
+    </div>`;
+  }
+
   /** The "understood as" line under the question box. */
   function askRouteHtml(route) {
     if (!route) return '';
@@ -2654,8 +2717,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
           <p style="margin-top:8px;font-size:12.5px">${esc(cl.statement)}</p>
           <div class="evidence"><code>${esc(cl.evidence[0].ruleId)}</code> · ${esc(cl.evidence[0].title)}<br>${esc(cl.evidence[0].fact)}</div>
-          <div class="tiny muted" style="margin-top:7px"><strong>Checkable window:</strong> ${esc(cl.window.start)} → ${esc(cl.window.end)}</div>
+          <div class="tiny muted" style="margin-top:7px"><strong>Classical window:</strong> ${esc(cl.window.start)} → ${esc(cl.window.end)} · interpretive, not a guaranteed event</div>
         </div>`).join('')}
+      ${readingPlanCard(r)}
       <div class="row wrap" style="margin-top:10px">
         <button class="btn primary grow" data-action="save-claims">Save ${r.claims.length} claims to Ledger</button>
         <button class="btn" data-action="listen-reading">🔊 Listen</button>
@@ -2758,6 +2822,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
 
   function viewLedger() {
     const s = L.scorecard(), entries = L.getEntries();
+    const intentions = L.getIntentions();
     const journal = L.getJournal();
     const journalCard = `<div class="card">
       <div class="card-head"><h2>दैनिक जाँच · Check-in history</h2><span class="pill">${journal.length} day${journal.length === 1 ? '' : 's'}</span></div>
@@ -2773,6 +2838,27 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const filterBtn = (v, label) => `<button class="btn sm ${filter === v ? 'primary' : ''}" data-action="ledger-filter" data-value="${v}" aria-pressed="${filter === v}">${label} <span class="num">${counts[v]}</span></button>`;
     const byTopic = Object.entries(s.byTopic).map(([t, d]) =>
       `<div class="kv"><span class="k">${esc(V.TOPICS[t] ? V.TOPICS[t].label : t)}</span><span class="v num">${d.correct}/${d.total} (${Math.round(100 * d.correct / d.total)}%)</span></div>`).join('');
+    const plansHtml = `<div class="section-title jump-target" id="ledger-plans" tabindex="-1">reading plans · Your observable next steps</div>
+      <div class="card intention-ledger" id="reading-plans">
+        <div class="card-head"><h2>What you chose to do</h2><span class="pill ${dueIntentions().length ? 'gold' : 'teal'}">${dueIntentions().length ? dueIntentions().length + ' due' : intentions.length + ' saved'}</span></div>
+        <p class="tiny muted" style="margin-bottom:10px">Your plans are separate from astrology claims: completing one never changes the accuracy score above.</p>
+        ${intentions.length ? intentions.map(item => {
+          const due = item.status === 'pending' && item.reviewDate <= localToday();
+          const statusLabel = item.status === 'completed' ? 'Completed' : item.status === 'not_completed' ? 'Not completed' : due ? 'Review due' : 'Pending';
+          return `<article class="intention-item ${esc(item.status)}">
+            <div class="row between wrap"><span class="pill ${item.status === 'completed' ? 'teal' : item.status === 'not_completed' ? '' : 'gold'}">${esc(statusLabel)}</span><span class="tiny muted num">Review ${esc(item.reviewDate)}</span></div>
+            <p class="intention-action">${esc(item.action)}</p>
+            <div class="evidence"><strong>Success looks like:</strong> ${esc(item.evidence)}</div>
+            <div class="tiny muted" style="margin-top:6px">${esc(V.TOPICS[item.topic] ? V.TOPICS[item.topic].label : item.topic)}${item.profileName ? ' · Kundli: ' + esc(item.profileName) : ''}${item.readingHash ? ' · Reading <code>' + esc(item.readingHash) + '</code>' : ''}</div>
+            ${item.resolutionNote ? `<p class="small" style="margin-top:7px"><strong>What happened:</strong> ${esc(item.resolutionNote)}</p>` : ''}
+            <div class="entry-actions">
+              <button class="btn sm" type="button" data-action="resolve-intention" data-id="${esc(item.id)}">${item.status === 'pending' ? 'Record outcome' : 'Update outcome'}</button>
+              <button class="btn sm ghost" type="button" data-action="delete-intention" data-id="${esc(item.id)}">Delete</button>
+            </div>
+          </article>`;
+        }).join('') : `<div class="empty" style="padding:18px 8px">No reading plans yet.<br>Generate a reading, then define one action and its evidence.</div>
+          <button class="btn sm primary block" type="button" data-action="navigate" data-value="ask">Start from a reading</button>`}
+      </div>`;
     return `
       <div class="section-title">पंजी · Prediction Ledger</div>
       <div class="card gold" id="ledger-top" tabindex="-1">
@@ -2788,10 +2874,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${evidenceLabCard()}
       ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
       ${journalCard}
+      ${plansHtml}
       <div class="row wrap" style="margin-bottom:12px">
-        <button class="btn sm" data-action="export-ledger">Export JSON</button>
+        <button class="btn sm" data-action="export-ledger">Export claims &amp; plans</button>
         <button class="btn sm" data-action="import-ledger">Import JSON</button>
-        <button class="btn sm danger" data-action="clear-ledger">Clear ledger</button>
+        <button class="btn sm danger" data-action="clear-ledger">Clear claims</button>
       </div>
       <div class="row wrap" style="margin-bottom:10px" role="group" aria-label="Filter claims by outcome">
         ${filterBtn('all', 'All')} ${filterBtn('pending', 'Awaiting')} ${filterBtn('due', 'Due to resolve')} ${filterBtn('confirmed', 'Happened')} ${filterBtn('not_happened', 'Did not')}
@@ -3675,11 +3762,12 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['Saved kundlis (family)', `${PROF.list().length} on this device`],
       ['Current place for Today', state.todayPlace ? `stored — ${esc(todayCoords().label)}` : 'not set — Today uses your birth place'],
       ['Prediction ledger', `${L.getEntries().length} claims`],
+      ['Reading plans', `${L.getIntentions().length} observable next steps`],
       ['Daily check-ins', `${L.getJournal().length} days`],
       ['Interface language', esc(I18N.current())]
     ];
     return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
-      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.todayPlace.v1</code> (only if you asked for your current place), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
+      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.intentions.v1</code> (reading plans), <code>satya.journal.v1</code> (daily check-ins), <code>satya.todayPlace.v1</code> (only if you asked for your current place), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
   }
 
   function varshphalCard(v) {
@@ -3867,13 +3955,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     if (pageTitle) pageTitle.textContent = pageNames[state.tab] || 'Satya';
     const app = document.getElementById('app');
     if (app) app.dataset.tab = state.tab;
+    const compactDock = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 820px)').matches;
+    const semanticTab = compactDock && (state.tab === 'ledger' || state.tab === 'audit') ? 'more' : state.tab;
+    screen.setAttribute('aria-labelledby', 'tab-' + semanticTab);
     document.querySelectorAll('.tab').forEach(b => {
-      const on = b.dataset.tab === state.tab;
-      b.classList.toggle('active', on);
-      // On the phone dock Ledger and Audit live under More. Keep the parent
-      // destination visibly active without changing the real tab semantics.
+      const current = b.dataset.tab === state.tab;
+      const selected = b.dataset.tab === semanticTab;
+      b.classList.toggle('active', current || selected);
+      b.setAttribute('aria-selected', selected ? 'true' : 'false');
+      b.tabIndex = selected ? 0 : -1;
+      // On the phone dock Ledger and Audit live under More. The visible parent
+      // owns selection and the panel label; the hidden child is not a tab stop.
       b.classList.toggle('mobile-parent-active', (state.tab === 'ledger' || state.tab === 'audit') && b.dataset.tab === 'more');
-      if (on) b.setAttribute('aria-current', 'page');
+      if (selected) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
     // segmented controls announce which option is on
@@ -3891,6 +3985,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     updateLiveSkyPill();
   }
 
+  /** Plain reading results must never survive a change of person or birth data. */
+  function clearReadingState() {
+    state.reading = null;
+    state.determinismOk = null;
+    state.savedIntentionId = null;
+    state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
+    state.matchResult = null;
+    state.synastry = null;
+    state.prashna = null;
+    state.rectifyResult = null;
+    state.rectifySignature = null;
+  }
+
   /**
    * Make a plain profile the active kundli everywhere: state, the mirror
    * key older readers use, and every memoised card. Anything computed for
@@ -3902,6 +4009,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     state.profileFallback = null;
     L.saveProfile(plainProfile);
     state.today = null; state.next = null; state.calendar = null; state.numerology = null;
+    clearReadingState();
     invalidateChartDerived();
     lastGood = null;
   }
@@ -3953,6 +4061,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const dstOn = p.autoDst !== false;
     openSheet(`
       <div class="sheet-head"><h2>${isNew ? 'New kundli' : 'Birth profile'}</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <button class="btn sm ghost block" type="button" data-action="manage-profiles" style="margin-bottom:12px">Manage all saved kundlis</button>
       ${editingInactive ? '<p class="tiny muted" style="margin-bottom:10px">You are editing a saved kundli that is not on screen. Saving keeps it saved; tap <strong>Switch</strong> in “Your kundlis” to view its chart.</p>' : ''}
       <form id="profileForm">
         <input type="hidden" name="profileId" value="${esc(targetId)}">
@@ -4581,7 +4690,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'listen-reading': {
         const r = state.reading;
         if (!r) break;
-        speakText(r.summary + ' ' + r.claims.map((cl, i) => 'Claim ' + (i + 1) + '. ' + cl.statement + ' Checkable window: ' + cl.window.start + ' to ' + cl.window.end + '.').join(' '));
+        speakText(r.summary + ' ' + r.claims.map((cl, i) => 'Claim ' + (i + 1) + '. ' + cl.statement + ' Classical window, interpretive: ' + cl.window.start + ' to ' + cl.window.end + '.').join(' '));
         break;
       }
       case 'open-search': searchSheet(); break;
@@ -4805,11 +4914,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'rectify-apply': {
         const when = el.dataset.value;
         if (!when || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when) || state.profileFallback) break;
-        state.profile = Object.assign({}, state.profile, { birthDateTime: when });
-        state.profileFallback = null;
-        L.saveProfile(state.profile);
-        invalidateChartDerived();
-        state.rectifyResult = null;
+        const corrected = Object.assign({}, state.profile, { birthDateTime: when });
+        if (state.profileId) PROF.update(state.profileId, corrected);
+        activateProfile(corrected, state.profileId);
         render();
         toast('Birth time set to ' + when.replace('T', ' ') + ' — the centre of the best-scoring window');
         break;
@@ -4925,9 +5032,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         state.reading = null;
         state.routing = null;
         state.determinismOk = null;
+        state.savedIntentionId = null;
+        state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
         render();
         break;
       }
+      case 'new-intention':
+        state.savedIntentionId = null;
+        state.intentionDraft = defaultIntentionDraft(state.reading);
+        render();
+        break;
       case 'checkin-mood': {
         const noteEl = document.getElementById('checkinNote');
         if (noteEl) state.checkinNote = noteEl.value;
@@ -4993,6 +5107,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         state.topicLocked = true;
         state.topicManual = true;   // an explicit tap outranks both routers until the text changes or "Understand" runs again
         state.reading = null; state.routing = null; state.determinismOk = null;
+        state.savedIntentionId = null;
+        state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
         render();
         break;
       case 'understand-ask': {
@@ -5128,6 +5244,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           break;
         }
         state.determinismOk = null;
+        state.savedIntentionId = null;
+        state.intentionDraft = defaultIntentionDraft(state.reading);
         render();
         break;
       }
@@ -5168,6 +5286,38 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         });
         break;
       }
+      case 'resolve-intention': {
+        const item = L.getIntentions().find(x => x.id === el.dataset.id);
+        if (!item) { toast('That reading plan is no longer saved'); break; }
+        openSheet(`<div class="sheet-head"><h2>Record what happened</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+          <p class="small muted" style="margin-bottom:10px">${esc(item.action)}</p>
+          <form id="intentionOutcomeForm" data-id="${esc(item.id)}">
+            <label class="field"><span>Outcome</span><select name="status">
+              <option value="completed" ${item.status === 'completed' ? 'selected' : ''}>Completed — the evidence was observed</option>
+              <option value="not_completed" ${item.status === 'not_completed' ? 'selected' : ''}>Not completed</option>
+            </select></label>
+            <label class="field"><span>What actually happened?</span><textarea name="note" required minlength="3" maxlength="500" placeholder="Be specific about the evidence you observed">${esc(item.resolutionNote || '')}</textarea></label>
+            <button class="btn primary block" type="submit">Save outcome</button>
+          </form>
+          <p class="tiny muted" style="margin-top:8px">This records your intention only. It does not change astrology claim accuracy.</p>`);
+        document.getElementById('intentionOutcomeForm').addEventListener('submit', event => {
+          event.preventDefault();
+          const data = new FormData(event.target);
+          try {
+            L.resolveIntention(el.dataset.id, String(data.get('status')), String(data.get('note') || ''));
+            closeSheet(); render();
+            toast('Reading plan outcome saved — separate from astrology accuracy');
+          } catch (err) { toast(err.message); }
+        });
+        break;
+      }
+      case 'delete-intention':
+        if (confirm('Delete this reading plan from this device?')) {
+          L.removeIntention(el.dataset.id);
+          if (state.savedIntentionId === el.dataset.id) state.savedIntentionId = null;
+          render(); toast('Reading plan deleted');
+        }
+        break;
       case 'year-ics': {
         const c = safeChart(); const y = yearAheadData(c);
         const slug = String(state.profile.name || 'chart').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -5182,14 +5332,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       // what the app holds on them got an incomplete answer.
       case 'export-all': download('satya-backup.json', JSON.stringify({
         app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
-        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(), journal: L.getJournal(),
+        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(), intentions: L.getIntentions(), journal: L.getJournal(),
         profiles: PROF.list(), activeProfileId: PROF.activeId()
-      }, null, 2)); toast('Backup exported (all kundlis, partner, ledger, check-ins)'); break;
+      }, null, 2)); toast('Backup exported (all kundlis, partner, claims, reading plans, check-ins)'); break;
       case 'import-ledger': {
         openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
           <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
           <button class="btn primary block" type="submit">Import</button></form>
-          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, every saved kundli, the saved partner, the ledger claims and daily check-ins. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
+          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, every saved kundli, the saved partner, ledger claims, reading plans and daily check-ins. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
         document.getElementById('importForm').addEventListener('submit', e => {
           e.preventDefault();
           let parsed;
@@ -5222,10 +5372,15 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           }
           const hasEntries = Array.isArray(parsed) || Array.isArray(parsed.entries);
           if (hasEntries) { const r = L.importEntries(String(new FormData(e.target).get('json'))); notes.push(`${r.added} claims`); }
+          if (Array.isArray(parsed.intentions)) {
+            const r = L.importIntentions(String(new FormData(e.target).get('json')));
+            notes.push(`${r.added} reading plans${r.rejected ? `, ${r.rejected} rejected` : ''}`);
+          }
           if (Array.isArray(parsed.journal)) {
             const r = L.importJournal(String(new FormData(e.target).get('json')));
             notes.push(`${r.added} check-ins${r.rejected ? `, ${r.rejected} rejected` : ''}`);
           }
+          clearReadingState();
           invalidateChartDerived();
           closeSheet(); render();
           toast(notes.length ? `Imported ${notes.join(', ')}` : 'Nothing importable in that file');
@@ -5247,7 +5402,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, daily check-ins, and current-place coordinates from this device?')) {
+        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, reading plans, daily check-ins, and current-place coordinates from this device?')) {
           // one call owns every key that stores a fact about a person, so a new
           // kind of stored data cannot be left behind by this button
           L.eraseAll();
@@ -5258,6 +5413,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           state.partner = null;
           state.synastry = null;
           state.profileFallback = null;
+          clearReadingState();
           invalidateChartDerived();
           lastGood = null;
           state.tab = 'chart'; render(); toast('All local data erased');
@@ -5316,6 +5472,32 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     }
   });
   document.addEventListener('submit', ev => {
+    if (ev.target.id === 'intentionForm') {
+      ev.preventDefault();
+      if (!state.reading) { toast('Generate a reading first'); return; }
+      const data = new FormData(ev.target);
+      const draft = {
+        action: String(data.get('action') || ''),
+        evidence: String(data.get('evidence') || ''),
+        reviewDate: String(data.get('reviewDate') || '')
+      };
+      state.intentionDraft = draft;
+      try {
+        const entry = L.addIntention({
+          topic: state.topic,
+          readingHash: state.reading.determinismHash,
+          profileName: state.profile.name,
+          profileKey: profileKey(state.profile),
+          action: draft.action,
+          evidence: draft.evidence,
+          reviewDate: draft.reviewDate
+        }, { today: localToday() });
+        state.savedIntentionId = entry.id;
+        render();
+        toast('Reading plan saved — your action, your evidence, your review date');
+      } catch (err) { toast(err.message); }
+      return;
+    }
     if (ev.target.id === 'matchForm') {
       ev.preventDefault();
       const f = new FormData(ev.target);
@@ -5474,12 +5656,17 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       if (ev.key === '?') { shortcutsSheet(); return; }
     }
-    // left/right arrows walk the tab bar when focus is in it, as a tablist should
-    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
-      const tab = ev.target.closest && ev.target.closest('.tab');
-      if (!tab) return;
-      const tabs = Array.from(document.querySelectorAll('.tab'));
-      const next = tabs[(tabs.indexOf(tab) + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    // Arrow keys, Home and End walk only the visible tabs in the tablist.
+    const tab = ev.target.closest && ev.target.closest('.tab');
+    if (tab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) {
+      const all = Array.from(document.querySelectorAll('.tab'));
+      const visible = all.filter(b => window.getComputedStyle(b).display !== 'none');
+      const tabs = visible.length ? visible : all;
+      const current = Math.max(0, tabs.indexOf(tab));
+      const nextIndex = ev.key === 'Home' ? 0
+        : ev.key === 'End' ? tabs.length - 1
+        : (current + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      const next = tabs[nextIndex];
       ev.preventDefault();
       state.tab = next.dataset.tab;
       render();
@@ -5515,6 +5702,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       if (live) live.innerHTML = askRouteHtml(route);
       syncAskTopic(route.fallback ? state.topic : route.topic);
     }
+    if (ev.target.id === 'intentionAction' && state.intentionDraft) state.intentionDraft.action = ev.target.value;
+    if (ev.target.id === 'intentionEvidence' && state.intentionDraft) state.intentionDraft.evidence = ev.target.value;
+    if (ev.target.id === 'intentionReviewDate' && state.intentionDraft) state.intentionDraft.reviewDate = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
     if (ev.target.id === 'checkinNote') state.checkinNote = ev.target.value;
@@ -5579,6 +5769,12 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   // render of a new civil day. A background timer would keep WebView/jsdom
   // hosts alive for no user-visible gain.
   if (needsOnboarding()) showWelcome();
+  if (typeof window.matchMedia === 'function') {
+    const dockQuery = window.matchMedia('(max-width: 820px)');
+    const syncDockSemantics = () => render();
+    if (typeof dockQuery.addEventListener === 'function') dockQuery.addEventListener('change', syncDockSemantics);
+    else if (typeof dockQuery.addListener === 'function') dockQuery.addListener(syncDockSemantics);
+  }
   /* cold-start brand moment: fade once the first view is on screen */
   (function hideSplash() {
     const splash = document.getElementById('splash');
