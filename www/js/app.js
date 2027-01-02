@@ -3,6 +3,7 @@
   'use strict';
   const E = window.SatyaEphemeris;
   const V = window.SatyaVedic;
+  const ASK = window.SatyaAsk;      // deterministic question understanding ("ask anything")
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
   const MATCH = window.SatyaMatch;   // ashtakoota
@@ -100,6 +101,8 @@
     selectedHouse: 1,
     showDegrees: false,
     topic: 'career',
+    topicLocked: false,
+    routing: null,
     question: '',
     reading: null,
     auditText: '',
@@ -2226,10 +2229,73 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     marriage: ['When might marriage happen?', 'What does my 7th house say?', 'Is my chart Manglik?'],
     finance: ['Will my income grow?', 'What does my 2nd house say?', 'Is this a good time to invest?'],
     home: ['Will I own a home?', 'What does my 4th house say?', 'When should I move?'],
-    wellbeing: ['How is my mind right now?', 'What does my 1st house say?', 'What helps my sleep?']
+    wellbeing: ['How is my mind right now?', 'What does my 1st house say?', 'What helps my sleep?'],
+    education: ['Will I pass my exams?', 'Is this a good time for higher study?', 'What does my 5th house say?'],
+    children: ['When might I have a child?', 'What does my 5th house say about progeny?', 'Is my chart favourable for children?'],
+    travel: ['Will I get a visa this year?', 'Is this a good time to move abroad?', 'What does my 9th house say?'],
+    spirituality: ['Is my practice deepening?', 'What does my chart say about purpose?', 'Which house governs my spiritual life?'],
+    legal: ['Will the dispute resolve in my favour?', 'Is this a good time for a court case?', 'What does my 6th house say?'],
+    siblings: ['Will my sibling support me?', 'What does my 3rd house say?', 'How are my friendships right now?'],
+    general: ['What does my future hold?', 'Which period should I watch?', 'What does my chart say overall?']
   };
 
+  /** The "understood as" line under the question box. */
+  function askRouteHtml(route) {
+    if (!route) return '';
+    const label = V.TOPICS[route.topic] ? V.TOPICS[route.topic].label : route.topic;
+    const words = (route.matched || []).slice(0, 4).join(', ');
+    if (route.fallback) {
+      const chosen = V.TOPICS[state.topic] ? V.TOPICS[state.topic].label : state.topic;
+      return `<span class="tiny muted">No topic words matched yet — Generate will use the selected area (${esc(chosen)}). Tap a topic to change it.</span>`;
+    }
+    if (state.topicLocked && state.topic !== route.topic) {
+      const chosen = V.TOPICS[state.topic] ? V.TOPICS[state.topic].label : state.topic;
+      return `<span class="pill teal">Chosen area: ${esc(chosen)}</span> <span class="tiny muted">your tapped topic will be used · text matches ${esc(label)} (${esc(words)})</span>`;
+    }
+    return `<span class="pill teal">Understood as: ${esc(label)}</span> <span class="tiny muted">matched ${esc(words)} · confidence ${esc(route.confidence)}</span>`;
+  }
+
+  /** The routing receipt shown on a generated reading. */
+  function routingLineHtml(route) {
+    if (!route) return '';
+    const label = V.TOPICS[route.topic] ? V.TOPICS[route.topic].label : route.topic;
+    const words = (route.matched || []).slice(0, 4).join(', ');
+    if (route.fallback) {
+      return `<p class="tiny muted" style="margin-top:7px"><strong>Chosen area:</strong> ${esc(label)} · no topic words matched · routing confidence ${esc(route.confidence)}</p>`;
+    }
+    if (route.manual) {
+      const routedLabel = V.TOPICS[route.routedTopic] ? V.TOPICS[route.routedTopic].label : route.routedTopic;
+      return `<p class="tiny muted" style="margin-top:7px"><strong>Chosen area:</strong> ${esc(label)} · your tapped topic overrides the text match (${esc(routedLabel)}) · matched ${esc(words || '—')} · routing confidence ${esc(route.confidence)}</p>`;
+    }
+    return `<p class="tiny muted" style="margin-top:7px"><strong>Understood as:</strong> ${esc(label)} · matched ${esc(words || '—')} · routing confidence ${esc(route.confidence)}</p>`;
+  }
+
+  /** Move the highlight to the topic the text currently routes to. */
+  function syncAskTopic(topic) {
+    document.querySelectorAll('#screen [data-action="topic"]').forEach(b => {
+      b.classList.toggle('primary', b.dataset.value === topic);
+    });
+  }
+
+  /**
+   * Decide which classical area a question will be read under.
+   * A matched question routes itself; tapping a topic afterwards locks that
+   * choice until the question text changes again. An unmatched question uses
+   * the currently selected area and says so in the receipt.
+   */
+  function effectiveAskTopic(text) {
+    const route = ASK.route(text || '');
+    const topic = (!route.fallback && !state.topicLocked) ? route.topic : state.topic;
+    const receipt = Object.assign({}, route, {
+      topic,
+      routedTopic: route.topic,
+      manual: topic !== route.topic
+    });
+    return { topic, route: receipt };
+  }
+
   function viewAsk() {
+    const liveRoute = ASK.route(state.question || '');
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
     const quick = (QUICK_ASK[state.topic] || []).map(q =>
@@ -2244,6 +2310,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <span>Current dasha: <strong>${r.dasha ? esc(r.dasha.maha) + '–' + esc(r.dasha.antara) : 'not available for this instant'}</strong></span>
           <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
         </div>
+        ${routingLineHtml(state.routing)}
       </div>
       ${r.claims.map((cl, i) => `
         <div class="claim split">
@@ -2266,13 +2333,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     return `
       <div class="section-title">प्रश्न · Ask your chart</div>
       <div class="card gold jump-target" id="ask-top" tabindex="-1">
-        <h1>Ask, but show your working.</h1>
-        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. A deterministic rule engine reads your chart and prints its evidence.</p>
-        <div class="row wrap" style="margin-top:12px">${topics}</div>
+        <h1>Ask anything. Show your working.</h1>
+        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. Type a real question — a job, a visa, a baby, a court case — and a deterministic rule engine routes it to the classical area it belongs to, then reads your chart and prints the evidence.</p>
+        <label class="field" style="margin-top:12px"><span>Your question</span>
+          <textarea id="questionInput" placeholder="e.g. “Will I get a visa this year?”">${esc(state.question)}</textarea></label>
+        <div id="askRouteLive" style="margin-top:6px">${askRouteHtml(liveRoute)}</div>
+        <div class="row wrap" style="margin-top:10px">${topics}</div>
         <div class="row wrap" style="margin-top:8px">${quick}</div>
-        <label class="field" style="margin-top:12px"><span>What is on your mind? (optional — labels the ledger entry)</span>
-          <textarea id="questionInput" placeholder="${esc(V.TOPICS[state.topic].question)}">${esc(state.question)}</textarea></label>
-        <button class="btn primary block" data-action="generate">Generate evidence-backed reading</button>
+        <button class="btn primary block" data-action="generate" style="margin-top:12px">Generate evidence-backed reading</button>
         <div class="row wrap" style="margin-top:9px">
           <button class="btn grow" data-action="cast-prashna">No known birth time? Cast a Prashna</button>
         </div>
@@ -3731,7 +3799,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Match kundli (Ashtakoota, 36 gunas)', hint: 'Match', tab: 'match', q: 'match kundli milan ashtakoota guna compatibility marriage partner manglik' },
     { title: 'Marriage muhurta', hint: 'Match · real windows', tab: 'match', target: 'match-vivaha', q: 'marriage muhurta wedding shubh vivaha dates lagna benefic' },
     { title: 'Relationship overlay & composite', hint: 'Match · synastry', tab: 'match', q: 'synastry overlay composite davison relationship two charts cross aspects' },
-    { title: 'Ask your chart (reading)', hint: 'Ask · evidence-backed', tab: 'ask', q: 'ask reading career marriage finance home mind question prediction' },
+    { title: 'Ask your chart (reading)', hint: 'Ask · evidence-backed', tab: 'ask', q: 'ask anything question reading career marriage finance home mind education exam children baby travel visa abroad purpose meditation legal court dispute siblings brother sister future prediction' },
     { title: 'Prashna — chart of this moment', hint: 'Ask · no birth time needed', tab: 'ask', q: 'prashna horary question moment unknown birth time cast now' },
     { title: 'Prediction Ledger & your accuracy', hint: 'Ledger', tab: 'ledger', q: 'ledger predictions accuracy scorecard track record claims happened outcome' },
     { title: 'Reading Audit — check another app’s reading', hint: 'Audit', tab: 'audit', q: 'audit check other app reading fake manipulation fear remedy astrologer genuine' },
@@ -4226,7 +4294,17 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'share-chart-card': downloadShareCard(); break;
       case 'share-briefing': shareBriefing(); break;
       case 'rel-type': state.relType = el.dataset.value || 'marriage'; render(); break;
-      case 'quick-ask': state.question = el.dataset.value || ''; render(); break;
+      case 'quick-ask': {
+        state.question = el.dataset.value || '';
+        state.topicLocked = false;
+        const quickRoute = ASK.route(state.question);
+        if (!quickRoute.fallback) state.topic = quickRoute.topic;
+        state.reading = null;
+        state.routing = null;
+        state.determinismOk = null;
+        render();
+        break;
+      }
       case 'checkin-mood': {
         const noteEl = document.getElementById('checkinNote');
         if (noteEl) state.checkinNote = noteEl.value;
@@ -4289,7 +4367,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       case 'topic':
         state.topic = el.dataset.value;
-        state.reading = null; state.determinismOk = null;
+        state.topicLocked = true;
+        state.reading = null; state.routing = null; state.determinismOk = null;
         render();
         break;
       case 'muhurat-purpose':
@@ -4329,6 +4408,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'cast-prashna': {
         const inp = document.getElementById('questionInput');
         if (inp) state.question = inp.value;
+        const effective = effectiveAskTopic(state.question);
+        state.topic = effective.topic;
+        state.routing = effective.route;
         const p = state.profile;
         const localNow = new Date(Date.now() + (p.utcOffsetMinutes || 0) * 60000).toISOString().slice(0, 16);
         try {
@@ -4339,7 +4421,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
             longitude: p.longitude,
             utcOffsetMinutes: p.utcOffsetMinutes,
             ayanamsa: p.ayanamsa,
-            topic: state.topic,
+            topic: effective.topic,
             question: state.question
           });
         } catch (err) {
@@ -4354,8 +4436,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'generate': {
         const inp = document.getElementById('questionInput');
         state.question = inp ? inp.value : '';
+        const effective = effectiveAskTopic(state.question);
+        state.topic = effective.topic;
+        state.routing = effective.route;
         try {
-          state.reading = V.interpret(safeChart(), state.topic, state.question, Date.now());
+          state.reading = V.interpret(safeChart(), effective.topic, state.question, Date.now());
         } catch (err) {
           toast('Could not compute: ' + err.message);
           break;
@@ -4366,7 +4451,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = V.interpret(safeChart(), state.topic, state.question, Date.now());
+        const again = V.interpret(safeChart(), state.reading.topic, state.reading.question, Date.now());
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
         break;
@@ -4727,7 +4812,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         }
       }
     }
-    if (ev.target.id === 'questionInput') state.question = ev.target.value;
+    if (ev.target.id === 'questionInput') {
+      state.question = ev.target.value;
+      state.topicLocked = false;
+      const route = ASK.route(state.question);
+      const live = document.getElementById('askRouteLive');
+      if (live) live.innerHTML = askRouteHtml(route);
+      syncAskTopic(route.fallback ? state.topic : route.topic);
+    }
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
     if (ev.target.id === 'checkinNote') state.checkinNote = ev.target.value;

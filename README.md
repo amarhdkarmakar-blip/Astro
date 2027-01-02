@@ -17,7 +17,7 @@ The engine already out-computed the big apps; what they still won on was the **f
 | Dozens of menu items, buried tools | **⌕ Find anything** (top bar, `/` or Ctrl+K): one indexed box over every tool, chart style and report — type `dasha`, `sade sati`, `muhurat` and land on the real, focused section. This release adds the glance, right-now windows, dasha timeline and share card to that index. The profile sheet's city atlas (446 cities after main's expansion) is likewise filterable by typing |
 | Reading a report on a bus | **🔊 Listen**: the Today brief and Ask readings can be spoken aloud by the device (in the UI language's voice) |
 
-All of it is covered by 315 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, and a jsdom click-through of search → timeline, share-card preview, city filtering and Listen.
+All of it is covered by 437 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, a jsdom click-through of search → timeline, share-card preview, city filtering and Listen, and deterministic Ask-anything routing from free text to a rule-cited reading.
 
 ---
 
@@ -60,7 +60,7 @@ The engine was never the bottleneck — finding and reading its output was. Four
 2. **Deterministic birth chart (D1) in four regional layouts** — **North Indian** (houses fixed, house 1 top centre, tap any house to rotate it into Lagna), **South Indian** (signs fixed, Pisces top-left, the order running clockwise — the convention, not an approximation of it), **East Indian** (the Bengali and Odia frame: a 3&times;3 grid whose four corner cells split diagonally, Aries at the top centre, anticlockwise) and a **sidereal wheel** with the ascendant on the left and the major aspects drawn as chords inside it. All four carry the same twelve houses, the same nine grahas and the same degrees, because they are drawn from one geometry module — the tests check that the cells tile the page without overlap and that every graha lands in the cell of its own sign in every sign-fixed style. Toggle degrees, full graha table with nakshatra, dignity, retrogrades, ayanamsa (Lahiri / KP / Raman / Sayan), and Whole Sign houses.
 3. **Derived charts — one sky, five ways of looking at it** — the birth chart plus the four classical derivations, each shown as a formula on the card rather than a mood: **the 9th harmonic** (every longitude × 9 — which *is* the navamsa, and the test proves it against the varga engine, two different roads to the same sign), **draconic** (measured from the true node, so Rahu sits exactly on 0° Aries and every separation is preserved), **secondary progressions** (a day for a year — the chart cast for birth + one day per year lived, ascendant included instead of frozen) and **solar arc** (the progressed Sun's actual advance applied to every graha, not a flat 1°/year guess). Each view recomputes dignity, houses, nakshatras and retrogrades from the transformed longitudes and prints its own hash, so a derived chart can never quietly pretend to be the natal one.
 
-4. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
+4. **Explainable Ask** — type a real question ("Will I get a visa this year?", "When will I have a baby?", "Should I fight the court case?") in English, Hindi, Odia, Tamil, Telugu or Bengali and a deterministic, printed lexicon routes it to one of **12 life areas** (the original five — Career, Marriage, Finance, Home, Mind & wellbeing — plus Education, Children, Travel, Purpose, Legal, Siblings and Life direction), showing the matched words instead of hiding the guess; tapping a topic locks that choice until the text changes, and an unmatched question says so. Each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
 5. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall, per-topic **and per-rule** accuracy (the rule-level track record shows which cited classical rule is actually holding up), add notes, export/import JSON, or wipe everything.
 6. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, urgency pressure, karmic blame, unsupported certainty and vagueness, and cross-checks named planets — in **any of the six interface languages** — against your real chart placements, with its own determinism hash.
 7. **Full panchang & muhurta** — the five limbs (tithi with %, vara, nakshatra + pada, nitya yoga, karana) at local sunrise, then the day's usable timing: **Choghadiya day and night** with the current slot highlighted, **planetary Hora** (24), **Rahu Kaal / Gulika / Yamaganda** and **Abhijit** — all derived from *this place's* sunrise and sunset, all free.
@@ -197,8 +197,9 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
   js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
   js/sharecard.js        # designed 1080x1350 kundli share card (SVG -> PNG)
-  js/vedic.js            # 18 explicit, rule-cited interpretation rules +
+  js/vedic.js            # 24 explicit, rule-cited interpretation rules +
                          # Reading Audit heuristics + determinism hash
+  js/ask.js              # Deterministic question understanding: free text -> topic, with the match printed
   js/ledger.js           # Local-first prediction ledger & scorecard
   js/profiles.js         # Family kundlis: the saved-chart collection behind the active-profile mirror
   js/app.js              # UI controller (8 tabs, profile editor, native bridge)
@@ -211,6 +212,7 @@ tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, v
   tests/panchang.test.js   # panchang limbs, weekday tables, choghadiya, hora, transits, varshphal
   tests/places.test.js     # city atlas + daylight-saving rules (incl. 1968–71 British BST)
   tests/prashna.test.js    # horary: rule weights, determinism, stability, capped wording
+  tests/ask.test.js        # Ask-anything routing: deterministic multilingual lexicon, fallbacks, wired topics
   tests/muhurat.test.js    # every result satisfies the printed rules and avoids the kaals
   tests/precision.test.js  # astronomy accuracy: Meeus examples + full VSOP87 comparison
   tests/yearahead.test.js  # contact exactness, retrograde direction, ingress boundaries, determinism
@@ -334,4 +336,4 @@ node tools/kundli.js --name "You" --date 1990-08-17 --time 14:20 \
   --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
 ```
 
-Add `--topic marriage|finance|home|wellbeing`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).
+Add `--topic marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).

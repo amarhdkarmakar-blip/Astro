@@ -1041,6 +1041,47 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  test('ui: a typed question routes live, generates that area, and saves claims under it', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    const input = doc.getElementById('questionInput');
+    assert.ok(input, 'question box is present');
+    input.focus();
+    input.value = 'Will I get a visa this year?';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(doc.getElementById('questionInput'), input, 'typing updates the hint without re-rendering the box away');
+    assert.equal(input.value, 'Will I get a visa this year?');
+    assert.match(doc.getElementById('askRouteLive').textContent, /Understood as: Travel & life abroad/);
+    assert.match(doc.getElementById('askRouteLive').textContent, /matched visa/);
+    assert.equal(doc.querySelector('[data-action="topic"][data-value="travel"]').classList.contains('primary'), true,
+      'the routed topic lights up while typing');
+    click('[data-action="generate"]');
+    assert.match(screen(), /Understood as: Travel & life abroad/);
+    assert.match(screen(), /matched visa/);
+    assert.match(screen(), /BPHS-/);
+    click('[data-action="verify-determinism"]');
+    assert.match(screen(), /identical output hash/);
+    click('[data-action="save-claims"]');
+    const entries = window.SatyaLedger.getEntries();
+    assert.ok(entries.length >= 2);
+    assert.ok(entries.every(e => e.topic === 'travel'), 'saved claims carry the routed topic, not the default');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: tapping a topic after typing locks that choice until the text changes', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    const input = doc.getElementById('questionInput');
+    input.value = 'Will I get a visa this year?';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    click('[data-action="topic"][data-value="career"]');
+    assert.match(doc.getElementById('askRouteLive').textContent, /Chosen area: Career & vocation/);
+    click('[data-action="generate"]');
+    assert.match(screen(), /Chosen area: Career & vocation/);
+    assert.match(screen(), /overrides the text match \(Travel & life abroad\)/);
+    assert.deepEqual(errors, []);
+  });
+
   test('ui: reading, determinism check, ledger resolve and audit flow', () => {
     const { doc, window, click, screen, errors } = boot();
     click('[data-tab="ask"]');
