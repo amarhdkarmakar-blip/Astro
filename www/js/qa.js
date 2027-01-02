@@ -289,7 +289,7 @@
 
   function describe(parsed) {
     const label = TOPICS()[parsed.topic] ? TOPICS()[parsed.topic].label.toLowerCase() : parsed.topic;
-    if (!parsed.detectedTopic && !parsed.inferred) {
+    if (!parsed.detectedTopic && !parsed.inferred && !parsed.locked) {
       return `no specific area detected — answering for ${label}. Name a house (e.g. “7th house”), a graha, or an area (career, marriage, money, home, health) to focus it.`;
     }
     const bits = [label];
@@ -312,12 +312,17 @@
     const planets = extractPlanets(raw);
     const hits = scoreTopics(stripHousePhrases(text));
     const time = extractTime(text, o.nowMs);
-    const detectedTopic = hits.length ? hits[0].topic : null;
-    const inferred = !detectedTopic && houses.length ? !!topicForHouses(houses) : false;
-    const topic = detectedTopic || (inferred ? topicForHouses(houses) : null) || (o.topic && TOPICS()[o.topic] ? o.topic : 'career');
+    // `topicLocked` is the Ask screen's "the router (or the user) already chose
+    // a topic" signal: still extract the focus, but never re-route. That keeps
+    // a manual topic override winning, which the UI promises out loud.
+    const locked = !!o.topicLocked;
+    const detectedTopic = locked ? null : (hits.length ? hits[0].topic : null);
+    const inferred = !locked && !detectedTopic && houses.length ? !!topicForHouses(houses) : false;
+    const topic = detectedTopic || (inferred ? topicForHouses(houses) : null)
+      || (o.topic && TOPICS()[o.topic] ? o.topic : 'career');
     const confidence = detectedTopic ? 'high' : (houses.length || planets.length) ? 'medium' : 'low';
     const parsed = {
-      raw, text, topic, detectedTopic, inferred, houses, planets, time, confidence,
+      raw, text, topic, detectedTopic, inferred, locked, houses, planets, time, confidence,
       topicHits: hits,
       summary: ''
     };
@@ -419,8 +424,10 @@
       planets: parsed.planets.map(p => planetFinding(chart, p)).filter(Boolean)
     };
 
-    const summary = parsed.confidence === 'low'
-      ? `${base.summary} ${parsed.summary}`
+    // With a locked topic the Ask screen's router card already explains the
+    // reading, so the summary does not repeat it.
+    const summary = o.topicLocked ? base.summary
+      : parsed.confidence === 'low' ? `${base.summary} ${parsed.summary}`
       : `${base.summary} We read your question as: ${parsed.summary}.`;
 
     const core = {
@@ -428,6 +435,7 @@
       question: questionText,
       parsed: {
         topic: parsed.topic, detectedTopic: parsed.detectedTopic, inferred: parsed.inferred,
+        locked: parsed.locked,
         houses: parsed.houses, planets: parsed.planets,
         time: parsed.time ? { kind: parsed.time.kind, label: parsed.time.label, refMs: parsed.time.refMs } : null
       },

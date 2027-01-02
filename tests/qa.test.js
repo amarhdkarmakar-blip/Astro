@@ -267,11 +267,13 @@ if (JSDOM) {
     const input = doc.getElementById('questionInput');
     input.value = 'What does my 7th house say about marriage next year?';
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
-    assert.match(doc.getElementById('qaParsed').textContent, /marriage & partnerships · 7th house · next year/);
+    click('[data-action="understand-ask"]');
+    assert.match(screen(), /Read as .*Marriage/i, 'the router shows how it read the question');
 
     click('[data-action="generate"]');
-    assert.match(screen(), /How we read your question/);
     assert.match(screen(), /What we looked at/);
+    assert.match(screen(), /7th house/);
+    assert.match(screen(), /next year/);
     assert.match(screen(), /BPHS-/);
     assert.match(screen(), /7th house \(/);
 
@@ -296,7 +298,7 @@ if (JSDOM) {
     const chip = doc.querySelector('[data-action="quick-ask"]');
     assert.ok(chip, 'a quick question is offered');
     click(chip);
-    assert.match(screen(), /How we read your question/);
+    assert.match(screen(), /BPHS-/, 'the chip produced a cited reading');
     assert.equal(doc.getElementById('questionInput').value, chip.dataset.value, 'the chip fills the box');
     assert.deepEqual(errors, []);
   });
@@ -307,7 +309,6 @@ if (JSDOM) {
     const input = doc.getElementById('questionInput');
     input.value = 'मेरा 7वां भाव क्या कहता है?';
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
-    assert.match(doc.getElementById('qaParsed').textContent, /marriage & partnerships/);
     click('[data-action="generate"]');
     assert.match(screen(), /marriage & partnerships/);
     assert.match(screen(), /BPHS-/);
