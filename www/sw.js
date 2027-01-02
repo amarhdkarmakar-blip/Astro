@@ -1,7 +1,7 @@
 /* Satya service worker — network-first so updates land, cache as offline fallback. */
-const CACHE = 'satya-v35';
+const CACHE = 'satya-v36';
 const ASSETS = ['./', './index.html', './css/styles.css', './js/vendor/astro-data.js', './js/vendor/precise.js', './js/ephemeris.js', './js/vargas.js', './js/match.js', './js/yogas.js', './js/sensitivity.js', './js/dasha.js', './js/bala.js', './js/report.js', './js/places.js', './js/prashna.js', './js/muhurat.js', './js/festival.js', './js/panchang-plus.js', './js/gochar.js', './js/shadbala.js', './js/vimshopaka.js', './js/udu.js',
-    './js/kp.js', './js/yearahead.js', './js/charts.js', './js/charttypes.js', './js/synastry.js', './js/today.js', './js/timetravel.js', './js/rashifal.js', './js/calendar.js', './js/numerology.js', './js/vivaha.js', './js/vedic.js', './js/i18n-data.js', './js/i18n.js', './js/ledger.js', './js/profiles.js', './js/certainty.js', './js/app.js', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
+    './js/kp.js', './js/yearahead.js', './js/charts.js', './js/charttypes.js', './js/synastry.js', './js/today.js', './js/timetravel.js', './js/rashifal.js', './js/calendar.js', './js/numerology.js', './js/vivaha.js', './js/vedic.js', './js/i18n-data.js', './js/i18n.js', './js/ledger.js', './js/profiles.js', './js/certainty.js', './js/sky.js', './js/app.js', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

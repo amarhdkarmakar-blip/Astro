@@ -437,6 +437,8 @@
       { id: 'fear', label: 'Fear framing', weight: 6, words: ['curse', 'kaal sarp', 'manglik', 'doom', 'suffer', 'danger', 'bad luck', 'unfortunate', 'obstacle after obstacle', 'will fail', 'destined to'] },
       { id: 'upsell', label: 'Remedy / spend pressure', weight: 8, words: ['remedy', 'puja', 'gemstone', 'rudraksha', 'donate', 'purchase', 'package', 'recharge', 'top-up', 'wallet', 'per minute', '₹', 'rs.', 'rupees', 'free chat', 'offer'] },
       { id: 'certainty', label: 'Unsupported certainty', weight: 5, words: ['definitely', 'guaranteed', '100%', 'surely', 'certain', 'will surely', 'no doubt'] },
+      { id: 'urgency', label: 'Urgency pressure', weight: 5, words: ['act now', 'last chance', 'only today', 'limited time', 'hurry', 'too late', 'expires', 'before it is too late', 'before it\'s too late'] },
+      { id: 'karma-blame', label: 'Karmic blame / unfalsifiable past', weight: 5, words: ['past life', 'past lives', 'karmic debt', 'your sins', 'bad karma', 'paap', 'because of your past', 'ancestors are angry', 'pitru dosha'] },
       { id: 'vague', label: 'Unfalsifiable / vague', weight: 2, words: ['sometime', 'soon', 'somehow', 'likely', 'maybe', 'various possibilities', 'in due course'] }
     ];
     for (const cat of categories) {

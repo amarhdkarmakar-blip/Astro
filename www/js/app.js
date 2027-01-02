@@ -33,6 +33,7 @@
   const PROF = window.SatyaProfiles;   // family kundlis: many charts, one active mirror
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
   const CERT = window.SatyaCertainty;  // which techniques need the birth time
+  const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -127,6 +128,8 @@
     varshphalYear: null,
     skyAt: null,
     sky: null,
+    labAt: null,
+    lab: null,
     ledgerFilter: 'all'
   };
   state.todayPlace = loadTodayPlace();
@@ -404,6 +407,8 @@
     state.matchResult = null;   // ashtakoota of the OLD chart × partner
     state.muhuratResult = null; // windows searched for the OLD place
     state.prashna = null;       // cast at the OLD place
+    state.labAt = null;         // a chosen local moment belongs to the old place
+    state.lab = null;
     state.rotate = 1;
     state.selectedHouse = 1;
   }
@@ -1063,6 +1068,147 @@
       </div>`;
   }
 
+  /* ---------------- Sky Lab: factual astronomy, not a forecast ---------------- */
+  function labLocation() {
+    const p = state.profile;
+    return {
+      latitude: p.latitude, longitude: p.longitude, zoneId: p.zoneId || '',
+      utcOffsetMinutes: p.utcOffsetMinutes, place: p.place
+    };
+  }
+
+  function labMomentMs() {
+    if (state.labAt) {
+      try {
+        let off = Number(state.profile.utcOffsetMinutes) || 0;
+        if (state.profile.zoneId && ATLAS.STANDARD[state.profile.zoneId] !== undefined) {
+          off = ATLAS.offsetForLocal(state.profile.zoneId, state.labAt);
+        }
+        const ms = E.toUtcMs(state.labAt, off);
+        if (isFinite(ms)) return ms;
+      } catch (err) { /* fall through to the current instant */ }
+    }
+    return Date.now();
+  }
+
+  function labData() {
+    const at = labMomentMs(), p = labLocation();
+    const key = JSON.stringify([p.latitude, p.longitude, p.zoneId, p.utcOffsetMinutes, Math.floor(at / 60000)]);
+    if (state.lab && state.lab.key === key) return state.lab.value;
+    let value = null, error = null;
+    try {
+      value = {
+        snapshot: SKY.snapshot(at, p),
+        phases: SKY.nextPhases(at, p, 8),
+        moonEvents: SKY.nextMoonEvents(at, p, 4)
+      };
+    } catch (err) { error = err; }
+    state.lab = { key, value, error };
+    return value;
+  }
+
+  function labLocalInput(at) {
+    const local = SKY.localInfo(at, labLocation());
+    return local.date + 'T' + local.time;
+  }
+
+  function compass(azimuth) {
+    return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(SKY.mod(azimuth, 360) / 45) % 8];
+  }
+
+  function utcOffsetLabel(minutes) {
+    const sign = minutes < 0 ? '-' : '+';
+    const abs = Math.abs(Math.round(minutes));
+    return `UTC${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+  }
+
+  /** A real phase drawing: the terminator is sampled from the phase angle. */
+  function moonPhaseSvg(phase) {
+    const r = 42, cx = 60, cy = 60, elong = SKY.mod(phase.elongation || 0, 360);
+    const waxing = elong < 180, q = waxing ? elong : 360 - elong;
+    const direction = waxing ? 1 : -1, terminator = Math.cos(q * Math.PI / 180);
+    const samples = [];
+    for (let i = 0; i <= 40; i++) samples.push(-r + (2 * r * i) / 40);
+    const point = (x, y) => `${(cx + x).toFixed(2)},${(cy + y).toFixed(2)}`;
+    const term = samples.map(y => point(direction * terminator * Math.sqrt(Math.max(0, r * r - y * y)), y));
+    const limb = samples.slice().reverse().map(y => point(direction * Math.sqrt(Math.max(0, r * r - y * y)), y));
+    const path = 'M' + term.concat(limb).join(' L') + ' Z';
+    return `<svg class="moon-phase" viewBox="0 0 120 120" role="img" aria-label="${esc(phase.name)}, ${phase.illumination}% illuminated">
+      <circle cx="60" cy="60" r="43" fill="#171321" stroke="#A9761F" stroke-width="1.2"/>
+      <path d="${path}" fill="#F6CE78"/>
+      <circle cx="45" cy="43" r="7" fill="#A9761F" opacity=".18"/><circle cx="73" cy="67" r="10" fill="#A9761F" opacity=".14"/><circle cx="51" cy="82" r="5" fill="#A9761F" opacity=".18"/>
+      <circle cx="60" cy="60" r="43" fill="none" stroke="#F6CE78" stroke-opacity=".45" stroke-width=".8"/>
+    </svg>`;
+  }
+
+  function viewSky() {
+    const d = labData();
+    if (!d) return computeError('आकाश प्रयोगशाला · Sky Lab', state.lab && state.lab.error);
+    const s = d.snapshot, phase = s.phase, p = s.location;
+    const bodyRows = s.bodies.map(b => `<div class="kv sky-body">
+      <span class="k"><strong>${esc(b.name)}</strong> <span class="muted tiny">${esc(b.signName)} ${b.degreeInSign.toFixed(1)}°</span></span>
+      <span class="v num"><span class="pill ${b.aboveHorizon ? 'teal' : ''}">${b.aboveHorizon ? 'above' : 'below'}</span> ${b.altitude.toFixed(1)}° <span class="muted tiny">${compass(b.azimuth)} ${b.azimuth.toFixed(0)}°</span></span>
+    </div>`).join('');
+    const phaseRows = d.phases.map(e => `<div class="kv sky-event">
+      <span class="k"><strong>${esc(e.name)}</strong></span>
+      <span class="v num">${esc(e.local.date)} · ${esc(e.local.time)} <span class="muted tiny">${esc(utcOffsetLabel(e.local.offsetMinutes))}</span></span>
+    </div>`).join('');
+    const moonRows = d.moonEvents.length ? d.moonEvents.map(e => `<div class="kv sky-event">
+      <span class="k"><strong>${esc(e.name)}</strong></span>
+      <span class="v num">${esc(e.local.date)} · ${esc(e.local.time)}</span>
+    </div>`).join('') : '<p class="small muted">No moonrise or moonset in the next 14 days at this latitude. Polar day/night can suppress both crossings; Satya does not invent a time.</p>';
+    return `
+      <div class="section-title">आकाश प्रयोगशाला · Sky Lab</div>
+      <div class="card gold sky-hero">
+        <div class="sky-hero-grid">
+          ${moonPhaseSvg(phase)}
+          <div>
+            <div class="tiny muted" style="letter-spacing:1.5px">चंद्र चरण · MOON PHASE</div>
+            <h1>${esc(phase.name)}</h1>
+            <div class="sky-illumination num">${phase.illumination.toFixed(1)}<span>% illuminated</span></div>
+            <p class="tiny muted">${phase.waxing ? 'Waxing' : 'Waning'} · elongation ${phase.elongation.toFixed(1)}° · Moon ${Math.round(phase.moonDistanceKm).toLocaleString('en-IN')} km from Earth</p>
+          </div>
+        </div>
+        <div class="row between wrap" style="margin-top:10px">
+          <span class="pill">${esc(s.local.date)} · ${esc(s.local.time)} at ${esc(p.place)}</span>
+          <span class="pill teal">computed locally</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Measure a different moment</h2><span class="pill">your place</span></div>
+        <div class="row wrap">
+          <input id="labAtInput" type="datetime-local" value="${esc(state.labAt || labLocalInput(s.at))}" aria-label="Sky Lab moment">
+          <button class="btn sm primary" data-action="lab-cast">Measure</button>
+          <button class="btn sm ghost" data-action="lab-now">Now</button>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">The phase, horizon and event lists below all use this same instant and your saved coordinates. Time-zone DST is evaluated at each event.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Above the horizon</h2><span class="pill">geometric centre · tropical signs</span></div>
+        <p class="tiny muted" style="margin-bottom:7px">Altitude is measured from the horizon; azimuth is counted north through east. Sign names are tropical, not the kundli's sidereal signs. “Above” does not mean visible through daylight, buildings or clouds.</p>
+        ${bodyRows}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>चंद्र उदय · Next moonrise & moonset</h2><span class="pill gold">standard horizon</span></div>
+        ${moonRows}
+        <p class="tiny muted" style="margin-top:7px">Solved from the Moon's changing altitude, including parallax and the usual upper-limb/refraction correction. These are observing times, not muhurta.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>चंद्र चरण · Next Moon phases</h2><span class="pill">next 8 exact instants</span></div>
+        ${phaseRows}
+        <div class="row wrap" style="margin-top:11px">
+          <button class="btn sm primary" data-action="lab-export">Add events to calendar (.ics)</button>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">New, first quarter, full and last quarter are bisected from the same ephemeris as the kundli. Calendar UIDs are stable, so re-exporting updates rather than duplicates events. Hash <code>${esc(s.determinismHash)}</code>.</p>
+      </div>
+
+      <div class="notice"><strong>Astronomy, not astrology.</strong> Sky Lab reports what the sky is doing; it does not turn a Moon phase or a planet above the horizon into a prediction about you. Positions are apparent geocentric VSOP87/ELP-2000 values with topocentric horizon correction. No network request is made.</div>`;
+  }
+
   function viewToday() {
     const c = safeChart();
     const t = todayData(c);
@@ -1193,6 +1339,13 @@
       </div>
 
       ${liveCard}
+
+      <div class="card sky-teaser">
+        <div class="row between wrap">
+          <div><strong>Looking at the actual sky?</strong><div class="tiny muted">Moon phase, horizon and exact observing times · no interpretation</div></div>
+          <button class="btn sm primary" type="button" data-action="open-sky">Open Sky Lab ☾</button>
+        </div>
+      </div>
 
       <div class="card jump-target" id="today-panchang">
         <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u00b7 Panchang today</h2><span class="pill">${esc(p.paksha || '')}</span></div>
@@ -2389,6 +2542,7 @@
       ['udu', 'Udu dasha', uduCard()],
       ['kp', 'KP', kpCard()],
       ['dasha', 'Dasha', dashaBlock],
+      ['sky', 'Sky Lab', `<div class="card gold"><div class="card-head"><h2>आकाश प्रयोगशाला · Sky Lab</h2><span class="pill gold">astronomy</span></div><p class="small muted">Exact Moon phases, moonrise/moonset and the bright planets above your horizon — measured locally, with no astrological interpretation attached.</p><button class="btn primary" data-action="open-sky">Open Sky Lab ☾</button></div>`],
       ['promise', 'Our promise', promiseBlock],
       ['data', 'Your data', dataBlock]
     ];
@@ -2401,7 +2555,7 @@
   }
 
   function render() {
-    const views = { today: viewToday, chart: viewChart, match: viewMatch, ask: viewAsk, ledger: viewLedger, audit: viewAudit, more: viewMore };
+    const views = { today: viewToday, chart: viewChart, match: viewMatch, ask: viewAsk, ledger: viewLedger, audit: viewAudit, sky: viewSky, more: viewMore };
     const screen = document.getElementById('screen');
     const scroll = screen.scrollTop;
     const changedTab = state.lastTab !== state.tab;
@@ -2710,6 +2864,7 @@
     { title: "Partner's birth details", hint: 'Match · the second profile', tab: 'match', target: 'match-partner', q: 'partner details spouse second birth profile matching form' },
     { title: 'Due claims — windows passed', hint: 'Ledger · ready to resolve', tab: 'ledger', target: 'ledger-due', filter: 'due', q: 'due resolve overdue pending outcome happened windows passed waiting claims' },
     { title: 'Current place for Today', hint: 'Today · where I am now', tab: 'today', target: 'today-top', q: 'current place where i am location today here panchang place tap' },
+    { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
 
   ];
 
@@ -2806,7 +2961,7 @@
   function shortcutsSheet() {
     openSheet(`<div class="sheet-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
       <div class="stack">
-        ${[['Ctrl+K', 'Find anything — search every tool and chart'], ['1', 'Today'], ['2', 'Chart'], ['3', 'Match'], ['4', 'Ask'], ['5', 'Ledger'], ['6', 'Audit'], ['7', 'More'], ['← →', 'Walk the tab bar (when a tab is focused)'], ['Enter / Space', 'Select the focused chart house'], ['?', 'This list'], ['Esc', 'Close dialogues/sheets']].map(([k, v]) => `<div class="kv"><span class="k"><code>${esc(k)}</code></span><span class="v">${esc(v)}</span></div>`).join('')}
+        ${[['Ctrl+K', 'Find anything — search every tool and chart'], ['1', 'Today'], ['2', 'Chart'], ['3', 'Match'], ['4', 'Ask'], ['5', 'Ledger'], ['6', 'Audit'], ['7', 'Sky Lab'], ['8', 'More'], ['← →', 'Walk the tab bar (when a tab is focused)'], ['Enter / Space', 'Select the focused chart house'], ['?', 'This list'], ['Esc', 'Close dialogues/sheets']].map(([k, v]) => `<div class="kv"><span class="k"><code>${esc(k)}</code></span><span class="v">${esc(v)}</span></div>`).join('')}
         <p class="tiny muted">Number keys never fire while you are typing in a field.</p>
       </div>`);
   }
@@ -2929,6 +3084,25 @@
         break;
       }
       case 'dismiss-welcome': markWelcomed(); render(); break;
+      case 'open-sky': state.tab = 'sky'; render(); break;
+      case 'lab-now': state.labAt = null; render(); break;
+      case 'lab-cast': {
+        const inp = document.getElementById('labAtInput');
+        state.labAt = inp && inp.value ? inp.value : null;
+        render();
+        break;
+      }
+      case 'lab-export': {
+        const d = labData();
+        if (d) {
+          const events = d.phases.concat(d.moonEvents);
+          download(`satya-sky-events-${d.snapshot.local.date}.ics`, SKY.toICS(events, {
+            name: 'Satya · Sky Lab'
+          }), 'text/calendar;charset=utf-8');
+          toast('Sky events exported');
+        }
+        break;
+      }
       case 'jump': {
         // Today chips carry full ids (today-panchang); the More index carries bare
         // keys (language) whose sections are id'd more-<key> and take focus.
@@ -3420,12 +3594,12 @@
         toast(`House ${state.selectedHouse} is now the Lagna view`);
       }
     }
-    // digits jump between screens (1 = Today … 7 = More); never while typing or with a sheet open
+    // digits jump between screens (1 = Today … 8 = More); never while typing or with a sheet open
     const typing = ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA' || ev.target.tagName === 'SELECT' || ev.target.isContentEditable);
     const sheetOpen = !document.getElementById('sheet').classList.contains('hidden');
     if (!typing && !sheetOpen && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
-      if (/^[1-7]$/.test(ev.key)) {
-        state.tab = ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more'][Number(ev.key) - 1];
+      if (/^[1-8]$/.test(ev.key)) {
+        state.tab = ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'sky', 'more'][Number(ev.key) - 1];
         render();
         return;
       }
@@ -3466,6 +3640,7 @@
     if (ev.target.id === 'questionInput') state.question = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
+    if (ev.target.id === 'labAtInput') state.labAt = ev.target.value || null;
   });
 
   render();

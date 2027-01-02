@@ -498,7 +498,7 @@ h2 { font-size: 14.5px; color: var(--text); }
 .tabbar {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(8, 1fr);
   gap: 2px;
   padding: 7px 6px calc(7px + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, rgba(46,15,22,.9), #1A070C);
@@ -890,4 +890,39 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
   border: 1px solid rgba(228, 176, 74, .4);
   border-radius: 12px;
   background: #fff;
+}
+
+/* ------------------------------------------------------------- Sky Lab */
+.tab { min-width: 0; }
+.tab-label { max-width: 100%; }
+@media (max-width: 360px) {
+  .tab-label { font-size: 9px; }
+  .tab-label em { font-size: 7px; letter-spacing: .5px; }
+}
+.sky-teaser {
+  background: radial-gradient(circle at 100% 0%, rgba(228,176,74,.16), transparent 58%), linear-gradient(160deg, #351219, #260D13);
+  border-color: rgba(228,176,74,.42);
+}
+.sky-hero { overflow: hidden; }
+.sky-hero::before {
+  content: "";
+  position: absolute;
+  width: 190px; height: 190px;
+  right: -70px; top: -85px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(246,206,120,.16), transparent 68%);
+  pointer-events: none;
+}
+.sky-hero-grid { display: grid; grid-template-columns: 116px 1fr; gap: 14px; align-items: center; }
+.moon-phase { display: block; width: 116px; height: 116px; filter: drop-shadow(0 5px 12px rgba(0,0,0,.38)); }
+.sky-illumination { font-family: var(--font-serif); font-size: 29px; line-height: 1.1; color: var(--gold-bright); margin-top: 5px; }
+.sky-illumination span { display: block; font-family: var(--font); font-size: 10px; color: var(--muted); letter-spacing: .4px; }
+.sky-body .v { white-space: nowrap; }
+.sky-body .pill { margin-right: 3px; padding: 2px 7px; font-size: 9px; }
+.sky-event .v { font-size: 11.5px; }
+.sky-event .k strong { color: var(--text); }
+@media (max-width: 350px) {
+  .sky-hero-grid { grid-template-columns: 96px 1fr; gap: 9px; }
+  .moon-phase { width: 96px; height: 96px; }
+  .sky-illumination { font-size: 24px; }
 }
