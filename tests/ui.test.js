@@ -254,7 +254,7 @@ if (JSDOM) {
       assert.match(text, /favourable/);
       assert.match(text, /Phaladeepika 26/);
       assert.match(text, /disputed/);
-      const pressed = [...doc.querySelectorAll('[data-action="rashi"]')].filter(b => b.classList.contains('primary'));
+      const pressed = [...doc.querySelectorAll('[data-action="rashi"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
       assert.equal(pressed.length, 1);
       assert.equal(pressed[0].dataset.value, String(s));
       assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);

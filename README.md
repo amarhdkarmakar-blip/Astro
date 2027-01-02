@@ -85,7 +85,17 @@ The two things no astrology app does: **grade its own accuracy honestly**, and *
 
 Checked by its own arithmetic, projection, astronomy-agreement and jsdom click-through suites, all green under `npm test` alongside the rest of the app.
 
----
+### Also in 1.2.0 — the two screens everyone opens at 9 a.m., answered with dates
+
+Incumbents win two moments: the visitor with **no birth details handy**, and the daily **"when is the good time / what does this month hold?"** check. 1.2.0 takes both as well — still with no ads, no meter, no account and no invented prose:
+
+| Incumbent strength | Satya 1.2.0 answer |
+|---|---|
+| A sign horoscope behind a birth form (or a paragraph written for a twelfth of the country) | **Sign-first rashifal**: a third door on the welcome screen — *No birth details handy? Pick your sign* ☾ — lands on twelve tiles (English + Devanagari, the settled favourable count as a bar, a Sade Sati badge where one runs). Tap your Moon sign, or your **Sun sign** from your birthday; the basis is labelled wherever it prints and the pick is pinned on-device only (wiped by Erase everything). The headline count excludes Rahu/Ketu, which the texts dispute — they are counted separately, never folded in. One tap shares the sign's full receipt as text (`js/rashifal.js`: `overview`, `shareText`) |
+| "Shubh time today" from a generic table for another city | **दिन योजना · Day planner** (new `js/dayplanner.js`): today laid out hour by hour *at your place* — all 16 sunrise-anchored choghadiya segments (8 day + 8 night) with their classical quality, each flagged where Rahu Kaal, Yamaganda, Gulika or Abhijit overlaps it, marked NOW, with the running hora and the next good window. Three lenses — All day / **Good to begin** (best/good choghadiya with no Rahu/Yamaganda overlap, the same exclusion the muhurta finder applies) / Avoid windows — and a shareable planner receipt |
+| A "monthly horoscope" page of prose | **अगले 30 दिन · Next 30 days, dated**: the coming month as checkable facts from engines already in the app — exact slow-graha contacts and ingresses bisected to the second, every Moon sign ingress, retrograde/direct **stations** ("Mercury turns retrograde ℞ — stationary at Gemini 12.13°"), Vimshottari change dates off the chart's own tiling, computed festivals, and grahan with visibility at your place. Sorted, deduplicated, hash-stamped — and **Add to my calendar (.ics)** exports them to the reader's own calendar with stable UIDs, because Satya sends no reminders and holds no calendar of yours |
+
+All of it is covered by new suites (`tests/dayplanner.test.js`, rashifal 1.2 cases, and jsdom click-throughs for the sign tiles, planner lenses, calendar export, Ctrl+K landings and the welcome's third door) on top of the 1.1.0 coverage.
 
 ## New in 1.2.0 — say it in your own words, find your town, make it testable
 
@@ -97,9 +107,23 @@ Three upgrades that push Satya further ahead on the things that actually matter:
 | 446 hand-picked cities, so most Indian towns are "Custom location" with coordinates typed by hand | **4,334 offline places** (446 curated + 3,888 GeoNames-derived Indian towns and world cities), every one on an IANA zone that `places.js` computes with statutory DST, curated coordinates taking precedence on collisions, a fast searchable picker that pulls matches from the whole gazetteer, and GeoNames attribution in the profile sheet. |
 | "Expect a shift in your career" — a sentence nobody can check afterwards | **Define the test** on every pending ledger claim: write one concrete, observable outcome and a check date *before* the window closes. The criterion travels with the claim, its due status, the accuracy scorecard and the shared receipt image. Self-reported and labelled as such — Satya cannot verify your life, but hindsight can no longer rewrite the claim. |
 
-Also fixes the Bengali `आकाश` → `আকাশ` tab label. Covered by 565 tests (`npm test`), including `tests/question.test.js`, `tests/criterion.test.js` and expanded `tests/places.test.js`.
+Also fixes the Bengali `आकाश` → `আকাশ` tab label. Covered by 598 tests (`npm test`), including `tests/question.test.js`, `tests/criterion.test.js` and expanded `tests/places.test.js`.
 
 ---
+
+## New in 1.3.3 — reminders and voice (merged on top of 1.3.2)
+
+Main landed its own janma-akshara naming table (`js/namakshara.js`) while this work was in review, so this release keeps that as the canonical naming feature and adds the two remaining pieces:
+
+| Incumbent product | Satya answer |
+|---|---|
+| Push notifications that manufacture dread on a timer | **सूचना · Reminders** (Today): dated, sourced, computed on-device — the next Vimshottari antardasha (60 days) and mahadasha (your horizon) boundaries, ledger windows closing or due, Rahu Kaal at your place today, and the next exact transit contacts and slow-graha ingresses. Optional browser notifications fire once per item, ever, each carrying its rule; there is no push service to buy (new `js/reminders.js`) |
+| Voice chat with a persona, metered by the minute | **Ask by voice**: speak the question into the same box you type in, listen back free. Where the browser has no speech recognition the button simply says so; where it does, the disclosure that the browser's speech service may process the audio is printed next to the button — Satya itself stores and sends nothing (new `js/voice.js`) |
+
+Plus one repair the philosophy required: `tests/sky.test.js` crashed a bare clone (`Cannot find module 'astronomia'`) instead of skipping like every other dependency-guarded suite — fixed, so `npm test` is green with no install at all. New suites cover reminder horizons/dedupe/notify-once ids and voice transcript rules, with jsdom click-throughs of the toggles, the microphone (fake recogniser) and erase-all owning the new key.
+
+---
+
 ## New in 1.1.0 — closing the last gaps the incumbents actually win on
 
 The engine already out-computed the big apps; what they still won on was the **first sixty seconds** and **shareability**. 1.1.0 closes those — merging the parallel family-kundlis / Find-anything work that landed on `main` (PR #13) with the glance, windows, timeline and share-card work from this branch — still with no ads, no meter and no invented predictions:
@@ -298,6 +322,9 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/gochar.js           # Transits, Sade Sati windows, Varshphal (solar return)
   js/report.js           # Self-contained printable kundli document
   js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
+  js/dayplanner.js     # 1.2 day planner (16-segment day arc + lenses) + next-30-days outlook + .ics
+  js/evidence.js       # calibrated accuracy (Wilson intervals, shrunk estimates) + Sky Witness
+  js/skydome.js        # horizon-accurate sky dome projection (azimuthal-equidistant)
   js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
   js/sharecard.js        # designed 1080x1350 kundli + compatibility share cards (SVG -> PNG)
   js/askguide.js         # ask in your own words: guide router — timing/decision flags + explanation (pure)
@@ -415,6 +442,7 @@ npm test           # node --test tests/*.test.js
 - [x] Six languages: English, Hindi, Odia, Tamil, Telugu, Bengali — with the review gap stated openly
 - [x] Observable reading plans: user-defined action, success evidence and review date, tracked separately from astrology accuracy and included in backup/erase
 - [x] Finish pass: motion with reduced-motion respect, keyboard and screen-reader support, contrast modes, 44 px targets
+- [x] Reminders: dated, sourced, on-device — dasha boundaries, closing/due ledger windows, Rahu Kaal today, exact contacts and ingresses, with once-per-item optional notifications and no push service
 - [x] The year ahead: every Saturn/Jupiter/Mars/Rahu/Ketu contact to your Lagna, Moon and Sun bisected to the second, plus sign ingresses — the free, re-derivable counterpart to a paid yearly horoscope
 - [x] Year-ahead calendar export: a hand-written RFC 5545 .ics with stable UIDs, so the dates land in the phone's calendar and stay there across re-exports
 - [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
@@ -422,7 +450,7 @@ npm test           # node --test tests/*.test.js
 - [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
 - [x] Illustration where it carries information: the drawn Moon tonight, the dasha life-timeline and the designed share card (pure SVG from the computed chart — no stock art)
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
-- [x] Read readings aloud on-device (system speech in the UI language) — voice *input* still open
+- [x] Read readings aloud on-device (system speech in the UI language), and ask by voice where the browser offers recognition — with the off-device disclosure printed by the button
 - [x] The homecoming experience — native Android 12+ splash, in-app fade splash, first-run welcome with the three vows, Today hero (greeting, long date, CSS diya), shareable receipt images carrying the determinism hash / ledger reference, marigold celebration
 - [x] Deterministic question router in six scripts with printed parse receipts, an expanded 4,334-place offline gazetteer, and explicit testable criteria on ledger claims
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers

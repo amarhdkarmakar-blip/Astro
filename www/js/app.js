@@ -52,8 +52,11 @@
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
   const SHARE = window.SatyaShare;    // shareable receipt images
   const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
+  const DP = window.SatyaDayPlanner;  // today planner (full day arc) + next-30-days outlook + .ics
   const EV = window.SatyaEvidence;    // calibrated accuracy + independent sky witness
   const DOME = window.SatyaSkyDome;   // horizon-accurate sky dome SVG
+  const REMIND = window.SatyaReminders; // factual on-device reminders
+  const VOICE = window.SatyaVoice;      // voice input for the Ask box
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId, region]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId, region || '']);
@@ -97,6 +100,29 @@
     bootProfileId = PROF.activeId();
   } catch (err) { bootProfileId = null; }
 
+  /* Sign-first rashifal (1.2): the sign a visitor picks — Moon sign from a
+   * chart, or Sun sign from a birthday when the Moon sign is unknown — is
+   * pinned on this device so returning readers land on their sign without a
+   * birth form. The pick and its basis are labelled wherever they print. */
+  const RASHI_PIN_KEY = 'satya.rashiSign.v1';
+  const RASHI_BASIS_KEY = 'satya.rashiBasis.v1';
+  function loadPinnedSign() {
+    try {
+      const v = Number(localStorage.getItem(RASHI_PIN_KEY));
+      return Number.isInteger(v) && v >= 0 && v < 12 ? v : null;
+    } catch (err) { return null; }
+  }
+  function loadRashiBasis() {
+    try { return localStorage.getItem(RASHI_BASIS_KEY) === 'Sun' ? 'Sun' : 'Moon'; } catch (err) { return 'Moon'; }
+  }
+  function saveRashiPin(sign, basis) {
+    try {
+      if (sign === null || sign === undefined) localStorage.removeItem(RASHI_PIN_KEY);
+      else localStorage.setItem(RASHI_PIN_KEY, String(sign));
+      localStorage.setItem(RASHI_BASIS_KEY, basis === 'Sun' ? 'Sun' : 'Moon');
+    } catch (err) { /* private mode: the pick lasts this session */ }
+  }
+
   const state = {
     profile: PROF.active() || L.getProfile() || DEFAULT_PROFILE,
     profileId: bootProfileId,
@@ -109,6 +135,9 @@
     rotate: 1,
     selectedHouse: 1,
     showDegrees: false,
+    rashiBasis: loadRashiBasis(),
+    plannerLens: 'all',
+    outlookAll: false,
     topic: 'career',
     topicLocked: false,
     topicOverride: null,
@@ -125,7 +154,7 @@
     today: null,
     currentDasha: null,
     next: null,
-    rashiSign: null,
+    rashiSign: loadPinnedSign(),
     calMonth: null,
     calDay: null,
     calendar: null,
@@ -175,6 +204,8 @@
     topicManual: false,      // user tapped a topic chip after routing (override wins)
     daily: null,
     companion: null,
+    listening: false,
+    voiceCtrl: null,
     domeOverlay: true,
     witnessText: '',
     witnessResult: null,
@@ -1471,25 +1502,136 @@
     const r = rashifalData();
     if (!r) return computeError('राशिफल · All twelve Moon signs', state.rashi && state.rashi.error);
     const mine = c.byName.Moon.sign;
-    const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+    const pinned = state.rashiSign !== null && state.rashiSign !== undefined;
+    const sign = pinned ? state.rashiSign : mine;
     const row = r.signs[sign];
-    const signButtons = r.signs.map(s => `<button class="btn sm ${s.sign === sign ? 'primary' : ''}" data-action="rashi" data-value="${s.sign}" title="${esc(s.tally)}">${esc(s.signDeva)}${s.sign === mine ? ' \u2022' : ''}</button>`).join('');
+    const basis = state.rashiBasis === 'Sun' ? 'Sun' : 'Moon';
+    // Sign-first tiles (1.2): English + Devanagari name, the settled count as
+    // a bar, and a Sade Sati badge where one runs — the ten-second scan a
+    // first-time visitor does, with the disputed node rows kept out of the
+    // headline number. Exactly one tile per sign.
+    const signTiles = r.signs.map(s => {
+      const pct = Math.round((s.settledFavourable / 7) * 100);
+      return `<button class="sign-tile${s.sign === sign ? ' sel' : ''}" type="button" data-action="rashi" data-value="${s.sign}" aria-pressed="${s.sign === sign ? 'true' : 'false'}" title="${esc(s.tally)}">
+        <span class="st-deva">${esc(s.signDeva)}</span>
+        <span class="st-name">${esc(s.signName)}${s.sign === mine ? ' \u2022' : ''}</span>
+        <span class="st-count">${s.settledFavourable}/7 settled favourable${s.disputedFavourable ? ' + ' + s.disputedFavourable + ' disputed' : ''}</span>
+        <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+        ${s.sadeSati ? `<span class="st-sade">Sade Sati \u00b7 ${esc(s.sadeSati)}</span>` : ''}
+      </button>`;
+    }).join('');
     const rows = row.rows.map(x => `<div class="kv">
         <span class="k">${esc(x.deva)} ${esc(x.graha)} ${x.retrograde ? '\u211e' : ''} <em class="deva" style="opacity:.65">· ${esc(x.signName)}</em></span>
         <span class="v tiny num">${x.house}${x.house === 1 ? 'st' : x.house === 2 ? 'nd' : x.house === 3 ? 'rd' : 'th'}
           <span class="${x.favourable ? 'gold-text' : 'muted'}">${x.favourable ? '\u00b7 favourable' : '\u00b7 not favourable'}</span>
           ${x.disputed ? '<em class="deva" style="opacity:.6">· disputed</em>' : ''}</span>
       </div>`).join('');
-    return `<div class="card jump-target" id="today-rashifal">
-        <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 All twelve Moon signs</h2><span class="pill">today</span></div>
-        <div class="row wrap" style="gap:5px;margin-bottom:10px">${signButtons}</div>
+    const basisBtn = (v, label) => `<button class="btn sm ${basis === v ? 'primary' : ''}" type="button" data-action="rashi-basis" data-value="${v}" aria-pressed="${basis === v ? 'true' : 'false'}">${label}</button>`;
+    return `<div class="card jump-target" id="today-rashifal" tabindex="-1">
+        <div class="card-head"><h2>\u0930\u093e\u0936\u093f\u092b\u0932 \u00b7 Your sign today \u00b7 All twelve Moon signs \u2014 no birth details needed</h2><span class="pill">today</span></div>
+        <p class="tiny muted" style="margin-bottom:8px">Tap your sign: your <strong>Moon sign</strong> if you know it (the \u2022 marks the chart\u2019s Moon), or your <strong>Sun sign</strong> from your birthday if you don\u2019t. Your pick is remembered on this device only. The count reads <em>settled</em> favourable transits \u2014 Rahu/Ketu are disputed in the texts and counted separately, never folded into the headline.</p>
+        <div class="row wrap" style="gap:5px;margin-bottom:8px" role="group" aria-label="Which sign you picked">
+          ${basisBtn('Moon', 'Moon sign')}
+          ${basisBtn('Sun', 'Sun sign (from my birthday)')}
+          ${pinned && sign !== mine ? `<button class="btn sm ghost" type="button" data-action="rashi-mine">Use my chart Moon \u00b7 ${esc(r.signs[mine].signName)}</button>` : ''}
+        </div>
+        <div class="sign-tiles">${signTiles}</div>
         <div class="row between wrap" style="margin-bottom:6px">
-          <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your Moon' : ''}</span>
+          <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your chart\u2019s Moon' : ''} \u00b7 ${basis} sign as picked</span>
           <span class="tiny muted">${esc(row.tally)}</span>
           <button class="btn sm ghost" type="button" data-action="copy-rashifal" title="Copy this sign's rashifal as plain text — for WhatsApp or status">⧉ Copy for WhatsApp</button>
         </div>
         ${rows}
-        <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the Moon sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="share-rashi">Share this sign\u2019s receipt</button>
+          <button class="btn sm ghost" type="button" data-action="rashi-mine" ${pinned && sign !== mine ? '' : 'hidden'}>Back to my Moon sign</button>
+        </div>
+        <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  /* -------- Day planner + next 30 days (1.2): cached like the glance -------- */
+  function plannerData() {
+    const tc = todayCoords();
+    const key = [localToday(), todayPlaceKey(), state.profile.ayanamsa || 'Lahiri'].join('|');
+    if (state.planner && state.planner.key === key) return state.planner.value;
+    let value = null, error = null;
+    try { value = DP.planForDate(localToday(), tc.latitude, tc.longitude, tc.utcOffsetMinutes, state.profile.ayanamsa, Date.now()); }
+    catch (err) { error = err; }
+    state.planner = { key, value, error };
+    return value;
+  }
+
+  function plannerCard() {
+    const plan = plannerData();
+    if (!plan) return computeError('दिन योजना · Day planner', state.planner && state.planner.error);
+    const tc = todayCoords();
+    const lensKind = state.plannerLens || 'all';
+    const segs = DP.lens(plan, lensKind);
+    const lensBtn = (v, label) => `<button class="btn sm ${lensKind === v ? 'primary' : ''}" type="button" data-action="planner-lens" data-value="${v}" aria-pressed="${lensKind === v ? 'true' : 'false'}">${label}</button>`;
+    const segRow = s => `<div class="plan-row${s.past ? ' past' : ''}${s.isNow ? ' now' : ''}">
+        <span class="pr-time num">${esc(s.start)}\u2013${esc(s.end)}</span>
+        <span class="pr-body"><span class="pr-name">${esc(s.deva)} ${esc(s.name)}${s.isNow ? '<span class="plan-now-badge">NOW</span>' : ''}</span>
+        <span class="pr-sub"><span class="${s.quality === 'best' ? 'q-best' : s.quality === 'avoid' ? 'q-avoid' : ''}">${esc(s.quality)}</span> \u00b7 lord ${esc(s.lord || '\u2014')} \u00b7 ${esc(s.period)}${s.flags.length ? ' \u00b7 overlaps ' + esc(s.flags.join(', ')) : ''}</span></span>
+      </div>`;
+    const headFacts = plan.polar
+      ? '<p class="small muted">No sunrise or sunset at this latitude today (polar day/night), so there are no sunrise-anchored windows to lay out \u2014 Satya prints that instead of a generic table.</p>'
+      : `<div class="kv"><span class="k">Sunrise / Sunset</span><span class="v tiny num">${esc(plan.sunrise)} / ${esc(plan.sunset)} \u00b7 next sunrise ${esc(plan.nextSunrise || '\u2014')}</span></div>
+        <div class="kv"><span class="k">Rahu Kaal</span><span class="v tiny num">${esc(plan.rahuKaal || '\u2014')}${plan.now.inRahuKaal ? ' \u00b7 <strong class="gold-text">active now</strong>' : ''}</span></div>
+        ${plan.now.hora ? `<div class="kv"><span class="k">Hora now</span><span class="v tiny">${esc(plan.now.hora.lord)} \u00b7 ${esc(plan.now.hora.start)}\u2013${esc(plan.now.hora.end)}</span></div>` : ''}
+        ${plan.nextGood ? `<div class="kv"><span class="k">${plan.nextGood.isNow ? 'Good to begin now' : 'Good to begin next'}</span><span class="v tiny">${esc(plan.nextGood.deva)} ${esc(plan.nextGood.name)} \u00b7 ${esc(plan.nextGood.start)}\u2013${esc(plan.nextGood.end)} (${esc(plan.nextGood.quality)})</span></div>` : ''}`;
+    return `<div class="card jump-target" id="today-planner" tabindex="-1">
+        <div class="card-head"><h2>\u0926\u093f\u0928 \u092f\u094b\u091c\u0928\u093e \u00b7 Day planner</h2><span class="pill">${esc(tc.label)}</span></div>
+        ${headFacts}
+        <div class="row wrap" style="gap:5px;margin:9px 0" role="group" aria-label="Planner lens">
+          ${lensBtn('all', 'All day')}
+          ${lensBtn('good', 'Good to begin')}
+          ${lensBtn('avoid', 'Avoid windows')}
+        </div>
+        ${segs.length ? segs.map(segRow).join('') : '<p class="small muted">No segments match this lens today.</p>'}
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="share-plan">Share today\u2019s planner</button>
+        </div>
+        <p class="tiny muted" style="margin-top:7px">${esc(plan.notes[1])} Computed for ${esc(tc.label)} on ${esc(plan.date)}. Hash <code>${esc(plan.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  function outlookData(c) {
+    const tc = todayCoords();
+    const key = [profileKey(state.profile), localToday(), todayPlaceKey()].join('|');
+    if (state.outlookCache && state.outlookCache.key === key) return state.outlookCache.value;
+    let value = null, error = null;
+    try {
+      value = DP.outlook(c, Date.now(), {
+        days: 30, latitude: tc.latitude, longitude: tc.longitude,
+        utcOffsetMinutes: tc.utcOffsetMinutes, ayanamsa: state.profile.ayanamsa
+      });
+    } catch (err) { error = err; }
+    state.outlookCache = { key, value, error };
+    return value;
+  }
+
+  function outlookCard(c) {
+    const out = outlookData(c);
+    if (!out) return computeError('अगले 30 दिन · Next 30 days', state.outlookCache && state.outlookCache.error);
+    const showAll = !!state.outlookAll;
+    const list = showAll ? out.events : out.events.slice(0, 12);
+    const KIND_LABEL = { contact: 'Contact', ingress: 'Ingress', station: 'Station', dasha: 'Dasha', festival: 'Festival', grahan: 'Grahan' };
+    const rows = list.map(e => `<div class="kv">
+        <span class="k num"><strong>${esc(e.date)}</strong> <span class="outlook-kind">${esc(KIND_LABEL[e.kind] || e.kind)}</span></span>
+        <span class="v tiny" style="text-align:right;max-width:64%"><strong>${esc(e.title)}</strong>${e.detail ? '<br><span class="muted">' + esc(e.detail) + '</span>' : ''}</span>
+      </div>`).join('');
+    const countsLine = Object.entries(out.counts || {}).map(([k, n]) => `${n} ${(KIND_LABEL[k] || k).toLowerCase()}${n === 1 ? '' : 's'}`).join(' \u00b7 ');
+    return `<div class="card jump-target" id="today-outlook" tabindex="-1">
+        <div class="card-head"><h2>\u0905\u0917\u0932\u0947 30 \u0926\u093f\u0928 \u00b7 Next 30 days, dated</h2><span class="pill gold">${out.events.length} dated facts</span></div>
+        <p class="tiny muted" style="margin-bottom:6px">${esc(out.fromDate)} \u2192 ${esc(out.toDate)} \u00b7 ${esc(countsLine)}. The monthly page other apps sell as prose, answered with dates you can check in the sky.</p>
+        ${rows || '<p class="small muted">Nothing dated falls in this window \u2014 which is itself the honest answer some months.</p>'}
+        <div class="row wrap" style="margin-top:9px">
+          <button class="btn sm primary" type="button" data-action="outlook-ics">Add to my calendar (.ics)</button>
+          <button class="btn sm" type="button" data-action="share-outlook">Share the list</button>
+          ${out.events.length > 12 ? `<button class="btn sm ghost" type="button" data-action="outlook-toggle" aria-expanded="${showAll ? 'true' : 'false'}">${showAll ? 'Show fewer' : 'Show all ' + out.events.length}</button>` : ''}
+        </div>
+        <p class="tiny muted" style="margin-top:7px">${esc(out.notes[1])} Hash <code>${esc(out.determinismHash)}</code>.</p>
       </div>`;
   }
 
@@ -1809,6 +1951,77 @@
       <div class="notice"><strong>Astronomy, not astrology.</strong> Sky Lab reports what the sky is doing; it does not turn a Moon phase or a planet above the horizon into a prediction about you. Positions are apparent geocentric VSOP87/ELP-2000 values with topocentric horizon correction. No network request is made.</div>`;
   }
 
+  /* ---------------- Reminders: dated facts, on this device ---------------- */
+  const REMINDER_KEY = 'satya.reminders.v1';
+  function reminderPrefs() {
+    try { return REMIND.normalisePrefs(JSON.parse(localStorage.getItem(REMINDER_KEY) || 'null')); }
+    catch (err) { return REMIND.normalisePrefs(null); }
+  }
+  function saveReminderPrefs(prefs) {
+    try { localStorage.setItem(REMINDER_KEY, JSON.stringify(REMIND.normalisePrefs(prefs))); } catch (err) { /* private mode */ }
+  }
+  function rahuReminderInput() {
+    try {
+      const day = panchangToday();
+      if (!day || !day.kaal || !day.kaal.rahu || day.polar) return null;
+      const win = day.kaal.rahu;
+      const nowMin = GL.localMinutes(Date.now(), todayOffset());
+      const startMs = Date.parse(todayLocal() + 'T00:00:00Z') - todayOffset() * 60000 + win.startMin * 60000;
+      return { atMs: startMs, endAtMs: startMs + (win.endMin - win.startMin) * 60000,
+               start: win.start, end: win.end, running: GL.todayWindows(day, nowMin).inRahuKaal };
+    } catch (err) { return null; }
+  }
+  function remindersData(c) {
+    let contacts = [], ingresses = [];
+    try { const y = yearAheadData(c); contacts = y.contacts || []; ingresses = y.ingresses || []; }
+    catch (err) { /* year-ahead unavailable: dasha, ledger and Rahu Kaal still answer */ }
+    return REMIND.build({
+      majors: (c.dasha && c.dasha.major) || [],
+      entries: L.getEntries(),
+      contacts, ingresses,
+      rahu: rahuReminderInput()
+    }, Date.now(), reminderPrefs());
+  }
+  function fireDueNotifications(c) {
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const prefs = reminderPrefs();
+      if (!prefs.notify) return;
+      const due = REMIND.notifiable(remindersData(c), prefs);
+      if (!due.length) return;
+      for (const it of due) { try { new Notification('Satya · ' + it.title, { body: it.detail }); } catch (err) { /* headless */ } }
+      saveReminderPrefs(REMIND.recordNotified(prefs, due));
+    } catch (err) { /* notifications are an enhancement; the Today list is the feature */ }
+  }
+  function remindersCard(c) {
+    let res;
+    try { res = remindersData(c); }
+    catch (err) { return computeError('सूचना · Reminders', err); }
+    const prefs = reminderPrefs();
+    const kindLabel = { dasha: 'Dasha changes', ledger: 'Ledger due', rahu: 'Rahu Kaal today', contacts: 'Transits & ingresses' };
+    const shown = res.items.slice(0, 6);
+    const rows = shown.length ? shown.map(it => `<div class="kv"><span class="k num">${esc(it.dateISO)}${it.due ? ' · <em class="deva">due</em>' : ''}<br><strong>${esc(it.title)}</strong></span><span class="v tiny" style="text-align:right;max-width:62%">${esc(it.detail)}<br><span class="muted">${esc(it.source)}</span></span></div>`).join('')
+      : '<p class="small muted">Nothing dated is due. When a dasha changes, a ledger window closes, Rahu Kaal begins or a slow graha reaches your chart, it will be listed here with its date and its source.</p>';
+    const notifyState = typeof Notification === 'undefined' ? 'unsupported'
+      : Notification.permission === 'granted' ? 'on' : Notification.permission === 'denied' ? 'denied' : 'off';
+    return `<div class="card jump-target" id="today-reminders" tabindex="-1">
+        <div class="card-head"><h2>सूचना · Reminders</h2><span class="pill ${res.due.length ? 'gold' : ''}">${res.due.length ? res.due.length + ' due' : res.count + ' upcoming'}</span></div>
+        ${rows}
+        <div class="row wrap" style="margin-top:10px" role="group" aria-label="Reminder kinds">
+          ${REMIND.KINDS.map(k => `<button class="btn sm ${prefs[k] ? 'primary' : 'ghost'}" type="button" data-action="reminder-toggle" data-value="${k}" aria-pressed="${!!prefs[k]}">${esc(kindLabel[k] || k)} ${prefs[k] ? 'on' : 'off'}</button>`).join('')}
+        </div>
+        <div class="row wrap" style="margin-top:7px">
+          <span class="tiny muted">Look ahead:</span>
+          ${[30, 90, 180].map(d => `<button class="btn sm ${prefs.horizonDays === d ? 'primary' : 'ghost'}" type="button" data-action="reminder-horizon" data-value="${d}" aria-pressed="${prefs.horizonDays === d}">${d} days</button>`).join('')}
+          ${notifyState === 'on' ? '<span class="pill teal">Notifications on · once per item</span>'
+            : notifyState === 'unsupported' ? '<span class="tiny muted">This browser has no Notification API — this list still works.</span>'
+            : notifyState === 'denied' ? '<span class="tiny muted">Notifications are blocked in this browser — this list still works.</span>'
+            : '<button class="btn sm" type="button" data-action="reminder-notify">Enable notifications</button>'}
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Dated facts computed on this device — a dasha boundary, a ledger window closing, Rahu Kaal at your place, an exact transit. Nothing is pushed from a server, nothing is marked scary, and each item fires at most once. Hash <code>${esc(res.hash)}</code>.</p>
+      </div>`;
+  }
+
   function viewToday() {
     const c = safeChart();
     const t = todayData(c);
@@ -1935,7 +2148,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-bigthree', 'Big Three'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-plan', 'Day plan'], ['today-moon', 'Moon today'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-bigthree', 'Big Three'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-rashifal', 'Your sign'], ['today-planner', 'Day planner'], ['today-plan', 'Day plan'], ['today-moon', 'Moon today'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-outlook', 'Next 30 days'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
@@ -2018,6 +2231,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${bigThreeCard(c, comp)}
       ${glanceCard(c, t)}
       ${liveCard}
+      ${remindersCard(c)}
+      ${rashifalCard(c)}
+      ${plannerCard()}
       ${dayPlanCard(c, comp, t)}
       ${moonTodayCard(c, comp)}
       ${dailyGlanceCard(c, t, d)}
@@ -2073,7 +2289,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
       </div>
 
-      ${rashifalCard(c)}
+      ${outlookCard(c)}
       ${rashifalOutlookCard(c)}
       ${calendarCard()}
       ${grahanTodayCard(c)}
@@ -2827,6 +3043,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. Type your question as you would say it — a job, a visa, a baby, a court case — Satya routes it to the classical area it belongs to, shows you how it understood you, then a deterministic rule engine reads your chart and prints the evidence.</p>
         <label class="field" style="margin-top:12px"><span>Ask in your own words</span>
           <textarea id="questionInput" placeholder="e.g. “Should I change jobs this year?”, “Will I get a visa?”, “Kab milega paisa?”">${esc(state.question)}</textarea></label>
+        ${VOICE && VOICE.supported(window)
+          ? `<div class="row wrap" style="margin-top:8px"><button class="btn sm ghost" type="button" data-action="voice-input" aria-pressed="${!!state.listening}">${state.listening ? '⏹ Listening… tap to stop' : '🎤 Ask by voice'}</button><span class="tiny muted">Your browser's speech service may process the audio — Satya itself sends and stores nothing beyond the transcript in this box.</span></div>`
+          : `<p class="tiny muted" style="margin-top:6px">Voice input needs a browser with speech recognition (Chrome or Edge); typing works everywhere, and nothing extra is sent either way.</p>`}
         <div id="askRouteLive" style="margin-top:6px">${askRouteHtml(liveRoute)}</div>
         <div class="row wrap" style="margin-top:8px">
           <button class="btn grow" type="button" data-action="understand-ask">Understand my question first</button>
@@ -3919,10 +4138,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['Prediction ledger', `${L.getEntries().length} claims`],
       ['Reading plans', `${L.getIntentions().length} observable next steps`],
       ['Daily check-ins', `${L.getJournal().length} days`],
+      ['Reminders', reminderPrefs().notify ? 'due-item notifications on' : 'list on Today (notifications off)'],
       ['Interface language', esc(I18N.current())]
     ];
     return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
-      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.intentions.v1</code> (reading plans), <code>satya.journal.v1</code> (daily check-ins), <code>satya.todayPlace.v1</code> (only if you asked for your current place), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
+      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.intentions.v1</code> (reading plans), <code>satya.todayPlace.v1</code> (only if you asked for your current place), <code>satya.rashiSign.v1</code> + <code>satya.rashiBasis.v1</code> (only if you pinned a rashifal sign), <code>satya.reminders.v1</code> (reminder switches and which items already notified), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
   }
 
   function varshphalCard(v) {
@@ -4548,6 +4768,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'What changed since yesterday', hint: 'Today', tab: 'today', target: 'today-changed', q: 'changed yesterday sign retrograde flip news' },
     { title: 'Transit flags (Sade Sati & co.)', hint: 'Today · rule-named', tab: 'today', target: 'today-flags', q: 'sade sati flags transit classical kantaka jupiter gochar rules' },
     { title: 'Rashifal — all twelve Moon signs', hint: 'Today · Phaladeepika table', tab: 'today', target: 'today-rashifal', q: 'rashifal daily horoscope moon sign rashi twelve signs favourable' },
+    { title: 'Day planner — the whole day, hour by hour', hint: 'Today · good-to-begin & avoid windows at your place', tab: 'today', target: 'today-planner', q: 'day planner hour by hour today good time to begin avoid windows rahu kaal when shubh amrit labh yog schedule timing' },
+    { title: 'Next 30 days, dated — plus calendar export', hint: 'Today · contacts, Moon ingresses, stations, dasha changes, festivals, grahan', tab: 'today', target: 'today-outlook', q: 'next 30 days month outlook monthly horoscope when dates calendar ics add to calendar moon enters retrograde station mercury turns dasha changes festivals this month upcoming' },
+    { title: 'Your sign today — rashifal without a birth form', hint: 'Today · pick Moon sign or Sun sign, pinned on this device', tab: 'today', target: 'today-rashifal', q: 'my sign today rashifal no birth details sun sign moon sign birthday pick sign zodiac sign horoscope today fourfold' },
     { title: 'Panchang calendar (month view)', hint: 'Today', tab: 'today', target: 'today-calendar', q: 'calendar month grid panchang festivals tithi nakshatra day' },
     { title: 'Next exact dates', hint: 'Today · next 2 months', tab: 'today', target: 'today-next', q: 'next dates contacts upcoming exact when antardasha' },
     { title: 'Next eclipse (grahan) & sutak', hint: 'Today · computed for where you are', tab: 'today', target: 'today-grahan', q: 'grahan eclipse next solar lunar surya chandra sutak sparsha moksha visible' },
@@ -4602,6 +4825,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: "Partner's birth details", hint: 'Match · the second profile', tab: 'match', target: 'match-partner', q: 'partner details spouse second birth profile matching form' },
     { title: 'Due claims — windows passed', hint: 'Ledger · ready to resolve', tab: 'ledger', target: 'ledger-due', filter: 'due', q: 'due resolve overdue pending outcome happened windows passed waiting claims' },
     { title: 'Current place for Today', hint: 'Today · where I am now', tab: 'today', target: 'today-top', q: 'current place where i am location today here panchang place tap' },
+    { title: 'Reminders — dasha change, Rahu Kaal, due claims', hint: 'Today · dated facts, on-device', tab: 'today', target: 'today-reminders', q: 'reminders alerts notifications dasha change rahu kaal due claims upcoming transit ingress' },
+    { title: 'Voice input — ask by speaking', hint: 'Ask · microphone where supported', tab: 'ask', target: 'ask-top', q: 'voice input speak microphone speech ask question dictation' },
     { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
     { title: 'Sky Dome — the sky above you', hint: 'Sky · horizon map with natal house cusps', tab: 'sky', target: 'sky-dome', q: 'sky dome planetarium horizon map stars ecliptic above azimuth altitude natal cusps visualization' },
     { title: 'Evidence Lab & Sky Witness', hint: 'Ledger · Wilson intervals, calibrated rules, independent date check', tab: 'ledger', target: 'ledger-evidence', q: 'evidence lab sky witness wilson confidence interval bayesian calibration accuracy reliability verify date contact almanac independent check' },
@@ -4868,6 +5093,56 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'listen-today':
         speakText(state.todaySpeak || '');
         break;
+      case 'voice-input': {
+        const inp = document.getElementById('questionInput');
+        if (inp) state.question = inp.value;
+        if (state.voiceCtrl && state.voiceCtrl.active()) {
+          state.voiceCtrl.stop(); state.listening = false; render();
+          toast('Voice input stopped'); break;
+        }
+        if (!VOICE || !VOICE.supported(window)) { toast('Voice input is not available in this browser — typing still works'); break; }
+        const ctrl = VOICE.createController(window, {
+          lang: VOICE.langFor(I18N.current()),
+          onFinal: text => {
+            const ta = document.getElementById('questionInput');
+            const base = ta ? ta.value : state.question;
+            const next = ((base || '').replace(/\s+$/, '') + (base ? ' ' : '') + text).trim();
+            state.question = next; state.listening = false;
+            toast('Heard you — check the text, then generate');
+            render();
+          },
+          onError: why => { state.listening = false; toast('Voice input failed (' + why + ') — typing still works'); render(); },
+          onEnd: () => { if (state.listening) { state.listening = false; render(); } }
+        });
+        state.voiceCtrl = ctrl;
+        if (ctrl.start()) { state.listening = true; render(); toast('Listening… ask your question'); }
+        else toast('Voice input could not start in this browser — typing still works');
+        break;
+      }
+      case 'reminder-toggle': {
+        const kind = el.dataset.value;
+        if (REMIND.KINDS.includes(kind)) {
+          const prefs = reminderPrefs(); prefs[kind] = !prefs[kind]; saveReminderPrefs(prefs); render();
+        }
+        break;
+      }
+      case 'reminder-horizon': {
+        const prefs = reminderPrefs(); prefs.horizonDays = Number(el.dataset.value); saveReminderPrefs(prefs); render();
+        break;
+      }
+      case 'reminder-notify': {
+        if (typeof Notification === 'undefined') { toast('This browser has no Notification API — the reminder list on Today still works'); break; }
+        if (Notification.permission === 'granted') { toast('Notifications already on — due items fire once each'); break; }
+        Notification.requestPermission().then(perm => {
+          if (perm === 'granted') {
+            const prefs = reminderPrefs(); prefs.notify = true; saveReminderPrefs(prefs);
+            toast('Notifications on — dated facts only, once per item, nothing from a server');
+            fireDueNotifications(safeChart());
+          } else toast('Notifications not granted — the Today list still shows everything');
+          render();
+        }).catch(() => toast('Notification permission could not be requested here'));
+        break;
+      }
       case 'listen-reading': {
         const r = state.reading;
         if (!r) break;
@@ -4895,6 +5170,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'dismiss-welcome': markWelcomed(); render(); break;
       case 'welcome-create': markWelcomed(); dismissWelcome(); haptic(12); profileSheet(); break;
       case 'welcome-sample': markWelcomed(); dismissWelcome(); toast('Exploring the sample chart — enter your own birth details when ready'); break;
+      case 'welcome-sign': {
+        // the ten-second door: no birth form, land on the sign picker
+        markWelcomed(); dismissWelcome();
+        state.tab = 'today';
+        render();
+        const target = document.getElementById('today-rashifal');
+        if (target) {
+          if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+          if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+        }
+        toast('Tap your Moon sign — or your Sun sign from your birthday');
+        break;
+      }
       case 'share-today': {
         const t = todayData(safeChart());
         if (!t) { toast('The sky is not computed yet'); break; }
@@ -5103,7 +5391,49 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       }
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
-      case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
+      case 'rashi':
+        state.rashiSign = Number(el.dataset.value);
+        saveRashiPin(state.rashiSign, state.rashiBasis);
+        render(); break;
+      case 'rashi-basis':
+        state.rashiBasis = el.dataset.value === 'Sun' ? 'Sun' : 'Moon';
+        if (state.rashiSign !== null && state.rashiSign !== undefined) saveRashiPin(state.rashiSign, state.rashiBasis);
+        render(); break;
+      case 'rashi-mine':
+        state.rashiSign = null; state.rashiBasis = 'Moon';
+        saveRashiPin(null, 'Moon');
+        render(); break;
+      case 'share-rashi': {
+        const c = safeChart();
+        const r = rashifalData();
+        if (!r) { toast('Rashifal is not computed yet'); break; }
+        const mine = c.byName.Moon.sign;
+        const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+        const basis = state.rashiBasis === 'Sun' ? 'Sun sign (as picked)' : (sign === mine ? 'your Moon sign' : 'Moon sign (as picked)');
+        shareText(RF.shareText(r.signs[sign], { basis }), 'Satya rashifal');
+        break;
+      }
+      case 'planner-lens': state.plannerLens = el.dataset.value || 'all'; render(); break;
+      case 'share-plan': {
+        const plan = plannerData();
+        if (!plan) { toast('Planner is not computed yet'); break; }
+        shareText(DP.plannerText(plan, { placeLabel: todayCoords().label }), 'Satya day planner');
+        break;
+      }
+      case 'outlook-ics': {
+        const out = outlookData(safeChart());
+        if (!out) { toast('Next 30 days is not computed yet'); break; }
+        download(`satya-next30-${out.fromDate}.ics`, DP.toICS(out, { name: state.profile.name }), 'text/calendar');
+        toast('Calendar file downloaded — import it in your calendar app');
+        break;
+      }
+      case 'share-outlook': {
+        const out = outlookData(safeChart());
+        if (!out) { toast('Next 30 days is not computed yet'); break; }
+        shareText(DP.outlookText(out, { limit: 15 }), 'Satya · next 30 days');
+        break;
+      }
+      case 'outlook-toggle': state.outlookAll = !state.outlookAll; render(); break;
       case 'copy-rashifal': {
         const c = safeChart();
         const r = rashifalData();
@@ -5559,8 +5889,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'export-all': download('satya-backup.json', JSON.stringify({
         app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
         profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(), intentions: L.getIntentions(), journal: L.getJournal(),
-        profiles: PROF.list(), activeProfileId: PROF.activeId()
-      }, null, 2)); toast('Backup exported (all kundlis, partner, claims, reading plans, check-ins)'); break;
+        profiles: PROF.list(), activeProfileId: PROF.activeId(), reminders: reminderPrefs()
+      }, null, 2)); toast('Backup exported (all kundlis, partner, claims, reading plans, check-ins, reminders)'); break;
       case 'import-ledger': {
         openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
           <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
@@ -5606,6 +5936,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
             const r = L.importJournal(String(new FormData(e.target).get('json')));
             notes.push(`${r.added} check-ins${r.rejected ? `, ${r.rejected} rejected` : ''}`);
           }
+          if (parsed.reminders && typeof parsed.reminders === 'object') {
+            saveReminderPrefs(REMIND.normalisePrefs(parsed.reminders));
+            notes.push('reminder preferences');
+          }
           clearReadingState();
           invalidateChartDerived();
           closeSheet(); render();
@@ -5628,7 +5962,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, reading plans, daily check-ins, and current-place coordinates from this device?')) {
+        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, reading plans, daily check-ins, current-place coordinates and reminder preferences from this device?')) {
           // one call owns every key that stores a fact about a person, so a new
           // kind of stored data cannot be left behind by this button
           L.eraseAll();
@@ -5636,6 +5970,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           state.profile = Object.assign({}, DEFAULT_PROFILE);
           state.profileId = null;
           clearTodayPlace();
+          state.rashiSign = null; state.rashiBasis = 'Moon';
           state.partner = null;
           state.synastry = null;
           state.profileFallback = null;
@@ -6007,6 +6342,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   } catch (err) { /* storage unavailable: Today falls back to the 24-hour window */ }
 
   render();
+  try { fireDueNotifications(safeChart()); } catch (err) { /* enhancements only */ }
   // No pill timer: updateLiveSkyPill runs on every render (every tap/tab
   // change), and its per-day cache key recomputes the sky on the first
   // render of a new civil day. A background timer would keep WebView/jsdom
