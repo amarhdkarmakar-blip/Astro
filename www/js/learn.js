@@ -11,10 +11,11 @@
 (function (root, factory) {
   const isNode = typeof module === 'object' && module.exports;
   const E = isNode ? require('./ephemeris.js') : root.SatyaEphemeris;
-  const api = factory(E);
+  const N = isNode ? require('./namakshara.js') : root.SatyaNamakshara;
+  const api = factory(E, N);
   if (isNode) module.exports = api;
   else root.SatyaLearn = api;
-})(typeof self !== 'undefined' ? self : this, function (E) {
+})(typeof self !== 'undefined' ? self : this, function (E, N) {
   'use strict';
 
   const CATEGORIES = [
@@ -105,11 +106,16 @@
     E.NAKSHATRAS.forEach(([name, lord], i) => {
       const start = (i * 360 / 27).toFixed(1);
       const end = ((i + 1) * 360 / 27).toFixed(1);
+      const padas = N ? N.byNakshatra(i) : [];
+      const syllables = padas.length
+        ? ' Name syllables (pada 1–4): ' + padas.map(r => `${r.deva} ${r.latin}`).join(' · ') +
+          ', in ' + [...new Set(padas.map(r => r.signName))].join(' and ') + ' sign(s).'
+        : '';
       out.push({
         id: 'nak-' + i, cat: 'nakshatras', title: name, deva: NAKSHATRA_DEVA[i],
-        summary: `Ruled by ${lord}. Spans ${start}°–${end}° sidereal longitude, in four padas of 3°20′ each. The birth nakshatra (the Moon's nakshatra at birth) starts the Vimshottari dasha and anchors Tara Bala.`,
-        source: 'BPHS ch. 10 (nakshatra lords and spans)',
-        keywords: [name.toLowerCase(), lord.toLowerCase(), 'star', 'nakshatra']
+        summary: `Ruled by ${lord}. Spans ${start}°–${end}° sidereal longitude, in four padas of 3°20′ each —${syllables} The birth nakshatra (the Moon's nakshatra at birth) starts the Vimshottari dasha and anchors Tara Bala.`,
+        source: 'BPHS ch. 10 (nakshatra lords and spans); pada syllables as printed in the common panchang table (see the name-syllable card)',
+        keywords: [name.toLowerCase(), lord.toLowerCase(), 'star', 'nakshatra', ...padas.flatMap(r => [r.latin.toLowerCase(), ...r.aliases.map(a => a.toLowerCase())])]
       });
     });
     const panchang = [

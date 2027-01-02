@@ -27,6 +27,26 @@ test('places: the atlas is complete, coherent and India-first', () => {
   assert.ok(P.search('', 5).length === 5);
 });
 
+test('places: the expanded offline gazetteer is thousands of valid, uniquely named places', () => {
+  assert.ok(P.total >= 4000, 'at least four thousand offline places');
+  assert.equal(P.total, P.CITIES.length);
+  assert.ok(P.curatedTotal >= 400, 'curated presets are retained');
+  const names = P.CITIES.map(c => c[0].toLowerCase());
+  assert.equal(new Set(names).size, names.length, 'no duplicate names anywhere in the merged atlas');
+  // Curated coordinates win on a collision, so a well-known city keeps its
+  // hand-checked coordinates rather than a gazetteer approximation.
+  const cuttack = P.city('Cuttack');
+  assert.equal(cuttack.latitude, 20.4625);
+  assert.equal(cuttack.longitude, 85.8830);
+  // Small Indian towns and major world cities are both searchable offline.
+  assert.ok(P.city('Ziro') && P.city('Ziro').zoneId === 'Asia/Kolkata', 'Indian town');
+  assert.ok(P.city('Navi Mumbai') && P.city('Navi Mumbai').zoneId === 'Asia/Kolkata', 'Indian suburb');
+  const burgos = P.city('Burgos');
+  assert.ok(burgos && burgos.zoneId === 'Europe/Madrid' && burgos.region, 'world city with region');
+  assert.equal(P.offsetForLocal(burgos.zoneId, '2026-07-01T12:00'), 120, 'DST for a generated city');
+  assert.ok(P.search('ziro', 5).some(c => c.name === 'Ziro'), 'search reaches generated places');
+});
+
 test('places: India has no daylight saving', () => {
   for (const when of ['1947-08-15T12:00', '1965-01-01T09:00', '1996-05-14T06:35', '2026-07-01T12:00', '2026-12-31T12:00']) {
     assert.equal(P.offsetForLocal('Asia/Kolkata', when), 330, when);

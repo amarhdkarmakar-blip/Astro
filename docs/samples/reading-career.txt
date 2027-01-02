@@ -52,42 +52,28 @@ WINDOWS ON THAT DATE (sunrise 05:10, this place)
 ────────────────────────────────────────────────────────────────
 
 CAREER & VOCATION · Moderate confidence · dasha Venus/Rahu
-  Based on 4 chart rules (BPHS-2.8, BPHS-5.2, BPHS-10.13, BPHS-10.7), the classical indicators read as "Supportive". Confidence is moderate — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.
+  Based on 4 chart rules (BPHS-2.8, BPHS-5.2, BPHS-6.18, BPHS-10.13), the classical indicators read as "Supportive". Confidence is moderate — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.
 
   1. A strong 2nd–11th connection is the classical signature of income that compounds through recurring work and networks rather than one-off gains.
      window 2027-01-02 → 2028-03-12 · confidence Moderate
      ↳ BPHS-2.8 2nd–11th wealth channel — 2nd lord in 1st, 11th lord in 8th house.
 
-  2. Your current Venus mahadasha directly touches the houses for career & vocation, so this period is classically treated as an active window for that area.
+  2. The Venus mahadasha in this period directly touches the houses for career & vocation, so classical timing treats it as an active window for that area.
      window 2027-01-02 → 2028-03-12 · confidence Low–moderate
      ↳ BPHS-5.2 Mahadasha lord vs. topic house — Venus mahadasha; Venus in 2nd house and owns 6.
 
-  3. Saturn touches the 10th/11th axis: classical interpretation favours slow-building, durable achievement over sudden jumps, with rewards arriving after sustained effort.
+  3. A natural benefic occupies one of the houses classically tied to career & vocation, which texts read as that area having support and room to grow.
+     window 2027-01-02 → 2028-03-12 · confidence Low–moderate
+     ↳ BPHS-6.18 Benefic in an area house — Benefic Venus is in 2nd house (Gemini), among the houses classically tied to career & vocation.
+
+  4. Saturn touches the 10th/11th axis: classical interpretation favours slow-building, durable achievement over sudden jumps, with rewards arriving after sustained effort.
      window 2027-01-02 → 2028-03-12 · confidence Low–moderate
      ↳ BPHS-10.13 Saturn’s career axis — Saturn in 11th house (Pisces), lord of houses 9, 10.
-
-  4. The 10th lord Saturn sits in the 11th house, which classical texts read as a career shaped through adaptation, lateral moves or specialised skill.
-     window 2027-01-02 → 2028-03-12 · confidence Low–moderate
-     ↳ BPHS-10.7 10th lord in kendra/trikona — 10th lord Saturn is in 11th house (Pisces).
 
   5. The Venus–Rahu dasha window (2027-01-02 to 2028-03-12) is running now and classically emphasises career & vocation. Write down one concrete, observable goal for this period so the reading becomes checkable.
      window 2027-01-02 → 2028-03-12 · confidence Low–moderate
      ↳ BPHS-5.2 Dasha timing — Current maha: Venus, antara: Rahu; relevant window now 2027-01-02 → 2028-03-12.
-  determinism hash 66be8a80
-
-  दोनों पक्ष · THE WHOLE ARGUMENT — 3 for (3.85) · 1 against (0.7) · 0 context
-    +1.45  BPHS-2.8   2nd–11th wealth channel
-             2nd lord in 1st, 11th lord in 8th house.
-    +1.25  BPHS-5.2   Mahadasha lord vs. topic house
-             Venus mahadasha; Venus in 2nd house and owns 6.
-    +1.15  BPHS-10.13 Saturn’s career axis
-             Saturn in 11th house (Pisces), lord of houses 9, 10.
-    -0.70  BPHS-10.7  10th lord in kendra/trikona
-             10th lord Saturn is in 11th house (Pisces).
-  strongest case against: BPHS-10.7 — The 10th lord Saturn sits in the 11th house, which classical texts read as a career shaped through adaptation, lateral moves or specialised skill.
-  verdict printed: Supportive · weighed ledger: Supportive
-  birth minute: Your birth time is recorded as exact, so there is no window to scan. Every rule here rests on the clock being right — that is the one assumption this card cannot check for you.
-  ledger hash ea84467f
+  determinism hash c41f0ceb
 
 ────────────────────────────────────────────────────────────────
   Precision: VSOP87D planets + ELP-2000/82 Moon + IAU nutation (apparent

@@ -80,10 +80,38 @@ test('muhurat: an unknown purpose falls back instead of throwing', () => {
   assert.ok(r.found >= 0);
 });
 
+test('muhurat: every purpose list names real ephemeris nakshatras (spelling is behaviour)', () => {
+  // A misspelled nakshatra in a list silently never matches a panchang day:
+  // 'Dhanishtha' vs the ephemeris 'Dhanishta' did exactly that. Pin all lists.
+  const E = require('../www/js/ephemeris.js');
+  const nakNames = new Set(E.NAKSHATRAS.map(n => n[0]));
+  for (const [key, p] of Object.entries(M.PURPOSES)) {
+    for (const n of p.nakshatras) assert.ok(nakNames.has(n), key + ' misspells a nakshatra: ' + n);
+  }
+});
+
+test('muhurat: baby and life-cycle ceremonies are first-class purposes with printed lists', () => {
+  const E = require('../www/js/ephemeris.js');
+  const nakNames = new Set(E.NAKSHATRAS.map(n => n[0]));
+  for (const key of ['namkaran', 'annaprashan', 'mundan', 'upanayana']) {
+    const p = M.PURPOSES[key];
+    assert.ok(p, key + ' exists');
+    assert.ok(p.label && p.deva, key + ' is labelled in English and Devanagari');
+    assert.ok(p.nakshatras.length >= 8, key + ' prints a real list');
+    for (const n of p.nakshatras) assert.ok(nakNames.has(n), key + ' names a real nakshatra: ' + n);
+    assert.ok(Array.isArray(p.avoidWeekdays));
+    assert.ok(p.note.length > 30, key + ' states its rule');
+    const r = M.find(Object.assign({ purpose: key }, BASE));
+    assert.ok(r.found > 0, key + ' finds days in two months');
+    assert.equal(r.purposeLabel, p.label);
+  }
+  // the naming ceremony is the one tied to the name-syllable card in the UI note
+  assert.match(M.PURPOSES['namkaran'].note, /name-syllable|pada/i);
+});
+
 test('muhurat: the slot offered never sits inside Durmuhurta, Bhadra or Varjyam', () => {
-  // The three windows added in 1.3.0 are avoid-windows like Rahu Kaal, and a
-  // "best time" that lands inside one is not a best time. Checked with the same
-  // panchang-plus that produced the day, not re-derived here.
+  // 1.3.0: the three windows a printed panchang carries are avoid-windows like
+  // Rahu Kaal, and a "best time" that lands inside one is not a best time.
   const P = require('../www/js/panchang-plus.js');
   const r = M.find(Object.assign({ purpose: 'business' }, BASE));
   assert.ok(r.best.length > 0);
@@ -93,10 +121,9 @@ test('muhurat: the slot offered never sits inside Durmuhurta, Bhadra or Varjyam'
     const slotStart = Number(b.slot.start.slice(0, 2)) * 60 + Number(b.slot.start.slice(3));
     const slotEnd = Number(b.slot.end.slice(0, 2)) * 60 + Number(b.slot.end.slice(3));
     for (const w of dw.avoid) {
-      const clash = slotStart < w.endMin && slotEnd > w.startMin;
-      assert.equal(clash, false, b.date + ' slot ' + b.slot.start + '–' + b.slot.end + ' overlaps ' + w.name);
+      assert.equal(slotStart < w.endMin && slotEnd > w.startMin, false,
+        b.date + ' slot ' + b.slot.start + '–' + b.slot.end + ' overlaps ' + w.name);
     }
-    // and the card lists the windows it cleared, so the exclusion is visible
     assert.ok(Array.isArray(b.avoid));
     for (const w of b.avoid) assert.ok(['durmuhurta', 'bhadra', 'varjyam'].includes(w.kind));
   }

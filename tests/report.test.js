@@ -17,7 +17,6 @@ const V = require('../www/js/vimshopaka.js');
 const KP = require('../www/js/kp.js');
 const U = require('../www/js/udu.js');
 const GC = require('../www/js/gochar.js');
-const A = require('../www/js/argument.js');
 
 const profile = {
   name: 'Aarav', birthDateTime: '1996-05-14T06:35', place: 'Bhubaneswar',
@@ -40,8 +39,7 @@ const full = (over) => R.kundliDocument(Object.assign({
   kp: KP.analyse(chart, now),
   udu: U.compute(chart),
   yogini: D.yogini(profile, now),
-  gochar: GC.transits(chart, now),
-  argument: A.analyse(chart, 'career', now, profile)
+  gochar: GC.transits(chart, now)
 }, over || {}));
 
 test('report: every page is an A4 page with its own number', () => {
@@ -105,20 +103,6 @@ test('report: the new sections are there, and each says where its numbers came f
   assert.match(html, /Not a prediction/, 'the honesty page');
   assert.match(html, /no watermark/i);
   assert.match(html, /Document hash <code>[0-9a-f]{8}<\/code>/);
-});
-
-test('report: the printed reading carries its own dissent, not just its support', () => {
-  const html = full();
-  assert.ok(html.includes('The argued reading'), 'the argument page exists');
-  const arg = A.analyse(chart, 'career', now, profile);
-  assert.ok(arg.oppose.length > 0, 'the sample career reading has an objection to print');
-  // the page must name the objection by rule id, with the rule’s own words
-  for (const r of arg.oppose) assert.ok(html.includes(r.id), 'opposing rule printed: ' + r.id);
-  assert.ok(html.includes(arg.oppose[0].statement.slice(0, 40)), 'the objection is quoted');
-  assert.match(html, /Survives the birth minute\?/, 'and the fragility question is on the page');
-  // a document without a ledger must not print an empty page for it
-  const bare = R.kundliDocument({ profile, chart });
-  assert.ok(!bare.includes('The argued reading'), 'no ledger, no page');
 });
 
 test('report: the document degrades gracefully when later modules are absent', () => {

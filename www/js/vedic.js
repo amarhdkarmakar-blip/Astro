@@ -19,12 +19,23 @@
   const DUSTHANA = [6, 8, 12];
   const MS_YEAR = 365.25 * 86400000;
 
+  /* `primary` is the house the generic topic-lord rules read first; `houses`
+   * are the houses the dasha-window search touches. The first five areas have
+   * dedicated classical rules; the later seven are read by the generic
+   * house-lord rules below, which is why they carry the same honest limits. */
   const TOPICS = {
-    career:    { label: 'Career & vocation', houses: [10, 6, 2], question: 'What does my chart say about career growth in the coming period?' },
-    marriage:  { label: 'Marriage & partnerships', houses: [7, 2, 11], question: 'What does my chart say about partnerships and marriage timing?' },
-    finance:   { label: 'Money & stability', houses: [2, 11, 5], question: 'What does my chart say about income and financial stability?' },
-    home:      { label: 'Home & property', houses: [4, 2, 11], question: 'What does my chart say about home, family and property?' },
-    wellbeing: { label: 'Mind & wellbeing', houses: [1, 6, 12], question: 'What does my chart indicate about mental balance and resilience?' }
+    career:    { label: 'Career & vocation', houses: [10, 6, 2], primary: 10, question: 'What does my chart say about career growth in the coming period?' },
+    marriage:  { label: 'Marriage & partnerships', houses: [7, 2, 11], primary: 7, question: 'What does my chart say about partnerships and marriage timing?' },
+    finance:   { label: 'Money & stability', houses: [2, 11, 5], primary: 2, question: 'What does my chart say about income and financial stability?' },
+    home:      { label: 'Home & property', houses: [4, 2, 11], primary: 4, question: 'What does my chart say about home, family and property?' },
+    wellbeing: { label: 'Mind & wellbeing', houses: [1, 6, 12], primary: 1, question: 'What does my chart indicate about mental balance and resilience?' },
+    education: { label: 'Education & study', houses: [4, 5, 9], primary: 5, question: 'What does my chart say about studies, exams and learning?' },
+    children:  { label: 'Children & progeny', houses: [5, 2, 9], primary: 5, question: 'What does my chart say about children and family lineage?' },
+    travel:    { label: 'Travel & life abroad', houses: [3, 9, 12], primary: 9, question: 'What does my chart say about travel, relocation and life abroad?' },
+    spirituality: { label: 'Purpose & inner life', houses: [9, 12, 4], primary: 9, question: 'What does my chart say about purpose, practice and inner life?' },
+    legal:     { label: 'Disputes & legal matters', houses: [6, 11, 12], primary: 6, question: 'What does my chart say about disputes, competition and legal outcomes?' },
+    siblings:  { label: 'Siblings & networks', houses: [3, 11, 5], primary: 3, question: 'What does my chart say about siblings, friends and support networks?' },
+    general:   { label: 'Life direction', houses: [1, 9, 10], primary: 1, question: 'What does my chart say about my direction in this period?' }
   };
 
   const houseLord = (c, h) => c.houses[E.mod(h - 1, 12)].lord;
@@ -35,25 +46,20 @@
   const ownsAny = (c, p, houses) => houses.some(h => houseLord(c, h) === p);
   const dignityScore = p => p.dignity === 'Exalted' ? 1.4 : p.dignity === 'Own sign' ? 1.2 : p.dignity === 'Debilitated' ? 0.5 : 1.0;
 
-  /**
-   * The rule set.
-   *
-   * `stance` is the rule's own verdict on the topics it tags, and it exists so
-   * that a rule can be argued AGAINST in public rather than silently dropped
-   * from the top four. argument.js sorts every fired rule into for / against /
-   * context from this field, and a rule that declares 'context' is printed as a
-   * fact worth knowing rather than as evidence either way.
-   *
-   * The field is deliberately the weakest signal in the chain: when a rule's
-   * own evaluation returns `favourable` or `caution`, THAT decides and `stance`
-   * is ignored. So the rules whose direction depends on the placement (7.6,
-   * 6.24, 10.7, 2.8, 6.13, 4.12) declare 'context' — their honest default is
-   * "this fact does not cut either way until you look at which house it landed
-   * in", and the returned flag is what makes them evidence.
-   */
   const RULES = [
     {
-      id: 'BPHS-6.9', title: 'Lagna lord in kendra/trikona', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'], stance: 'for',
+      id: 'BPHS-1.1', title: 'Lagna and Moon snapshot', tags: ['general'],
+      eval: c => {
+        const moon = c.byName.Moon;
+        const ascSign = c.ascendantSignName, lord = c.lagnaLord;
+        const lordHouse = houseOf(c, lord);
+        return { strength: 0.6,
+          fact: `Lagna ${ascSign}, lord ${lord} in ${ord(lordHouse)} house; Moon in ${moon.signName}, ${moon.nakshatra.name} nakshatra.`,
+          statement: `Your chart rises in ${ascSign} with ${lord} as lagna lord, and the Moon sits in ${moon.nakshatra.name}. These two placements frame every other house reading; they describe the chart, not a prediction.` };
+      }
+    },
+    {
+      id: 'BPHS-6.9', title: 'Lagna lord in kendra/trikona', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'],
       eval: c => {
         const p = c.lagnaLord;
         if (!(inKendra(c, p) || inTrikona(c, p))) return null;
@@ -64,7 +70,7 @@
       }
     },
     {
-      id: 'BPHS-6.10', title: 'Lagna lord in dusthana', tags: ['wellbeing', 'general'], stance: 'against',
+      id: 'BPHS-6.10', title: 'Lagna lord in dusthana', tags: ['wellbeing', 'general'],
       eval: c => {
         const p = c.lagnaLord;
         if (!DUSTHANA.includes(houseOf(c, p))) return null;
@@ -75,7 +81,7 @@
       }
     },
     {
-      id: 'BPHS-7.6', title: '7th lord placement', tags: ['marriage'], stance: 'context',
+      id: 'BPHS-7.6', title: '7th lord placement', tags: ['marriage'],
       eval: c => {
         const p = houseLord(c, 7), h = houseOf(c, p);
         const favourable = h === 7 || h === 11 || KENDRA.includes(h) || TRIKONA.includes(h);
@@ -87,7 +93,7 @@
       }
     },
     {
-      id: 'BPHS-7.15', title: 'Venus–Jupiter relationship', tags: ['marriage'], stance: 'for',
+      id: 'BPHS-7.15', title: 'Venus–Jupiter relationship', tags: ['marriage'],
       eval: c => {
         const v = c.byName.Venus.house, j = c.byName.Jupiter.house;
         const link = v === j || E.mod(v - j, 12) === 6 || E.mod(j - v, 12) === 6 || E.mod(v - j, 12) === 3 || E.mod(j - v, 12) === 3;
@@ -97,7 +103,7 @@
       }
     },
     {
-      id: 'BPHS-7.11', title: 'Manglik placement marker', tags: ['marriage'], stance: 'against',
+      id: 'BPHS-7.11', title: 'Manglik placement marker', tags: ['marriage'],
       eval: c => {
         const m = c.byName.Mars;
         const fromLagna = m.house;
@@ -109,7 +115,7 @@
       }
     },
     {
-      id: 'BPHS-6.24', title: 'Navamsa (D9) partnership anchor', tags: ['marriage'], stance: 'context',
+      id: 'BPHS-6.24', title: 'Navamsa (D9) partnership anchor', tags: ['marriage'],
       eval: c => {
         const d9Asc = c.d9AscendantSign;
         const v = c.byName.Venus.d9Sign, j = c.byName.Jupiter.d9Sign;
@@ -122,7 +128,7 @@
       }
     },
     {
-      id: 'BPHS-10.7', title: '10th lord in kendra/trikona', tags: ['career', 'finance'], stance: 'context',
+      id: 'BPHS-10.7', title: '10th lord in kendra/trikona', tags: ['career', 'finance'],
       eval: c => {
         const p = houseLord(c, 10), h = houseOf(c, p);
         const good = KENDRA.includes(h) || TRIKONA.includes(h);
@@ -134,7 +140,7 @@
       }
     },
     {
-      id: 'BPHS-10.13', title: 'Saturn’s career axis', tags: ['career', 'finance'], stance: 'for',
+      id: 'BPHS-10.13', title: 'Saturn’s career axis', tags: ['career', 'finance'],
       eval: c => {
         const s = c.byName.Saturn;
         const relevant = s.house === 10 || s.house === 11 || ownsAny(c, 'Saturn', [10, 11]);
@@ -145,7 +151,7 @@
       }
     },
     {
-      id: 'BPHS-6.35', title: 'Raja Yoga (9th–10th link)', tags: ['career', 'finance'], stance: 'for',
+      id: 'BPHS-6.35', title: 'Raja Yoga (9th–10th link)', tags: ['career', 'finance'],
       eval: c => {
         const n = houseOf(c, houseLord(c, 9)), d = houseOf(c, houseLord(c, 10));
         const raja = (n === 10 && d === 9) || (n === 9 && d === 10) || (n === d && KENDRA.includes(n));
@@ -156,7 +162,7 @@
       }
     },
     {
-      id: 'BPHS-10.8', title: 'Sun in the 10th / solar career lord', tags: ['career'], stance: 'for',
+      id: 'BPHS-10.8', title: 'Sun in the 10th / solar career lord', tags: ['career'],
       eval: c => {
         const s = c.byName.Sun;
         if (s.house !== 10 && houseLord(c, 10) !== 'Sun') return null;
@@ -165,7 +171,7 @@
       }
     },
     {
-      id: 'BPHS-2.8', title: '2nd–11th wealth channel', tags: ['finance', 'career'], stance: 'context',
+      id: 'BPHS-2.8', title: '2nd–11th wealth channel', tags: ['finance', 'career'],
       eval: c => {
         const h2 = houseOf(c, houseLord(c, 2)), h11 = houseOf(c, houseLord(c, 11));
         const good = h2 === 11 || h11 === 2 || KENDRA.includes(h2) || KENDRA.includes(h11);
@@ -177,7 +183,7 @@
       }
     },
     {
-      id: 'BPHS-6.14', title: 'Moon in kendra with benefic', tags: ['wellbeing'], stance: 'context',
+      id: 'BPHS-6.14', title: 'Moon in kendra with benefic', tags: ['wellbeing'],
       eval: c => {
         const m = c.byName.Moon;
         if (!KENDRA.includes(m.house)) return null;
@@ -190,7 +196,7 @@
       }
     },
     {
-      id: 'BPHS-6.13', title: 'Moon’s dignity', tags: ['wellbeing', 'general'], stance: 'context',
+      id: 'BPHS-6.13', title: 'Moon’s dignity', tags: ['wellbeing', 'general'],
       eval: c => {
         const m = c.byName.Moon;
         const good = m.dignity === 'Own sign' || m.dignity === 'Exalted';
@@ -203,7 +209,7 @@
       }
     },
     {
-      id: 'BPHS-4.12', title: '4th-house home axis', tags: ['home'], stance: 'context',
+      id: 'BPHS-4.12', title: '4th-house home axis', tags: ['home'],
       eval: c => {
         const p = houseLord(c, 4), h = houseOf(c, p);
         const good = [4, 9, 11, 1].includes(h) || c.byName.Moon.house === 4;
@@ -215,7 +221,7 @@
       }
     },
     {
-      id: 'BPHS-6.11', title: '6th lord in the 6th', tags: ['wellbeing', 'career'], stance: 'for',
+      id: 'BPHS-6.11', title: '6th lord in the 6th', tags: ['wellbeing', 'career'],
       eval: c => {
         if (houseOf(c, houseLord(c, 6)) !== 6) return null;
         return { strength: 1.15, fact: `6th lord ${houseLord(c, 6)} occupies the 6th house.`,
@@ -223,7 +229,7 @@
       }
     },
     {
-      id: 'BPHS-6.16', title: 'Moon–Saturn contact', tags: ['wellbeing'], stance: 'against',
+      id: 'BPHS-6.16', title: 'Moon–Saturn contact', tags: ['wellbeing'],
       eval: c => {
         const m = c.byName.Moon, s = c.byName.Saturn;
         if (m.house !== s.house) return null;
@@ -233,7 +239,7 @@
       }
     },
     {
-      id: 'BPHS-4.10', title: '12th-house emphasis', tags: ['wellbeing', 'home'], stance: 'context',
+      id: 'BPHS-4.10', title: '12th-house emphasis', tags: ['wellbeing', 'home'],
       eval: c => {
         const occ = c.houses[11].planets;
         if (!occ.length) return null;
@@ -243,7 +249,7 @@
       }
     },
     {
-      id: 'BPHS-11.9', title: 'Rahu in the 11th', tags: ['career', 'finance'], stance: 'context',
+      id: 'BPHS-11.9', title: 'Rahu in the 11th', tags: ['career', 'finance'],
       eval: c => {
         if (c.byName.Rahu.house !== 11) return null;
         return { strength: 1.0, fact: `Rahu in 11th house (${c.byName.Rahu.signName}).`,
@@ -251,7 +257,53 @@
       }
     },
     {
-      id: 'BPHS-5.2', title: 'Mahadasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'], stance: 'for',
+      id: 'BPHS-3.3', title: '3rd–9th–12th movement axis', tags: ['travel'],
+      eval: c => {
+        const l3 = houseLord(c, 3), l9 = houseLord(c, 9), h3 = houseOf(c, l3), h9 = houseOf(c, l9);
+        const good = KENDRA.includes(h3) || TRIKONA.includes(h3) || KENDRA.includes(h9) || TRIKONA.includes(h9);
+        const away = [3, 9, 12].filter(h => c.houses[h - 1].planets.length).length;
+        return { strength: good ? 1.25 : 0.8, favourable: good,
+          fact: `3rd lord ${l3} in ${ord(h3)} house; 9th lord ${l9} in ${ord(h9)} house; ${away} of the 3rd/9th/12th houses occupied.`,
+          statement: good
+            ? `The lords of the 3rd (short journeys, effort) and 9th (long journeys, higher purpose) occupy angular or trinal houses, which classical texts read as movement that can be planned rather than forced by circumstance.`
+            : `The 3rd and 9th lords sit in less settled placements; classical texts treat travel and relocation as deliberate choices with preparation rather than an automatic event.` };
+      }
+    },
+    {
+      id: 'BPHS-12.2', title: '12th house and living away', tags: ['travel', 'wellbeing', 'home'],
+      eval: c => {
+        const occ = c.houses[11].planets;
+        const l12 = houseLord(c, 12), h12 = houseOf(c, l12);
+        if (!occ.length && !KENDRA.includes(h12)) return null;
+        return { strength: 0.95, fact: `12th lord ${l12} in ${ord(h12)} house; 12th house holds ${occ.length ? occ.join(', ') : 'no graha'}.`,
+          statement: 'The 12th house is the classical house of distant places, living away from home and quiet retreat. It describes a setting, not a guaranteed move or a lucky direction.' };
+      }
+    },
+    {
+      id: 'BPHS-5.1', title: '5th house: buddhi, learning and children', tags: ['education', 'children'],
+      eval: c => {
+        const l5 = houseLord(c, 5), h5 = houseOf(c, l5);
+        const good = KENDRA.includes(h5) || TRIKONA.includes(h5) || [5, 11].includes(h5);
+        const mer = c.byName.Mercury, jup = c.byName.Jupiter;
+        return { strength: good ? 1.3 : 0.75, favourable: good,
+          fact: `5th lord ${l5} in ${ord(h5)} house; Mercury in ${ord(mer.house)}, Jupiter in ${ord(jup.house)}.`,
+          statement: good
+            ? `The 5th lord sits in a stable or trinal house, which classical texts connect with disciplined study, clear thinking and a supportive line to children.`
+            : `The 5th lord sits in a challenging house; classical readings treat learning and family as areas that reward steady, deliberate effort rather than a fixed timetable.` };
+      }
+    },
+    {
+      id: 'BPHS-6.28', title: 'Mercury–Jupiter learning link', tags: ['education'],
+      eval: c => {
+        const m = c.byName.Mercury.house, j = c.byName.Jupiter.house;
+        const link = m === j || E.mod(m - j, 12) === 6 || E.mod(j - m, 12) === 6 || E.mod(m - j, 12) === 3 || E.mod(j - m, 12) === 3;
+        if (!link) return null;
+        return { strength: 1.15, fact: `Mercury in ${ord(m)} house, Jupiter in ${ord(j)} house (kendra/trinal link).`,
+          statement: 'Mercury (learning and analysis) and Jupiter (judgement and higher study) share a classical angular or trinal link, a marker for sustained intellectual work.' };
+      }
+    },
+    {
+      id: 'BPHS-5.2', title: 'Mahadasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'travel', 'education', 'children', 'general'],
       eval: (c, topic, dasha) => {
         if (!dasha) return null;
         const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
@@ -262,11 +314,11 @@
         if (!owns && !sits) return null;
         return { strength: 1.25,
           fact: `${lord} mahadasha; ${lord} in ${ord(h)} house and ${owns ? 'owns ' + houses.filter(x => houseLord(c, x) === lord).join('/') : 'influences a kendra'}.`,
-          statement: `Your current ${lord} mahadasha directly touches the houses for ${TOPICS[topic] ? TOPICS[topic].label.toLowerCase() : 'life direction'}, so this period is classically treated as an active window for that area.` };
+          statement: `The ${lord} mahadasha in this period directly touches the houses for ${TOPICS[topic] ? TOPICS[topic].label.toLowerCase() : 'life direction'}, so classical timing treats it as an active window for that area.` };
       }
     },
     {
-      id: 'BPHS-5.4', title: 'Antardasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'], stance: 'for',
+      id: 'BPHS-5.4', title: 'Antardasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'travel', 'education', 'children', 'general'],
       eval: (c, topic, dasha) => {
         if (!dasha) return null;
         const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
@@ -276,6 +328,78 @@
         return { strength: 0.9,
           fact: `${lord} antardasha; ${lord} in ${ord(h)} house.`,
           statement: `The ${lord} sub-period adds a secondary focus on ${TOPICS[topic] ? TOPICS[topic].label.toLowerCase() : 'your chosen question'} within the broader dasha.` };
+      }
+    },
+
+    /* ---- generic area rules -------------------------------------------------
+     * The five original areas above have dedicated classical rules. These four
+     * read the same chapter-6 house-lord logic for *any* area the reader asks
+     * about, so a free-text question ("visa", "baby", "court case") still gets a
+     * cited, chart-derived answer rather than a shrug. They are deliberately
+     * conservative: an occupancy is named, never scored as a fixed fate. */
+
+    {
+      id: 'BPHS-6.17', title: 'Area lord in kendra/trikona', tags: ['general'],
+      eval: (c, topic) => {
+        const t = TOPICS[topic];
+        if (!t || !t.primary) return null;
+        const lord = houseLord(c, t.primary);
+        if (!(inKendra(c, lord) || inTrikona(c, lord))) return null;
+        const pl = c.byName[lord];
+        return {
+          strength: (inKendra(c, lord) ? 1.35 : 1.15) * dignityScore(pl),
+          fact: `${ord(t.primary)} house lord ${lord} is in ${ord(pl.house)} house (${pl.signName}, ${pl.formattedDegree}).`,
+          statement: `The lord of the ${ord(t.primary)} house — the classical house for ${t.label.toLowerCase()} — occupies the ${ord(pl.house)} house, an angular or trinal position that texts read as this area being actively shaped rather than left to drift.`
+        };
+      }
+    },
+    {
+      id: 'BPHS-6.18', title: 'Benefic in an area house', tags: ['general'],
+      eval: (c, topic) => {
+        const t = TOPICS[topic];
+        if (!t) return null;
+        const benefics = ['Jupiter', 'Venus', 'Mercury', 'Moon'].filter(p => t.houses.includes(houseOf(c, p)));
+        if (!benefics.length) return null;
+        const p = benefics.slice().sort((a, b) => dignityScore(c.byName[b]) - dignityScore(c.byName[a]))[0];
+        const pl = c.byName[p];
+        return {
+          strength: 1.2 * dignityScore(pl),
+          fact: `Benefic ${p} is in ${ord(pl.house)} house (${pl.signName}), among the houses classically tied to ${t.label.toLowerCase()}.`,
+          statement: `A natural benefic occupies one of the houses classically tied to ${t.label.toLowerCase()}, which texts read as that area having support and room to grow.`
+        };
+      }
+    },
+    {
+      id: 'BPHS-6.19', title: 'Malefic pressure on an area house', tags: ['general'],
+      eval: (c, topic) => {
+        const t = TOPICS[topic];
+        if (!t) return null;
+        const malefics = ['Saturn', 'Mars', 'Rahu', 'Ketu', 'Sun'].filter(p => t.houses.includes(houseOf(c, p)));
+        if (!malefics.length) return null;
+        const p = malefics[0];
+        const pl = c.byName[p];
+        return {
+          strength: 0.7, caution: true,
+          fact: `${p} is in ${ord(pl.house)} house (${pl.signName}), among the houses classically tied to ${t.label.toLowerCase()}.`,
+          statement: `A natural malefic occupies one of the houses tied to ${t.label.toLowerCase()}; classical readings treat that as friction to work with deliberately, not as a fixed outcome.`
+        };
+      }
+    },
+    {
+      id: 'BPHS-6.20', title: 'Area lord keeps its own house in view', tags: ['general'],
+      eval: (c, topic) => {
+        const t = TOPICS[topic];
+        if (!t || !t.primary) return null;
+        const lord = houseLord(c, t.primary);
+        const h = houseOf(c, lord);
+        const occupies = h === t.primary;
+        const aspects = E.mod(h - t.primary, 12) === 6;
+        if (!occupies && !aspects) return null;
+        return {
+          strength: occupies ? 1.3 : 1.0,
+          fact: `${ord(t.primary)} house lord ${lord} is in ${ord(h)} house${occupies ? ' with its own house' : ', casting its 7th aspect on it'}.`,
+          statement: `The lord of the ${ord(t.primary)} house keeps its attention on that house${occupies ? ' by occupying it' : ' by aspecting it'}, a classical sign that ${t.label.toLowerCase()} stays in focus rather than being neglected.`
+        };
       }
     }
   ];
@@ -307,8 +431,7 @@
    * Preference order: the running antardasha, then the running mahadasha,
    * then the next antardasha (within 30 years) whose lord touches a topic house.
    */
-  function findWindow(chart, topic, nowMs) {
-    const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
+  function windowFor(chart, houses, nowMs) {
     const horizon = nowMs + 30 * MS_YEAR;
     const current = E.dashaAt(chart.dasha, nowMs);
     const clip = end => iso(Math.min(end, nowMs + MAX_WINDOW));
@@ -338,33 +461,52 @@
     return { start: iso(nowMs), end: clip(d.mahaEnd || nowMs + 12 * MS_YEAR), dasha: `${d.maha}–${d.antara}`, active: true };
   }
 
+  function findWindow(chart, topic, nowMs) {
+    return windowFor(chart, TOPICS[topic] ? TOPICS[topic].houses : [1], nowMs);
+  }
+
   /**
    * Produce a complete, evidence-backed reading.
    * @param {object} chart  result of Ephemeris.buildChart
    * @param {string} topic  key of TOPICS
    * @param {string} question free-text (used only to label the ledger entry; never alters the deterministic chart rules)
    * @param {number} nowMs  reference instant for dasha/window (passed in by caller)
+   * @param {object} opts   optional { questionPlan, datedEvidence } from js/question.js
    */
-  function interpret(chart, topic, question, nowMs) {
+  function interpret(chart, topic, question, nowMs, opts) {
+    const o = opts || {};
     const key = TOPICS[topic] ? topic : 'career';
     const at = typeof nowMs === 'number' ? nowMs : Date.now();
     const dasha = E.dashaAt(chart.dasha, at);
+    // A dated question is read at the start of the window the reader asked
+    // about, so the dasha rules describe that period rather than "now".
+    const rulesDasha = o.questionPlan && o.questionPlan.window
+      ? (E.dashaAt(chart.dasha, o.questionPlan.window.startMs) || dasha)
+      : dasha;
     const matches = [];
     for (const rule of RULES) {
       if (!rule.tags.includes(key) && !rule.tags.includes('general')) continue;
-      const res = rule.eval(chart, key, dasha);
+      const res = rule.eval(chart, key, rulesDasha);
       if (res) matches.push({ id: rule.id, title: rule.title, ...res });
     }
     matches.sort((a, b) => b.strength - a.strength || a.id.localeCompare(b.id));
     const chosen = matches.slice(0, 4);
     const positive = chosen.filter(m => !m.caution && m.favourable !== false).length;
-    // With nothing matched, saying "a period to consolidate" would be a verdict
-    // drawn from no evidence — the exact move this app exists to refuse.
-    const orientation = !chosen.length ? 'No rule matched'
-      : positive >= 3 ? 'Supportive' : positive >= 1 ? 'Mixed — effort matters' : 'A period to consolidate';
+    const orientation = positive >= 3 ? 'Supportive' : positive >= 1 ? 'Mixed — effort matters' : 'A period to consolidate';
     const strengthSum = chosen.reduce((s, m) => s + m.strength, 0);
     const confidence = strengthSum >= 4.5 ? 'Moderate' : strengthSum >= 3 ? 'Low–moderate' : 'Low';
-    const window = findWindow(chart, key, at);
+    let window = findWindow(chart, key, at);
+    if (o.questionPlan && o.questionPlan.window) {
+      const w = o.questionPlan.window;
+      // Name the dasha that actually governs the asked window, not whichever
+      // window the topic heuristic would have picked for "now".
+      const atStart = E.dashaAt(chart.dasha, w.startMs);
+      window = Object.assign({}, window, {
+        start: w.start, end: w.end,
+        dasha: atStart ? `${atStart.maha}–${atStart.antara}` : window.dasha,
+        active: w.startMs <= at && at <= w.endMs
+      });
+    }
 
     const claims = chosen.map((m, i) => ({
       id: `${key}-${m.id}-${i}`,
@@ -374,7 +516,7 @@
       evidence: [{ ruleId: m.id, title: m.title, fact: m.fact }],
       window: { start: window.start, end: window.end },
       falsifiable: dasha
-        ? `In the ${window.start} → ${window.end} window (${window.dasha} dasha), expect a measurable shift toward: ${TOPICS[key].label.toLowerCase()}.`
+        ? `Classical context for ${window.start} → ${window.end} (${window.dasha} dasha). A specific outcome becomes checkable only when you define an observable action and evidence in a reading plan.`
         : 'No dasha-based prediction is made for this instant; only the chart placements are shown.',
       createdAt: new Date(at).toISOString(),
       status: 'pending',
@@ -382,30 +524,64 @@
     }));
 
     // Add one explicit, trackable dasha-window claim when a period exists.
+    // For a dated question the window is the reader's own period, not "the next
+    // one" — the wording must not invent a sequence the reader did not ask for.
+    const askedWindow = !!(o.questionPlan && o.questionPlan.window);
     if (dasha) claims.push({
       id: `${key}-window-${window.dasha.replace(/\W/g, '')}`,
       topic: key,
-      statement: `The ${window.dasha} dasha window (${window.start} to ${window.end}) ${window.active ? 'is running now and' : 'is the next one that'} classically emphasises ${TOPICS[key].label.toLowerCase()}. Write down one concrete, observable goal for this period so the reading becomes checkable.`,
+      statement: askedWindow
+        ? `The ${window.dasha} dasha covers part or all of the period you asked about (${window.start} to ${window.end}), and classical timing treats this dasha as relevant to ${TOPICS[key].label.toLowerCase()}. Write down one concrete, observable goal for this period so the reading becomes checkable.`
+        : `The ${window.dasha} dasha window (${window.start} to ${window.end}) ${window.active ? 'is running now and' : 'is the next one that'} classically emphasises ${TOPICS[key].label.toLowerCase()}. Write down one concrete, observable goal for this period so the reading becomes checkable.`,
       confidence: 'Low–moderate',
-      evidence: [{ ruleId: 'BPHS-5.2', title: 'Dasha timing', fact: `Current maha: ${dasha.maha}, antara: ${dasha.antara}; ${window.active ? 'relevant window now' : 'next relevant window'} ${window.start} → ${window.end}.` }],
+      evidence: [{ ruleId: 'BPHS-5.2', title: 'Dasha timing', fact: askedWindow
+        ? `Dasha at the start of the asked window: maha ${rulesDasha.maha}, antara ${rulesDasha.antara}. The period asked about is ${window.start} → ${window.end}.`
+        : `Current maha: ${dasha.maha}, antara: ${dasha.antara}; ${window.active ? 'relevant window now' : 'next relevant window'} ${window.start} → ${window.end}.` }],
       window: { start: window.start, end: window.end },
-      falsifiable: `Between ${window.start} and ${window.end}, a specific ${TOPICS[key].label.toLowerCase()} development occurs (define it yourself now).`,
+      falsifiable: `The ${window.start} → ${window.end} dasha window is classical context, not proof. Define your own observable outcome in a reading plan to review it separately.`,
       createdAt: new Date(at).toISOString(),
       status: 'pending',
       resolutionNote: ''
     });
 
-    const core = { topic: key, orientation, confidence, claims: claims.map(c => [c.statement, c.evidence[0].fact, c.window]) };
+    // Dated evidence: computed dasha transitions and slow-graha transits for
+    // the exact window the person asked about. Each carries its own citation.
+    for (const ev of (o.datedEvidence || [])) {
+      claims.push({
+        id: `${key}-dated-${ev.ruleId}-${claims.length}`,
+        topic: key,
+        statement: ev.statement,
+        confidence: 'Low–moderate',
+        evidence: [{ ruleId: ev.ruleId, title: ev.title, fact: ev.fact }],
+        window: { start: window.start, end: window.end },
+        falsifiable: `Between ${window.start} and ${window.end}, check the stated ${ev.title.toLowerCase()} against the sky and your own recorded outcome.`,
+        createdAt: new Date(at).toISOString(),
+        status: 'pending',
+        resolutionNote: ''
+      });
+    }
+
+    const core = {
+      topic: key, orientation, confidence,
+      claims: claims.map(c => [c.statement, c.evidence[0].fact, c.window])
+    };
+    // Only a dated window changes the output, so an undated question keeps
+    // byte-identical output to a plain interpret() call. Do not add a null
+    // planHash property in that case: JSON hashing would otherwise differ.
+    if (o.questionPlan && o.questionPlan.window) core.planHash = o.questionPlan.hash;
     const result = {
       topic: key,
       topicLabel: TOPICS[key].label,
       question: (question || TOPICS[key].question).trim(),
+      questionPlan: o.questionPlan || null,
+      dated: (o.datedEvidence || []).length > 0,
       orientation,
       confidence,
       dasha: dasha,
       window,
       claims,
-      summary: `Based on ${chosen.length} chart rule${chosen.length === 1 ? '' : 's'} (${chosen.map(c => c.id).join(', ')}), the classical indicators read as "${orientation}". Confidence is ${confidence.toLowerCase()} — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.`,
+      summary: `Based on ${chosen.length} chart rule${chosen.length === 1 ? '' : 's'} (${chosen.map(c => c.id).join(', ')}), the classical indicators read as "${orientation}". Confidence is ${confidence.toLowerCase()} — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.`
+        + (o.questionPlan && o.questionPlan.window ? ` The dated measurements below describe ${o.questionPlan.window.label} (${window.start} → ${window.end}).` : ''),
       determinismHash: shortHash(JSON.stringify(core))
     };
     return result;
@@ -489,5 +665,5 @@
     };
   }
 
-  return { TOPICS, RULES, interpret, auditReading, shortHash };
+  return { TOPICS, RULES, interpret, windowFor, auditReading, shortHash, GRAHA_ALIASES, WEEKDAY_NAMES };
 });

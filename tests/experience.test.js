@@ -177,4 +177,15 @@ if (JSDOM) {
     assert.equal(window.localStorage.getItem('satya.welcomed.v1'), '1', 'Escape remembers the choice');
     assert.deepEqual(errors, []);
   });
+  test('experience 1.2: “Pick your sign” dismisses the welcome onto the rashifal tiles', () => {
+    const { window, doc, click, errors, screen } = boot({ tab: 'today' });
+    assert.ok(doc.querySelector('[data-action="welcome-sign"]'), 'sign-first door present on the welcome');
+    click('[data-action="welcome-sign"]');
+    assert.ok(doc.getElementById('welcomeOverlay').classList.contains('hidden'), 'overlay hidden');
+    assert.equal(window.localStorage.getItem('satya.welcomed.v1'), '1', 'the choice is remembered');
+    assert.match(screen(), /All twelve Moon signs/, 'lands on the sign picker with no birth form');
+    assert.equal(doc.querySelectorAll('[data-action="rashi"]').length, 12, 'twelve sign tiles ready to tap');
+    assert.deepEqual(errors, []);
+  });
+
 }

@@ -30,14 +30,19 @@
   /** Sidereal positions (with Rahu/Ketu) at a UTC instant. */
   function positionsAt(utcMs, ayanamsa) {
     const jd = E.julianDay(utcMs);
-    const pos = E.siderealPositions(jd, ayanamsa || 'Lahiri');
-    const retro = E.retrogradeFlags(jd, ayanamsa || 'Lahiri');
+    const aySystem = ayanamsa || 'Lahiri';
     const out = {};
-    for (const g of GRAHAS) out[g] = { longitude: pos[g], sign: signOf(pos[g]), retrograde: !!retro[g] };
-    const rahu = E.mod(E.moonNodeLongitude(jd) - pos.ayanamsa, 360);
+    for (const g of GRAHAS) {
+      if (g === 'Rahu' || g === 'Ketu') continue;
+      const lon = E.grahaLongitude(g, jd, aySystem);
+      out[g] = { longitude: lon, sign: signOf(lon), retrograde: E.grahaRetrograde(g, jd, aySystem) };
+    }
+    // the nodes are derived from the sidereal Rahu, as this module always has
+    const ay = E.ayanamsa(jd, aySystem);
+    const rahu = E.mod(E.moonNodeLongitude(jd) - ay, 360);
     out.Rahu = { longitude: rahu, sign: signOf(rahu), retrograde: true };
     out.Ketu = { longitude: mod(rahu + 180, 360), sign: signOf(mod(rahu + 180, 360)), retrograde: true };
-    return { positions: out, ayanamsa: pos.ayanamsa, jd };
+    return { positions: out, ayanamsa: ay, jd };
   }
 
   /** The classical special labels the market actually sells — computed, not asserted. */
@@ -47,8 +52,8 @@
     if (fromMoon === 12) labels.push({ id: 'sade-sati-rising', name: 'Sade Sati — rising (12th from Moon)', tone: 'watch' });
     if (fromMoon === 1) labels.push({ id: 'sade-sati-peak', name: 'Sade Sati — peak (over the Moon)', tone: 'watch' });
     if (fromMoon === 2) labels.push({ id: 'sade-sati-setting', name: 'Sade Sati — setting (2nd from Moon)', tone: 'watch' });
-    if (fromMoon === 4 || fromMoon === 8) labels.push({ id: 'kantaka-shani', name: `Kantaka Shani (${fromMoon}th from Moon)`, tone: 'watch' });
-    if (fromMoon === 7) labels.push({ id: 'ashtama-shani', name: 'Ashtama Shani (8th from Moon)', tone: 'watch' });
+    if (fromMoon === 4 || fromMoon === 7 || fromMoon === 8) labels.push({ id: 'kantaka-shani', name: `Kantaka Shani (${fromMoon}th from Moon)`, tone: 'watch' });
+    if (fromMoon === 8) labels.push({ id: 'ashtama-shani', name: 'Ashtama Shani (8th from Moon)', tone: 'watch' });
     if (saturnRetro) labels.push({ id: 'saturn-retro', name: 'Saturn retrograde', tone: 'info' });
     const jupMoon = houseFrom(jupiterSign, natalMoonSign);
     if (jupMoon === 2 || jupMoon === 5 || jupMoon === 7 || jupMoon === 9 || jupMoon === 11) {
@@ -104,7 +109,7 @@
   /** Saturn sign at an instant. */
   function saturnSignAt(utcMs, ayanamsa) {
     const jd = E.julianDay(utcMs);
-    return signOf(E.siderealPositions(jd, ayanamsa || 'Lahiri').Saturn);
+    return signOf(E.grahaLongitude('Saturn', jd, ayanamsa || 'Lahiri'));
   }
 
   /** Bisect the day Saturn entered a given sign between two days. */

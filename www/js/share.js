@@ -75,9 +75,12 @@
     const seal = status === 'confirmed' ? 'Confirmed' : status === 'not_happened' ? 'Refuted' : 'Pending';
     const evidence = Array.isArray(entry.evidence) && entry.evidence[0] ? entry.evidence[0] : null;
     const rows = [];
+    if (entry.question) rows.push(['Asked', String(entry.question)]);
     if (entry.topic) rows.push(['Topic', String(entry.topic)]);
     rows.push(['Logged', String((entry.createdAt || '').slice(0, 10) || '—')]);
     if (entry.window) rows.push(['Checkable window', `${entry.window.start} → ${entry.window.end}`]);
+    if (entry.checkDate) rows.push(['Check on', String(entry.checkDate)]);
+    if (entry.criterion) rows.push(['Test defined', String(entry.criterion).slice(0, 140)]);
     if (entry.confidence) rows.push(['Confidence', String(entry.confidence)]);
     if (evidence && evidence.ruleId) rows.push(['Classical rule', String(evidence.ruleId)]);
     if (entry.resolutionNote) rows.push(['What happened', String(entry.resolutionNote)]);
@@ -91,6 +94,33 @@
       refValue: String(entry.id || ''),
       seal,
       foot: 'A claim kept until reality answers it — then marked openly on this device. Falsifiable by design.'
+    };
+  }
+
+  /**
+   * A question-and-answer receipt: the question, how it was read, the window,
+   * the claims and the determinism hash — the answer as evidence, not prose.
+   */
+  function readingReceipt(reading) {
+    if (!reading) return null;
+    const rows = [];
+    if (reading.parsed) rows.push(['We read your question', String(reading.parsed.summary)]);
+    if (reading.dasha) rows.push(['Running dasha', `${reading.dasha.maha}–${reading.dasha.antara}`]);
+    if (reading.window) rows.push(['Checkable window', `${reading.window.start} → ${reading.window.end}`]);
+    if (reading.claims) rows.push(['Rule-cited claims', String(reading.claims.length)]);
+    const block = [reading.summary, '']
+      .concat((reading.claims || []).map((c, i) => `${i + 1}. ${c.statement}`))
+      .join('\n');
+    return {
+      kicker: 'A question, answered on the record',
+      title: reading.topicLabel || 'Your chart reading',
+      subtitle: reading.question ? `“${reading.question}”` : '',
+      rows,
+      block,
+      refLabel: 'Determinism hash',
+      refValue: String(reading.determinismHash || ''),
+      seal: reading.parsed ? String(reading.parsed.confidence) : '',
+      foot: 'Same question + chart → same answer, every run. No AI, no meter, no remedies.'
     };
   }
 
@@ -388,5 +418,5 @@
     }
   }
 
-  return { todayReceipt, claimReceipt, wrapText, modelToText, receiptCanvas, share, spokenDate, SIZE };
+  return { todayReceipt, claimReceipt, readingReceipt, wrapText, modelToText, receiptCanvas, share, spokenDate, SIZE };
 });
