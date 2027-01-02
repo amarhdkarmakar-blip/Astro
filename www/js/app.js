@@ -32,6 +32,9 @@
   const VIV = window.SatyaVivaha;  // marriage muhurta windows
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
   const CERT = window.SatyaCertainty;  // which techniques need the birth time
+  const GL = window.SatyaGlance;       // 30-second summary, moon phase, right-now windows
+  const DTL = window.SatyaDashaTimeline; // drawn dasha life-timeline
+  const SHC = window.SatyaShareCard;   // shareable kundli card (SVG -> PNG)
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -406,6 +409,16 @@
       items.map(([id, label]) => `<button class="btn sm ghost jump-chip" type="button" data-action="jump" data-value="${esc(id)}">${esc(label)}</button>`).join('') +
       `</div>`;
   }
+  /** Scroll + focus a section by full id ('today-panchang') or More key ('dasha'). */
+  function jumpTo(raw) {
+    const key = String(raw || '').replace(/[^a-z-]/g, '');
+    const target = document.getElementById(raw) || document.getElementById('more-' + key);
+    if (!target) return false;
+    if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+    if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+    return true;
+  }
+
   /** Calendar date on this device right now — the Panchang is "today", not "today at the birth place". */
   function todayLocal() {
     const d = new Date();
@@ -738,7 +751,7 @@
         + (n.name.agree ? '' : '<p class="tiny muted" style="margin-top:5px">The two tables disagree about this spelling \u2014 that is normal, and the reason both are printed rather than one chosen for you.</p>')
       : `<p class="small muted">${esc(n.name.note)}</p>`;
     const checkRow = x => `<div class="kv"><span class="k">Number ${esc(x.display)} \u2192 ${esc(x.graha)} <span class="deva">${esc(x.grahaDeva || '')}</span></span><span class="v" style="text-align:right;max-width:62%">${esc(x.line)}</span></div>`;
-    return `<div class="card">
+    return `<div class="card jump-target" id="chart-numerology">
         <div class="card-head"><h2>\u0905\u0902\u0915 \u091c\u094d\u092f\u094b\u0924\u093f\u0937 \u00b7 Numerology</h2><span class="pill">arithmetic, not astronomy</span></div>
         ${row('Janma (birth) number', n.birth)}
         ${n.destiny ? row('Bhagya (destiny) number', n.destiny) : ''}
@@ -905,7 +918,7 @@
         <div class="kv"><span class="k">Nakshatra at sunrise</span><span class="v num">${esc(p.nakshatra || '\u2014')}</span></div>
         <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${p.sunrise ? esc(p.sunrise) + ' / ' + esc(p.sunset) : 'polar day or night'}</span></div>
         <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(p.rahuKaal || '\u2014')}</span></div>` : '';
-    return `<div class="card">
+    return `<div class="card jump-target" id="today-skyat">
         <div class="card-head"><h2>\u0915\u093e\u0932 \u092f\u093e\u0924\u094d\u0930\u093e \u00b7 Sky at any moment</h2><span class="pill gold num">${esc(s.date)} ${esc(timeLocal)}</span></div>
         <div class="row wrap" style="margin-bottom:9px">
           <input id="skyAtInput" type="datetime-local" value="${esc(state.skyAt || localInputValue(s.at))}" aria-label="Moment to measure">
@@ -928,6 +941,83 @@
         ${panchangBlock}
         <p class="tiny muted" style="margin-top:8px">${esc(s.notes[0])} ${esc(s.notes[1])} Hash <code>${esc(s.determinismHash)}</code>.</p>
       </div>`;
+  }
+
+  /** The 30-second summary: cached per profile + day, factual rows only. */
+  function glanceData(c, todayBrief) {
+    const key = [profileKey(state.profile), localToday(), state.profile.birthTimeCertainty || ''].join('|');
+    if (state.glance && state.glance.key === key) return state.glance.value;
+    let value = null, error = null;
+    try {
+      const saturnRow = todayBrief && todayBrief.sky ? todayBrief.sky.find(r => r.graha === 'Saturn') : null;
+      value = GL.summarize(c, {
+        nowMs: Date.now(),
+        shadbala: shadbalaData(c),
+        yogas: yogaData(c),
+        transitLabels: todayBrief ? todayBrief.labels : [],
+        saturnFromMoon: saturnRow ? saturnRow.fromMoon : NaN,
+        certainty: state.profile.birthTimeCertainty || 'Exact'
+      });
+    } catch (err) { error = err; }
+    state.glance = { key, value, error };
+    return value;
+  }
+
+  function glanceCard(c, todayBrief) {
+    const g = glanceData(c, todayBrief);
+    if (!g) return computeError('एक दृष्टि · At a glance', state.glance && state.glance.error);
+    const rows = g.rows.map(r => `<div class="kv glance-row${r.tone ? ' ' + r.tone : ''}">
+        <span class="k">${r.deva ? `<span class="deva">${esc(r.deva)}</span> ` : ''}${esc(r.label)}</span>
+        <span class="v" style="text-align:right;max-width:62%"><strong>${esc(r.value)}</strong><br><span class="tiny muted">${esc(r.detail)}</span></span>
+      </div>`).join('');
+    return `<div class="card gold jump-target" id="today-glance">
+      <div class="card-head"><h2>एक दृष्टि · Your chart at a glance</h2><span class="pill gold">30 seconds</span></div>
+      ${rows}
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn sm primary" data-action="search-go" data-tab="chart" data-value="">Full chart</button>
+        <button class="btn sm ghost" data-action="search-go" data-tab="more" data-value="more-dasha">Dasha timeline</button>
+        <button class="btn sm ghost" data-action="search-go" data-tab="more" data-value="more-shadbala">Shadbala</button>
+        <button class="btn sm ghost" data-action="share-card">Share card</button>
+      </div>
+      <p class="tiny muted" style="margin-top:8px">${esc(g.note)} Hash <code>${esc(g.determinismHash)}</code>.</p>
+    </div>`;
+  }
+
+  /** Moon tonight + what the classical day-windows say about this minute. */
+  function windowsMoonCard(c, t) {
+    try {
+      const off = Number(state.profile.utcOffsetMinutes) || 0;
+      const win = GL.todayWindows(t.panchang, GL.localMinutes(Date.now(), off));
+      const sunRow = t.sky.find(r => r.graha === 'Sun'), moonRow = t.sky.find(r => r.graha === 'Moon');
+      const phase = (sunRow && moonRow) ? GL.moonPhase(sunRow.longitude, moonRow.longitude) : null;
+      const flag = (on, label) => on ? `<span class="pill danger">${esc(label)} · now</span>` : '';
+      const horaLine = win.hora
+        ? `${esc(win.hora.lord)} hora until ${esc(win.hora.end)} <span class="muted tiny">(${win.hora.minutesLeft} min left)</span>`
+        : (win.beforeSunrise ? 'before sunrise — the first hora begins at sunrise' : '—');
+      const chogLine = win.choghadiya
+        ? `${esc(win.choghadiya.deva)} ${esc(win.choghadiya.name)} <span class="muted tiny">· ${esc(win.choghadiya.quality)} · ${esc(win.choghadiya.period)} · until ${esc(win.choghadiya.end)}</span>`
+        : (win.beforeSunrise ? 'before sunrise — night choghadiya belongs to yesterday’s panchang' : '—');
+      const nextLine = win.nextGood
+        ? `${esc(win.nextGood.deva)} ${esc(win.nextGood.name)} at ${esc(win.nextGood.start)} <span class="muted tiny">(${esc(win.nextGood.when)}, ${esc(win.nextGood.quality)})</span>`
+        : 'no Shubh/Amrit window left today';
+      const kaal = win.kaal || {};
+      return `<div class="card jump-target" id="today-windows">
+        <div class="card-head"><h2>अभी · Right now</h2><span class="pill">${phase ? esc(phase.name) : ''}</span></div>
+        <div class="moon-flex">
+          <div class="moon-art">${phase ? GL.moonPhaseSvg(phase, 92, 'today') : ''}</div>
+          <div class="moon-facts">
+            ${phase ? `<div class="kv" style="border:0"><span class="k">Moon tonight</span><span class="v num">${esc(phase.name)} · ${esc(phase.illumination)}% lit</span></div>
+            <div class="kv" style="border:0"><span class="k">Moon age</span><span class="v num">${esc(phase.ageDays)} days since new moon</span></div>` : ''}
+          </div>
+        </div>
+        <div class="kv"><span class="k">Hora now</span><span class="v tiny">${horaLine}</span></div>
+        <div class="kv"><span class="k">Choghadiya now</span><span class="v tiny">${chogLine}</span></div>
+        <div class="kv"><span class="k">Kaal windows</span><span class="v tiny">${flag(win.inRahuKaal, 'Rahu Kaal')}${flag(win.inYamaganda, 'Yamaganda')}${flag(win.inGulika, 'Gulika')}${flag(win.inAbhijit, 'Abhijit') || '<span class="muted">none running this minute</span>'}
+          <span class="muted tiny">Rahu ${esc(kaal.rahu ? kaal.rahu.start + '–' + kaal.rahu.end : '—')} · Abhijit ${esc(kaal.abhijit ? kaal.abhijit.start + '–' + kaal.abhijit.end : '—')}</span></span></div>
+        <div class="kv"><span class="k">Next good window</span><span class="v tiny num">${nextLine}</span></div>
+        <p class="tiny muted" style="margin-top:7px">Windows are counted from today’s sunrise and sunset at ${esc(t.place)} — the same arithmetic as the Panchang card, read at this minute. A window being “good” is the classical label for the slot, not a promise about the day.</p>
+      </div>`;
+    } catch (err) { return computeError('अभी · Right now', err); }
   }
 
   function viewToday() {
@@ -973,7 +1063,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Today'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Today'], ['today-glance', 'At a glance'], ['today-windows', 'Right now'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
       <div class="card gold jump-target" id="today-top">
         <div class="row between wrap">
           <div><div class="tiny muted" style="letter-spacing:2px">\u0965 \u0926\u0948\u0928\u093f\u0915 \u0965</div>
@@ -988,6 +1078,9 @@
         </div>
         <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.</p>
       </div>
+
+      ${glanceCard(c, t)}
+      ${windowsMoonCard(c, t)}
 
       <div class="card jump-target" id="today-panchang">
         <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u00b7 Panchang today</h2><span class="pill">${esc(p.paksha || '')}</span></div>
@@ -1107,6 +1200,7 @@
           <div class="row wrap" style="gap:6px;justify-content:flex-end">
             <button class="btn sm ghost" data-action="preview-kundli">Preview kundli</button>
             <button class="btn sm ghost" data-action="chart-image">Chart image</button>
+            <button class="btn sm ghost" data-action="share-card">Share card</button>
             <button class="btn sm ghost" data-action="export-kundli">Export page</button>
             <button class="btn sm ghost" data-action="share-chart">Copy receipt</button>
             <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
@@ -1196,7 +1290,7 @@
     const pillText = y.windowed
       ? `${firmYogas} yoga · ${firmDoshas} dosha${found.length > firmYogas + firmDoshas ? ` · ${found.length - firmYogas - firmDoshas} uncertain` : ''}`
       : `${y.yogas.length} yoga · ${y.doshas.length} dosha`;
-    return `<div class="section-title">योग एवं दोष · Yogas &amp; doshas</div>
+    return `<div class="section-title jump-target" id="chart-yogas" tabindex="-1">योग एवं दोष · Yogas &amp; doshas</div>
       <div class="card">
         <div class="card-head"><h2>${found.length ? found.length + ' found in this chart' : 'No classical yoga detected'}</h2>
           <span class="pill ${y.windowed ? 'gold' : firmDoshas ? 'danger' : 'teal'}">${esc(pillText)}</span></div>
@@ -1495,6 +1589,7 @@
       <div class="row wrap" style="margin-top:10px">
         <button class="btn primary grow" data-action="save-claims">Save ${r.claims.length} claims to Ledger</button>
         <button class="btn" data-action="verify-determinism">Verify determinism</button>
+        <button class="btn" data-action="listen-reading" aria-label="Listen to this reading">🔊 Listen</button>
       </div>
       ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
@@ -2107,6 +2202,9 @@
         <div style="margin-top:9px">
           ${dd.vimsottari.chain.map(c => `<div class="kv"><span class="k">${esc(c.deva)} <em class="deva">${esc(c.level)}</em></span><span class="v num">${esc(c.lord)} · to ${new Date(c.end).toISOString().slice(0, 10)}</span></div>`).join('')}
         </div>
+        <div class="section-title" style="margin:14px 0 4px">जीवन रेखा · Your dasha timeline</div>
+        <div class="timeline-wrap">${DTL.svg(c, Date.now())}</div>
+        <p class="tiny muted" style="margin-top:5px">${esc(DTL.timeline(c, Date.now()).note)} Now: <strong>${esc(DTL.timeline(c, Date.now()).path)}</strong>.</p>
         <div class="section-title" style="margin:12px 0 4px">Next pratyantardashas</div>
         ${dd.upcoming.map(u => `<div class="kv"><span class="k">${esc(u.lord)}</span><span class="v num">${new Date(u.start).toISOString().slice(0, 10)} → ${new Date(u.end).toISOString().slice(0, 10)}</span></div>`).join('')}
       </div>
@@ -2237,6 +2335,7 @@
           <label class="field"><span>Birth date</span><input name="date" type="date" value="${esc((p.birthDateTime || '').slice(0, 10))}" required></label>
           <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}"></label>
         </div>
+        <label class="field"><span>Search ${PLACES.length} cities</span><input id="placeFilter" type="search" placeholder="Type to filter — e.g. Cuttack, Patna, Kochi" autocomplete="off"></label>
         <label class="field"><span>Place (${PLACES.length} cities)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
         <input type="hidden" name="zoneId" id="zoneId" value="${esc(zoneId)}">
         <label class="field"><span>Place name as you want it saved</span><input name="placeName" maxlength="60" value="${esc(known ? p.place : p.place || '')}" placeholder="e.g. Cuttack, Odisha"></label>
@@ -2339,10 +2438,143 @@
   function shortcutsSheet() {
     openSheet(`<div class="sheet-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
       <div class="stack">
-        ${[['1', 'Today'], ['2', 'Chart'], ['3', 'Match'], ['4', 'Ask'], ['5', 'Ledger'], ['6', 'Audit'], ['7', 'More'], ['← →', 'Walk the tab bar (when a tab is focused)'], ['Enter / Space', 'Select the focused chart house'], ['?', 'This list'], ['Esc', 'Close dialogues/sheets']].map(([k, v]) => `<div class="kv"><span class="k"><code>${esc(k)}</code></span><span class="v">${esc(v)}</span></div>`).join('')}
+        ${[['1', 'Today'], ['2', 'Chart'], ['3', 'Match'], ['4', 'Ask'], ['5', 'Ledger'], ['6', 'Audit'], ['7', 'More'], ['/ or Ctrl+K', 'Search every tool'], ['← →', 'Walk the tab bar (when a tab is focused)'], ['Enter / Space', 'Select the focused chart house'], ['?', 'This list'], ['Esc', 'Close dialogues/sheets']].map(([k, v]) => `<div class="kv"><span class="k"><code>${esc(k)}</code></span><span class="v">${esc(v)}</span></div>`).join('')}
         <p class="tiny muted">Number keys never fire while you are typing in a field.</p>
       </div>`);
   }
+
+  /* ---------------- Global search: every tool, one box ----------------
+   * The More tab is a reference shelf of fifteen sections; without search a
+   * new user must scroll a phone screen to find Shadbala. This index is the
+   * map of the whole app — tab + section id — and every entry is tested to
+   * land on a real element. */
+  const SEARCH_INDEX = [
+    ['Your chart at a glance', 'एक दृष्टि · 30-second summary: Lagna lord, Moon, dasha, strongest graha', 'today', 'today-glance', 'summary glance lagna moon dasha strongest sade sati manglik'],
+    ['Right now — hora, choghadiya, Rahu Kaal, Moon tonight', 'अभी · this minute’s classical windows and the drawn Moon phase', 'today', 'today-windows', 'hora choghadiya rahu kaal abhijit yamaganda moon phase tonight now'],
+    ['Panchang today', 'तिथि · tithi, nakshatra, yoga, karana, sunrise, Rahu Kaal', 'today', 'today-panchang', 'panchang tithi nakshatra sunrise rahu'],
+    ['The sky now (live grahas)', 'आकाश · every graha’s sign and house from Moon and Lagna', 'today', 'today-sky', 'transit sky graha live gochar'],
+    ['What changed since yesterday', 'कल से क्या बदला · sign changes and retrograde flips', 'today', 'today-changed', 'changed yesterday retrograde ingress'],
+    ['Transit flags & Sade Sati', 'गोचर संकेत · rule-named classical flags', 'today', 'today-flags', 'sade sati kantaka shani transit flags'],
+    ['Rashifal — all twelve Moon signs', 'राशिफल · the classical favourable-house table', 'today', 'today-rashifal', 'rashifal daily horoscope moon sign'],
+    ['Panchang calendar (month)', 'पंचांग पत्रिका · computed month grid with festivals', 'today', 'today-calendar', 'calendar month festival tithi grid'],
+    ['Next exact dates', 'आगे की तारीख़ें · Saturn/Jupiter contacts to the day', 'today', 'today-next', 'next dates contacts year ahead ingress'],
+    ['Sky at any moment', 'काल यात्रा · measure any date’s sky against your chart', 'today', 'today-skyat', 'time travel sky any date moment past future'],
+    ['Birth chart — all 16 vargas & 4 layouts', 'कुंडली · North, South, East Indian and sidereal wheel', 'chart', '', 'kundli chart varga d1 d9 navamsa layout north south'],
+    ['Yogas & doshas', 'योग एवं दोष · Gaja Kesari, Manglik and the rest, cited', 'chart', 'chart-yogas', 'yoga dosha manglik gaja kesari kaal sarp'],
+    ['Numerology', 'अंक ज्योतिष · birth, destiny and name numbers, worked', 'chart', 'chart-numerology', 'numerology number name janma bhagya lucky'],
+    ['Partner & Ashtakoota matching', 'मिलान · 36-guna koota by koota, no fake total', 'match', '', 'match partner ashtakoota guna manglik synastry composite'],
+    ['Marriage muhurta finder', 'विवाह मुहूर्त · benefic-lagna windows, rule by rule', 'match', '', 'marriage vivaha muhurta wedding date'],
+    ['Ask your chart (readings)', 'प्रश्न · career, marriage, finance… with rule citations', 'ask', '', 'ask reading career finance marriage question prashna'],
+    ['Prediction Ledger', 'पंजी · timestamped claims and your accuracy score', 'ledger', '', 'ledger prediction accuracy claims score'],
+    ['Reading Audit', 'परीक्षा · paste any other app’s reading, score its fear', 'audit', '', 'audit other app reading fear remedy check'],
+    ['Language', 'भाषा · English, हिन्दी, ଓଡ଼ିଆ, தமிழ், తెలుగు, বাংলা', 'more', 'more-language', 'language hindi odia tamil telugu bengali translate'],
+    ['Muhurat search', 'मुहूर्त · find a time for an occasion in the next 45 days', 'more', 'more-muhurat', 'muhurat time occasion marriage travel business'],
+    ['Festivals this year', 'पर्व · 30 computed festivals with their rules', 'more', 'more-festivals', 'festival calendar diwali holi dates'],
+    ['Transits & Sade Sati windows', 'गोचर · full gochar report and Sade Sati dates', 'more', 'more-gochar', 'gochar transit sade sati saturn jupiter'],
+    ['Year ahead + calendar export', 'वर्ष आगे · every exact contact for 12 months, .ics download', 'more', 'more-year', 'year ahead forecast calendar ics export dates'],
+    ['Birth-time certainty & sensitivity', 'जन्म समय · what survives an unknown birth time', 'more', 'more-certainty', 'unknown birth time rectification sensitivity lagna window'],
+    ['Varshphal (solar return)', 'वर्षफल · your year chart, year by year', 'more', 'more-varshphal', 'varshphal yearly solar return annual'],
+    ['Shadbala — six-fold strength', 'षड्बल · every graha against its BPHS minimum', 'more', 'more-shadbala', 'shadbala strength rupas strongest planet'],
+    ['Vimshopaka — twenty-point strength', 'विंशोपक बल · varga strength in four schemes', 'more', 'more-vimshopaka', 'vimshopaka twenty point varga strength'],
+    ['Udu dashas (Ashtottari, Shodashottari)', 'उडु दशा · conditional nakshatra dashas', 'more', 'more-udu', 'udu ashtottari shodashottari nakshatra dasha'],
+    ['KP layer', 'कृष्णमूर्ति · sub-lords, significators, ruling planets', 'more', 'more-kp', 'kp krishnamurti sub lord significator ruling'],
+    ['Dasha — five levels + life timeline', 'विंशोत्तरी दशा · drawn 120-year timeline with NOW marker', 'more', 'more-dasha', 'dasha vimshottari timeline mahadasha antardasha yogini life'],
+    ['Our promise & your data', 'संकल्प · no meter, no ads — and where your data lives', 'more', 'more-promise', 'promise pricing ads privacy data export erase']
+  ];
+
+  function searchMatches(q) {
+    const tokens = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return SEARCH_INDEX;
+    return SEARCH_INDEX.filter(entry => {
+      const hay = (entry[0] + ' ' + entry[1] + ' ' + entry[4]).toLowerCase();
+      return tokens.every(t => hay.includes(t));
+    });
+  }
+
+  function searchResultsHtml(q) {
+    const hits = searchMatches(q);
+    if (!hits.length) return '<p class="small muted" style="padding:10px 2px">No tool matches that. Try “dasha”, “muhurat”, “KP” or “festival”.</p>';
+    return hits.map(([title, sub, tab, jump]) =>
+      `<button class="search-hit" type="button" data-action="search-go" data-tab="${esc(tab)}" data-value="${esc(jump)}">
+        <span class="search-hit-title">${esc(title)}</span><span class="search-hit-sub">${esc(sub)}</span>
+      </button>`).join('');
+  }
+
+  function searchSheet() {
+    openSheet(`<div class="sheet-head"><h2>⌕ Search every tool</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <label class="field"><span>What are you looking for?</span><input id="searchInput" type="search" placeholder="dasha, muhurta, sade sati, numerology…" autocomplete="off"></label>
+      <div id="searchResults" class="search-results">${searchResultsHtml('')}</div>
+      <p class="tiny muted" style="margin-top:8px">Every result opens the real section — no dead menu items. Press <code>/</code> anywhere to come back here.</p>`);
+    const inp = document.getElementById('searchInput');
+    if (inp) inp.focus({ preventScroll: true });
+  }
+
+  function goToTool(tab, jump) {
+    closeSheet();
+    state.tab = tab || 'today';
+    render();
+    if (jump) jumpTo(jump);
+  }
+
+  /* ---------------- Share card image ---------------- */
+  function shareCardSvgText() {
+    const c = safeChart();
+    const dr = GL.dashaRunning(c, Date.now());
+    let strongest = '';
+    try { const s = shadbalaData(c); if (s && s.strongest) strongest = `${s.strongest.name} (${Math.round(s.strongest.total)} rupas)`; } catch (err) { strongest = ''; }
+    const p = state.profile;
+    return SHC.cardSvg(c, {
+      name: p.name,
+      birthLine: `${(p.birthDateTime || '').slice(0, 10)} · ${(p.birthDateTime || '').slice(11, 16)}`,
+      place: p.place || '',
+      dashaPath: dr ? `${dr.maha} / ${dr.antara}` : '',
+      dashaTo: dr ? new Date(dr.antaraEnd).toISOString().slice(0, 10) : '',
+      strongest,
+      ayanamsa: p.ayanamsa
+    });
+  }
+
+  function shareCardSheet() {
+    openSheet(`<div class="sheet-head"><h2>Share your kundli card</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <p class="tiny muted" style="margin-bottom:10px">One designed card, drawn from this exact chart — Lagna, Moon, all nine grahas, the running dasha and its receipt hash. Download it as a picture and share it anywhere.</p>
+      <div class="share-preview">${shareCardSvgText()}</div>
+      <div class="row wrap" style="margin-top:11px">
+        <button class="btn primary grow" data-action="share-card-download">Download card image</button>
+        <button class="btn" data-action="close-sheet">Close</button>
+      </div>`);
+  }
+
+  /** Rasterise any of our SVG strings (chart, share card) to a PNG download. */
+  function downloadSvgPng(svgText, filename, bg) {
+    const m = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svgText);
+    if (!m) { toast('Could not render the image'); return; }
+    const scale = 2, w = Math.round(Number(m[1]) * scale), h = Math.round(Number(m[2]) * scale);
+    let svg = svgText;
+    if (!/xmlns=/.test(svg)) svg = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+    svg = svg.replace('<svg ', `<svg width="${w}" height="${h}" `);
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('canvas');
+        ctx.fillStyle = bg || '#240A10'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        if (canvas.toBlob) canvas.toBlob(blob => {
+          if (!blob) { toast('Could not render the image'); return; }
+          downloadBlob(blob, filename);
+          toast('Image downloaded');
+        }, 'image/png');
+        else toast('Image export is not supported in this browser');
+      } catch (err) { toast('Could not render the image'); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('Could not render the image'); };
+    img.src = url;
+  }
+
 
   function download(filename, text, mime) {
     const type = mime || 'application/json';
@@ -2386,6 +2618,30 @@
         break;
       }
       case 'close-sheet': closeSheet(); break;
+      case 'open-search': searchSheet(); break;
+      case 'search-go': goToTool(el.dataset.tab, el.dataset.value); break;
+      case 'share-card': shareCardSheet(); break;
+      case 'share-card-download':
+        downloadSvgPng(shareCardSvgText(), `satya-kundli-card-${kundliSlug()}-${(state.profile.birthDateTime || '').slice(0, 10)}.png`, '#240A10');
+        break;
+      case 'listen-reading': {
+        const r = state.reading;
+        if (!r) break;
+        if (!('speechSynthesis' in window)) { toast('Speech is not available in this browser'); break; }
+        if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); toast('Stopped'); break; }
+        const text = `${r.summary} Current dasha ${r.dasha.maha} to ${r.dasha.antara}. ` +
+          r.claims.map((cl, i) => `Claim ${i + 1}. ${cl.statement}`).join(' ');
+        try {
+          const u = new window.SpeechSynthesisUtterance(text.slice(0, 1400));
+          const langMap = { en: 'en-IN', hi: 'hi-IN', od: 'or-IN', ta: 'ta-IN', te: 'te-IN', bn: 'bn-IN' };
+          let code = 'en';
+          try { code = (I18N.current && I18N.current()) || 'en'; } catch (err) { code = 'en'; }
+          u.lang = langMap[code] || 'en-IN';
+          window.speechSynthesis.speak(u);
+          toast('Reading aloud… tap Listen again to stop');
+        } catch (err) { toast('Speech is not available in this browser'); }
+        break;
+      }
       case 'style': state.chartStyle = el.dataset.value; render(); break;
       case 'derived': state.derived = el.dataset.value; state.derivedCache = null; render(); break;
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
@@ -2825,6 +3081,15 @@
         toast(`House ${state.selectedHouse} is now the Lagna view`);
       }
     }
+    // '/' and Ctrl/Cmd+K open global search (never while typing)
+    const typingNow = ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA' || ev.target.tagName === 'SELECT' || ev.target.isContentEditable);
+    const sheetNow = !document.getElementById('sheet').classList.contains('hidden');
+    if (!typingNow && !sheetNow && ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === 'k')) {
+      ev.preventDefault(); searchSheet(); return;
+    }
+    if (!typingNow && !sheetNow && ev.key === '/' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault(); searchSheet(); return;
+    }
     // digits jump between screens (1 = Today … 7 = More); never while typing or with a sheet open
     const typing = ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA' || ev.target.tagName === 'SELECT' || ev.target.isContentEditable);
     const sheetOpen = !document.getElementById('sheet').classList.contains('hidden');
@@ -2850,6 +3115,17 @@
     }
   });
   document.addEventListener('input', ev => {
+    if (ev.target.id === 'searchInput') {
+      const box = document.getElementById('searchResults');
+      if (box) box.innerHTML = searchResultsHtml(ev.target.value);
+    }
+    if (ev.target.id === 'placeFilter') {
+      const sel = document.getElementById('placeSelect');
+      if (sel) {
+        const q = String(ev.target.value || '').trim().toLowerCase();
+        Array.from(sel.options).forEach(o => { o.style.display = !q || o.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+      }
+    }
     if (ev.target.id === 'questionInput') state.question = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;

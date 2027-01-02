@@ -4,6 +4,21 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.1.0 — closing the last gaps the incumbents actually win on
+
+The engine already out-computed the big apps; what they still won on was the **first sixty seconds** and **shareability**. 1.1.0 closes those, still with no ads, no meter and no invented predictions:
+
+| Incumbent strength | Satya 1.1.0 answer |
+|---|---|
+| A paid "detailed report" or a prose paragraph tells you who you are | **एक दृष्टि · Your chart at a glance** opens the app: Lagna and its lord's exact placement, Moon sign/nakshatra/pada, Sun, the running Mahadasha/Antardasha with end dates, your strongest graha by Shadbala against its BPHS minimum, detected yogas/doshas by name, and the live Sade Sati phase — every row a measurement of the already-computed chart, stamped with its engine and a determinism hash (new `js/glance.js`) |
+| Daily horoscope prose, same for everyone under a sign | **अभी · Right now**: the drawn Moon tonight (phase, illumination %, Moon age from the Sun–Moon elongation), the hora running this minute and when it ends, the current choghadiya with its classical quality, whether Rahu Kaal/Yamaganda/Gulika/Abhijit is running *now*, and the next Shubh/Amrit window today — read off the same sunrise-anchored panchang windows, at your place |
+| Dasha printed as a paywalled table | **जीवन रेखा · the drawn dasha timeline**: the full 120-year Vimshottari as a chart whose block widths are the periods' real lengths, the current mahadasha split into antardashas on the same axis, a dashed NOW marker, and decade ticks from birth (new `js/dasha-timeline.js`) |
+| Pretty kundli screenshots that spread the app | **Share card**: one designed 1080×1350 portrait (Lagna/Moon/Sun tiles, all nine grahas, running dasha, strongest graha) carrying its own receipt hash, previewed in-app and downloadable as a PNG — the same chart facts, ready to send anywhere (new `js/sharecard.js`) |
+| Dozens of menu items, buried tools | **⌕ Search every tool** (top bar, `/` or Ctrl+K): one indexed box over all 31 tools and sections — type `dasha`, `sade sati`, `muhurat` and land on the real, focused section. The profile sheet's 123-city atlas is likewise filterable by typing |
+| Reading a report on a bus | **🔊 Listen**: Ask readings can be spoken aloud by the device (in the UI language's voice) |
+
+All of it is covered by 315 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, and a jsdom click-through of search → timeline, share-card preview, city filtering and Listen.
+
 ---
 
 ## Why this exists
@@ -147,6 +162,9 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/festival.js         # 30-festival calendar computed from tithi + solar ingress
   js/gochar.js           # Transits, Sade Sati windows, Varshphal (solar return)
   js/report.js           # Self-contained printable kundli document
+  js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
+  js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
+  js/sharecard.js        # designed 1080x1350 kundli share card (SVG -> PNG)
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
                          # Reading Audit heuristics + determinism hash
   js/ledger.js           # Local-first prediction ledger & scorecard
@@ -248,9 +266,9 @@ npm test           # node --test tests/*.test.js
 - [x] Year-ahead calendar export: a hand-written RFC 5545 .ics with stable UIDs, so the dates land in the phone's calendar and stay there across re-exports
 - [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
 - [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
-- [ ] Illustration and a designer's eye — the last place the incumbent is clearly ahead
+- [x] Illustration where it carries information: the drawn Moon tonight, the dasha life-timeline and the designed share card (pure SVG from the computed chart — no stock art)
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
-- [ ] Vernacular voice input/output
+- [x] Read readings aloud on-device (system speech in the UI language) — voice *input* still open
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers
 
 ## License
