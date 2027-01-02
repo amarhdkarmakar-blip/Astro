@@ -835,6 +835,25 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 .chart-house:focus .house-bg,
 .chart-house:focus path.house-bg { stroke: rgba(214, 164, 74, .95); stroke-width: 1.8; }
 
+/* ---- Top bar actions, search, live bars, planet inspector links ---- */
+.top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.search-btn { font-size: 21px; line-height: 1; color: var(--gold-bright); }
+.search-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left; padding: 11px 12px; border-radius: 11px;
+  border: 1px solid rgba(228,176,74,.22); background: rgba(255,255,255,.04); color: var(--text);
+}
+.search-row strong { display: block; color: var(--gold-bright); font-size: 13px; }
+.search-row span span { display: block; margin-top: 2px; }
+.live-bar { margin-top: 6px; }
+.live-bar.slim { height: 5px; margin-top: 3px; }
+.planet-btn {
+  background: none; border: 0; padding: 0; margin: 0; text-align: left;
+  font: inherit; font-weight: 700; color: inherit; cursor: pointer; min-height: 0;
+  text-decoration: underline dotted rgba(228,176,74,.55); text-underline-offset: 3px;
+}
+.planet-btn:hover { color: var(--gold-bright); }
+
 /* ---- In-app kundli preview ---- */
 .report-frame {
   width: 100%;
