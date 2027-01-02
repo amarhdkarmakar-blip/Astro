@@ -138,10 +138,14 @@ test('profiles: ledger eraseAll wipes the collection too — one wipe owns every
   PROF.list();
   PROF.add(base({ name: 'Priya' }));
   store.set('satya.todayPlace.v1', JSON.stringify({ latitude: 1, longitude: 2, utcOffsetMinutes: 0 }));
+  store.set('satya.rashiSign.v1', '3');
+  store.set('satya.rashiBasis.v1', 'Sun');
   L.eraseAll();
   assert.equal(store.has('satya.profiles.v1'), false);
   assert.equal(store.has('satya.activeProfileId.v1'), false);
   assert.equal(store.has('satya.todayPlace.v1'), false);
+  assert.equal(store.has('satya.rashiSign.v1'), false, 'pinned sign wiped too');
+  assert.equal(store.has('satya.rashiBasis.v1'), false, 'pinned basis wiped too');
   assert.equal(store.has('satya.profile.v1'), false);
 });
 

@@ -1,120 +1,128 @@
-/* Satya · स्वर · voice input (UMD, pure)
+/* Satya · आवाज़ से प्रश्न · voice input for the Ask box (UMD)
  *
- * Typing a question in Odia on a phone keyboard is slow, and speaking it is
- * what people actually do. This module is a thin, honest wrapper around the
- * browser's own speech engine — Web Speech API — and nothing else:
+ * Reading aloud shipped in 1.1; speaking the question is the other half of
+ * the same loop, and the roadmap's last unfinished accessibility item.
+ * The Web Speech API is supported in Chromium browsers and not in others,
+ * so this module is built to be absent without trace:
  *
- *  • It never records, uploads or stores anything itself. Satya has no server
- *    and makes no network call from this file.
- *  • The *browser's* engine is a different matter: on several browsers that
- *    engine is cloud-based, so the words you speak may leave the device to the
- *    browser vendor. The UI says exactly that in DISCLOSURE, and typing stays
- *    the default.
- *  • Where the API does not exist (Firefox, many Android WebViews, the APK's
- *    embedded browser), it reports `unsupported` rather than failing silently,
- *    and the app falls back to the keyboard.
+ *   · supported(win) — false means the UI says so plainly and offers typing
+ *     instead. Satya never fakes a microphone.
+ *   · transcriptFromEvent(ev) — a pure extraction: final results only, so
+ *     interim guesses never land in the question box as if they were words.
+ *   · createController(win, opts) — recognition lifecycle with the result,
+ *     error and end routed to callbacks. All browser-object access goes
+ *     through the passed window, which is how the tests drive it with a
+ *     fake recogniser in jsdom.
  *
- * The engine object is resolved at call time, not at load time, so a page can
- * install its own implementation after this file has loaded (the tests do).
+ * Disclosure, because this app's premise is receipts: in Chrome the speech
+ * service may process the audio off-device. Satya itself stores and sends
+ * nothing — the transcript lands in the same on-device question box as
+ * typing — but the button says, in the UI, that the browser's speech
+ * service is involved where it is not on-device. An app that audits other
+ * people's fine print does not hide its own.
  */
 (function (root, factory) {
-  const isNode = typeof module === 'object' && module.exports;
   const api = factory();
-  if (isNode) module.exports = api;
+  if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SatyaVoice = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  /** UI language code → the BCP-47 tag a speech engine expects. */
-  const LOCALES = {
-    en: 'en-IN', hi: 'hi-IN', od: 'or-IN', ta: 'ta-IN', te: 'te-IN', bn: 'bn-IN'
-  };
+  // UI language → BCP-47 speech tag. Same table speakText uses for output,
+  // so ears and mouth agree on the language.
+  const LANGS = { en: 'en-IN', hi: 'hi-IN', od: 'or-IN', ta: 'ta-IN', te: 'te-IN', bn: 'bn-IN' };
 
-  const DISCLOSURE = 'Voice input uses your browser\'s own speech engine. On several browsers that engine '
-    + 'is cloud-based, so the words you speak may be sent to the browser vendor — Satya itself sends nothing, '
-    + 'stores nothing and never records audio. Type instead if you would rather not.';
-
-  const UNSUPPORTED = 'This browser has no speech input. Type the question instead — everything works the same.';
-
-  function recognitionCtor() {
-    const w = typeof window !== 'undefined' ? window : null;
-    if (!w) return null;
-    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-    return typeof Ctor === 'function' ? Ctor : null;
+  function langFor(code) {
+    return LANGS[code] || 'en-IN';
   }
 
-  function supported() { return !!recognitionCtor(); }
+  function ctorOf(win) {
+    if (!win) return null;
+    return win.SpeechRecognition || win.webkitSpeechRecognition || null;
+  }
 
-  function localeFor(code) { return LOCALES[String(code || 'en').toLowerCase().slice(0, 2)] || LOCALES.en; }
+  function supported(win) {
+    return typeof ctorOf(win) === 'function';
+  }
 
   /**
-   * Start one dictation.
-   *
-   * @param {object} opts {lang, onPartial, onFinal, onError, onEnd}
-   * @returns {object|null} the recognition object, or null when there is no engine
-   *
-   * onPartial(text) is called for interim results, onFinal(text) once the engine
-   * settles on a phrase, onError(code) with 'unsupported' | the engine's own
-   * error code, and onEnd() when the session closes for any reason.
+   * Final transcript text from a SpeechRecognitionEvent-shaped object.
+   * Interim results are ignored by design; if an engine reports no
+   * isFinal flags at all, fall back to the last result so a result is
+   * never silently dropped.
    */
-  function listen(opts) {
-    const o = opts || {};
-    const Ctor = recognitionCtor();
-    if (!Ctor) {
-      if (typeof o.onError === 'function') o.onError('unsupported');
-      return null;
+  function transcriptFromEvent(ev) {
+    if (!ev || !ev.results) return '';
+    const parts = [];
+    let sawFlag = false;
+    let lastText = '';
+    for (let i = 0; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (!r) continue;
+      if ('isFinal' in r) sawFlag = true;
+      const alt = r[0];
+      const text = alt && typeof alt.transcript === 'string' ? alt.transcript.trim() : '';
+      if (!text) continue;
+      lastText = text;
+      if (r.isFinal) parts.push(text);
     }
-    let rec;
-    try {
-      rec = new Ctor();
-    } catch (err) {
-      if (typeof o.onError === 'function') o.onError('init');
-      return null;
-    }
-    rec.lang = o.lang || LOCALES.en;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    rec.continuous = false;
+    if (parts.length) return parts.join(' ').replace(/\s+/g, ' ').trim();
+    // An engine that explicitly marks results non-final is streaming
+    // interims: returning one would leak a guess into the question box.
+    // The lastText fallback is only for engines with no isFinal at all.
+    return sawFlag ? '' : lastText;
+  }
 
-    rec.onresult = ev => {
-      const results = (ev && ev.results) || [];
-      for (let i = ev && ev.resultIndex != null ? ev.resultIndex : 0; i < results.length; i++) {
-        const result = results[i];
-        const text = result && result[0] ? String(result[0].transcript || '').trim() : '';
-        if (!text) continue;
-        if (result.isFinal) {
-          if (typeof o.onFinal === 'function') o.onFinal(text);
-        } else if (typeof o.onPartial === 'function') o.onPartial(text);
+  /**
+   * opts: { lang, onFinal(text), onError(err), onEnd() }
+   * Returns { start(), stop(), active() } — start() returns false when the
+   * engine is unavailable, so the caller can explain instead of failing.
+   */
+  function createController(win, opts) {
+    const o = opts || {};
+    let rec = null;
+    let listening = false;
+    return {
+      active() { return listening; },
+      start() {
+        const Ctor = ctorOf(win);
+        if (!Ctor) return false;
+        try {
+          if (rec) { try { rec.abort(); } catch (e) { /* stale instance */ } }
+          rec = new Ctor();
+          rec.lang = o.lang || 'en-IN';
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          rec.onresult = ev => {
+            const text = transcriptFromEvent(ev);
+            if (text && typeof o.onFinal === 'function') o.onFinal(text);
+          };
+          rec.onerror = ev => {
+            listening = false;
+            if (typeof o.onError === 'function') {
+              o.onError(ev && ev.error ? String(ev.error) : 'speech error');
+            }
+          };
+          rec.onend = () => {
+            listening = false;
+            if (typeof o.onEnd === 'function') o.onEnd();
+          };
+          rec.start();
+          listening = true;
+          return true;
+        } catch (err) {
+          listening = false;
+          if (typeof o.onError === 'function') o.onError(String(err && err.message || err));
+          return false;
+        }
+      },
+      stop() {
+        if (!rec) { listening = false; return; }
+        try { rec.stop(); } catch (e) { /* already stopped */ }
+        listening = false;
       }
     };
-    rec.onerror = ev => {
-      if (typeof o.onError === 'function') o.onError((ev && ev.error) || 'error');
-    };
-    rec.onend = () => {
-      if (typeof o.onEnd === 'function') o.onEnd();
-    };
-    try {
-      rec.start();
-    } catch (err) {
-      if (typeof o.onError === 'function') o.onError('start');
-      return null;
-    }
-    return rec;
   }
 
-  /** Human-readable reason for an engine error code, in plain language. */
-  function explain(code) {
-    switch (String(code || '')) {
-      case 'unsupported': return UNSUPPORTED;
-      case 'not-allowed':
-      case 'service-not-allowed': return 'Microphone access was refused. Satya cannot ask twice — allow the microphone in the browser for this page, or type instead.';
-      case 'no-speech': return 'Nothing was heard. Tap the microphone again, or type.';
-      case 'audio-capture': return 'No microphone was found on this device.';
-      case 'network': return 'The browser\'s speech engine needed the network and could not reach it. Typing works offline.';
-      case 'aborted': return 'Listening stopped before anything was heard. Tap the microphone again, or type the question.';
-      default: return 'Speech input stopped (' + String(code || 'unknown') + '). You can type instead.';
-    }
-  }
-
-  return { LOCALES, DISCLOSURE, UNSUPPORTED, supported, localeFor, listen, explain, recognitionCtor };
+  return { LANGS, langFor, ctorOf, supported, transcriptFromEvent, createController };
 });

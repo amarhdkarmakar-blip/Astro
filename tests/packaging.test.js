@@ -86,10 +86,30 @@ test('packaging: the real index.html renders all four recently wired cards', { s
   click('[data-action="cal-prev"]');
   click('[data-action="cal-next"]');
   click('[data-action="cal-day"]:not(.blank)');
+  assert.match(screen(), /The next 30 days, as a table/, 'rashifal outlook card is present');
+  assert.match(screen(), /week avg/, 'outlook prints weekly averages');
+  assert.match(screen(), /Sign changes that move the counts/, 'outlook lists dated sign changes');
+  click('[data-action="copy-rashifal"]'); // clipboard is absent in jsdom; the fallback must not throw
 
   click('[data-tab="chart"]');
   assert.match(screen(), /Numerology/, 'numerology card is present');
   assert.match(screen(), /Janma \(birth\) number/, 'reductions printed');
+  assert.match(screen(), /Your name syllable/, 'name-syllable card is present');
+  assert.match(screen(), /All 108 name syllables/, 'the full pada table is on the card');
+  // the sample chart's Moon is Revati pada 1 (syllable De): 'Deepa' must be
+  // confirmed against the birth pada, 'Xavier' must be honestly refused
+  let namaInput = doc.getElementById('namaInput');
+  assert.ok(namaInput, 'name checker input is present');
+  namaInput.value = 'Deepa';
+  click('[data-action="nama-check"]');
+  assert.match(screen(), /Begins with your birth-Moon syllable/, 'checker confirms a name on the birth pada');
+  namaInput = doc.getElementById('namaInput');
+  namaInput.value = 'Xavier';
+  click('[data-action="nama-check"]');
+  assert.match(screen(), /No classical name syllable/, 'checker refuses a name with no syllable');
+  namaInput = doc.getElementById('namaInput');
+  click('[data-action="nama-check-profile"]');
+  assert.match(screen(), /not your birth-Moon syllable|Begins with your birth-Moon syllable/, 'profile-name check runs');
 
   click('[data-tab="match"]');
   assert.match(screen(), /Marriage muhurta/, 'marriage muhurta card is present');
@@ -97,6 +117,10 @@ test('packaging: the real index.html renders all four recently wired cards', { s
   assert.match(screen(), /\d+ days? in 3 months/, 'real windows counted');
   click('[data-action="vivaha-months"][data-value="6"]');
   assert.match(screen(), /days? in 6 months/);
+
+  click('[data-tab="more"]');
+  assert.match(screen(), /Naming the baby/, 'baby-naming muhurta purpose is offered');
+  assert.match(screen(), /First haircut/, 'mundan muhurta purpose is offered');
 
   assert.doesNotMatch(screen(), /not computed|Reason:/, 'no loader silently failed');
   assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);

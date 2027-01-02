@@ -1,102 +1,90 @@
-/**
- * Voice-input tests. Two promises are being kept here: Satya itself never
- * records or sends anything (the module is a wrapper, and the disclosure says
- * so out loud), and a browser without a speech engine gets a plain "type
- * instead", not a dead button. The engine is faked in Node so both paths are
- * testable without a microphone.
- */
+/* Voice input: transcript extraction, engine detection, controller lifecycle. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const V = require('../www/js/voice.js');
+const VOICE = require('../www/js/voice.js');
 
-test('voice: no engine is reported plainly, with a way forward', () => {
-  assert.equal(V.supported(), false, 'Node has no speech engine');
-  const seen = [];
-  const rec = V.listen({ onError: code => seen.push(code) });
-  assert.equal(rec, null);
-  assert.deepEqual(seen, ['unsupported']);
-  assert.match(V.UNSUPPORTED, /Type the question instead/);
-  assert.match(V.explain('unsupported'), /no speech input/);
+test('voice: only final results land in the transcript', () => {
+  const ev = { results: [
+    { isFinal: false, 0: { transcript: 'will my care' } },
+    { isFinal: true, 0: { transcript: 'will my career grow?' } }
+  ] };
+  assert.equal(VOICE.transcriptFromEvent(ev), 'will my career grow?');
+  const two = { results: [
+    { isFinal: true, 0: { transcript: 'first part' } },
+    { isFinal: true, 0: { transcript: 'second part' } }
+  ] };
+  assert.equal(VOICE.transcriptFromEvent(two), 'first part second part');
 });
 
-test('voice: the disclosure names the browser engine, not Satya, as the cloud risk', () => {
-  assert.match(V.DISCLOSURE, /browser's own speech engine/);
-  assert.match(V.DISCLOSURE, /cloud-based/);
-  assert.match(V.DISCLOSURE, /Satya itself sends nothing/);
-  assert.match(V.DISCLOSURE, /never records audio/);
-  assert.doesNotMatch(V.DISCLOSURE, /we (send|store|record)/i, 'no claim is made in the app\'s own name');
+test('voice: an engine with no isFinal flags still yields its last result', () => {
+  const ev = { results: [{ 0: { transcript: 'hello' } }] };
+  assert.equal(VOICE.transcriptFromEvent(ev), 'hello');
+  assert.equal(VOICE.transcriptFromEvent({ results: [] }), '');
+  assert.equal(VOICE.transcriptFromEvent(null), '');
+  assert.equal(VOICE.transcriptFromEvent({}), '');
 });
 
-test('voice: the UI language picks the engine locale', () => {
-  assert.equal(V.localeFor('en'), 'en-IN');
-  assert.equal(V.localeFor('hi'), 'hi-IN');
-  assert.equal(V.localeFor('od'), 'or-IN', 'Odia is or-IN for engines too');
-  assert.equal(V.localeFor('ta'), 'ta-IN');
-  assert.equal(V.localeFor('te'), 'te-IN');
-  assert.equal(V.localeFor('bn'), 'bn-IN');
-  assert.equal(V.localeFor('fr'), 'en-IN', 'an unknown language falls back to English India');
-  assert.equal(V.localeFor(), 'en-IN');
+test('voice: support detection covers standard and webkit constructors, nothing else', () => {
+  class Fake {}
+  assert.equal(VOICE.supported({ SpeechRecognition: Fake }), true);
+  assert.equal(VOICE.supported({ webkitSpeechRecognition: Fake }), true);
+  assert.equal(VOICE.supported({}), false);
+  assert.equal(VOICE.supported(null), false);
+  assert.equal(VOICE.supported({ SpeechRecognition: 'nope' }), false);
 });
 
-test('voice: interim results fill as you speak, the final one settles', () => {
+test('voice: language tags follow the UI language, English is the fallback', () => {
+  assert.equal(VOICE.langFor('hi'), 'hi-IN');
+  assert.equal(VOICE.langFor('od'), 'or-IN');
+  assert.equal(VOICE.langFor('ta'), 'ta-IN');
+  assert.equal(VOICE.langFor('xx'), 'en-IN');
+  assert.equal(VOICE.langFor(undefined), 'en-IN');
+});
+
+test('voice: controller drives a recogniser and routes final text, errors and end', () => {
+  const instances = [];
   class FakeRec {
-    constructor() { FakeRec.last = this; this.started = false; }
+    constructor() { instances.push(this); this.stopped = false; }
     start() { this.started = true; }
-    emit(text, isFinal) {
-      this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal })] });
-    }
+    stop() { this.stopped = true; }
+    abort() {}
   }
-  global.window = { SpeechRecognition: FakeRec };
-  try {
-    assert.equal(V.supported(), true);
-    const partials = [], finals = [];
-    const rec = V.listen({ lang: 'hi-IN', onPartial: t => partials.push(t), onFinal: t => finals.push(t) });
-    assert.ok(rec instanceof FakeRec);
-    assert.equal(rec.started, true, 'listening actually started');
-    assert.equal(rec.lang, 'hi-IN');
-    assert.equal(rec.interimResults, true);
-    rec.emit('मेरा', false);
-    rec.emit('मेरा करियर', false);
-    rec.emit('मेरा करियर कैसा रहेगा', true);
-    assert.deepEqual(partials, ['मेरा', 'मेरा करियर']);
-    assert.deepEqual(finals, ['मेरा करियर कैसा रहेगा']);
-    // a blank transcript is never passed on as an answer
-    rec.emit('   ', true);
-    assert.equal(finals.length, 1);
-    // engine errors and the end of the session are reported, not swallowed
-    const errors = [];
-    let ended = 0;
-    const outro = V.listen({ onError: c => errors.push(c), onEnd: () => ended++ });
-    outro.onerror({ error: 'not-allowed' });
-    assert.deepEqual(errors, ['not-allowed']);
-    assert.equal(ended, 0, 'a permission error does not by itself end the session');
-    outro.onend();
-    assert.equal(ended, 1, 'the session end is reported once');
-  } finally {
-    delete global.window;
-  }
+  const finals = [], errors = [];
+  let ended = 0;
+  const win = { SpeechRecognition: FakeRec };
+  const ctrl = VOICE.createController(win, {
+    lang: 'hi-IN',
+    onFinal: t => finals.push(t),
+    onError: e => errors.push(e),
+    onEnd: () => { ended++; }
+  });
+  assert.equal(ctrl.active(), false);
+  assert.equal(ctrl.start(), true);
+  assert.equal(ctrl.active(), true);
+  const rec = instances[0];
+  assert.equal(rec.lang, 'hi-IN');
+  assert.equal(rec.interimResults, false);
+  assert.equal(rec.maxAlternatives, 1);
+
+  rec.onresult({ results: [{ isFinal: false, 0: { transcript: 'part' } }] });
+  assert.deepEqual(finals, [], 'interim guesses never reach the question box');
+  rec.onresult({ results: [{ isFinal: true, 0: { transcript: 'नमस्ते दुनिया' } }] });
+  assert.deepEqual(finals, ['नमस्ते दुनिया']);
+
+  rec.onerror({ error: 'not-allowed' });
+  assert.deepEqual(errors, ['not-allowed']);
+  assert.equal(ctrl.active(), false);
+  rec.onend();
+  assert.equal(ended, 1);
+
+  ctrl.start();
+  ctrl.stop();
+  assert.equal(instances[1].stopped, true);
 });
 
-test('voice: a hostile engine is a message, never a crash', () => {
-  class Broken { start() { throw new Error('nope'); } }
-  global.window = { webkitSpeechRecognition: Broken };
-  try {
-    const codes = [];
-    assert.equal(V.listen({ onError: c => codes.push(c) }), null);
-    assert.deepEqual(codes, ['start']);
-    // and a constructor that throws is handled the same way
-    global.window = { SpeechRecognition: function Bad() { throw new Error('denied'); } };
-    codes.length = 0;
-    assert.equal(V.listen({ onError: c => codes.push(c) }), null);
-    assert.deepEqual(codes, ['init']);
-  } finally {
-    delete global.window;
-  }
-  // every error code gets a sentence a person can act on
-  for (const code of ['not-allowed', 'no-speech', 'audio-capture', 'network', 'aborted', 'mystery']) {
-    const text = V.explain(code);
-    assert.ok(text.length > 25, code + ' is explained');
-    assert.match(text, /[.!]$/, code + ' reads as a sentence');
-  }
-  assert.match(V.explain('not-allowed'), /Microphone access/, 'the permission refusal is named, not shrugged at');
+test('voice: no engine means start() declines instead of throwing', () => {
+  const ctrl = VOICE.createController({}, { onError: () => assert.fail('should not error') });
+  assert.equal(ctrl.start(), false);
+  assert.equal(ctrl.active(), false);
+  ctrl.stop(); // must not throw with no recogniser
 });

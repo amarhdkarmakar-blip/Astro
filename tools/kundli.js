@@ -5,10 +5,10 @@
  *   node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
  *
  * Options: --date YYYY-MM-DD  --time HH:MM  --lat  --lon  --tz +05:30
- *          --ayanamsa Lahiri|Raman|KP|Sayan  --topic career|marriage|finance|home|wellbeing
+ *          --ayanamsa Lahiri|Raman|KP|Sayan  --topic career|marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general
  *          --certainty "Exact"|"±15 min"|"Unknown"  --name  --json
  *          --when marriage|griha|business|travel|study|property|vehicle|job|medical|naming
- *          --when-days 90  --when-from YYYY-MM-DD  --when-ics out.ics
+ *          --when-days 180  --when-from YYYY-MM-DD  --when-ics out.ics
  */
 const fs = require('fs');
 const E = require('../www/js/ephemeris.js');
@@ -47,14 +47,10 @@ if (args.help || !args.date || !args.time || args.lat === undefined || args.lon 
 
   node tools/kundli.js --date 1996-05-14 --time 06:35 \\
     --lat 20.2961 --lon 85.8245 --tz +05:30 [--ayanamsa Lahiri] \\
-    [--topic career|marriage|finance|home|wellbeing] [--certainty "Exact"] \\
-    [--name "Your name"] [--json] \\
-    [--when marriage|griha|business|travel|study|property|vehicle|job|medical|naming] \\
-    [--when-days 180] [--when-from YYYY-MM-DD] [--when-ics out.ics]
+    [--topic career|marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general] [--certainty "Exact"] \\
+    [--name "Your name"] [--json]
 
 --tz is the UTC offset of the birth place at birth time, e.g. +05:30 for India.
---when runs the When desk for this kundli and prints the windows it would offer,
-with the screens that refused the days it did not.
 `);
   process.exit(args.help ? 0 : 1);
 }
@@ -119,19 +115,19 @@ if (args.when) {
   const from = String(args['when-from'] || new Date(now + tz * 60000).toISOString().slice(0, 10));
   const res = WHEN.find({
     purpose, from, days, latitude: profile.latitude, longitude: profile.longitude,
-    utcOffsetMinutes: tz, ayanamsa: profile.ayanamsa, chart, limit: 6
+    utcOffsetMinutes: tz, ayanamsa: profile.ayanamsa, chart, nowMs: now, limit: 6
   });
   const spec = res.purposeSpec;
   console.log(`\n${line}\n  WHEN DESK · ${res.purposeLabel} · ${res.from} → ${res.to}\n${line}`);
   console.log(`  Personal to this kundli: janma nakshatra ${res.janmaNakshatra}, Moon in ${res.janmaSign}.`);
   console.log(`  Screens: nakshatra [${spec.nakshatras.length}], tithi [${spec.tithiClasses.join('/')}], vara [${spec.weekdays.join(', ')}],`);
-  console.log(`           lagna [${spec.lagnas.join(', ')}] holding a benefic, kaal, and the tara at that minute.`);
-  console.log(`  ${res.accepted} of ${res.scanned} days passed the day screens; ${res.rejectedTotal} refused.`);
+  console.log('           lagna holding a benefic, kaal, and the tara counted at that minute.');
+  console.log(`  ${res.accepted} of ${res.scanned} days passed the day screens; ${res.rejectedTotal} refusals logged.`);
   if (res.windows.length) {
-    console.log('\n  Ranked windows (screens passed, then factors ranked — score = Σ factors)');
+    console.log('\n  Ranked windows (score = sum of the factors printed below)');
     for (const w of res.windows) {
-      console.log(`\n  ${w.date} ${w.weekday.slice(0, 3)} ${w.from}–${w.to} (${w.minutes} min) · score ${w.score} ${w.quality.label}`);
-      console.log(`    ${w.lagnaSign} rising with ${w.benefics.join(', ')} · ${w.choghadiya.name} ${w.choghadiya.quality} · ${w.nakshatra} · ${w.tithi}`);
+      console.log(`\n  ${w.date} ${String(w.weekday).slice(0, 3)} ${w.from}–${w.to} (${w.minutes} min) · score ${w.score} ${w.quality && w.quality.label ? w.quality.label : ''}`);
+      console.log(`    ${w.lagnaSign} rising with ${(w.benefics || []).join(', ')} · ${w.choghadiya.name} ${w.choghadiya.quality} · ${w.nakshatra} · ${w.tithi}`);
       console.log(`    tara ${w.tara.name} (${w.tara.count}) from janma ${res.janmaNakshatra} · dasha ${w.dasha ? w.dasha.maha + '/' + w.dasha.antar : '—'} · Moon in house ${w.moonHouse}`);
       const plus = w.factors.filter(f => f.points > 0).map(f => `+${f.points} ${f.label}`).join(' · ');
       const minus = w.factors.filter(f => f.points < 0).map(f => `${f.points} ${f.label}`).join(' · ');
@@ -140,10 +136,10 @@ if (args.when) {
     if (args['when-ics']) {
       const file = String(args['when-ics']);
       fs.writeFileSync(file, WHEN.toICS(res, { name: profile.name }), 'utf8');
-      console.log(`\n  Calendar written to ${file} (${res.windows.length} events, 30-minute reminders)`);
+      console.log(`\n  Calendar written to ${file} (${res.windows.length} events)`);
     }
   } else {
-    console.log('  No window in this range passes all six screens for this kundli.');
+    console.log('  No window in this range passes every screen for this kundli.');
     console.log('  Widening the range is the honest answer; lowering a screen is not.');
   }
   if (res.rejectedByScreen.length) {
@@ -153,7 +149,7 @@ if (args.when) {
   console.log(`\n  Electional timing, not a prediction. Hash ${res.determinismHash}.`);
 }
 
-const topics = args.topic ? [args.topic] : ['career', 'marriage', 'finance', 'home', 'wellbeing'];
+const topics = args.topic ? [args.topic] : Object.keys(V.TOPICS);
 console.log(`\n${line}\n  READINGS · every line cites a chart fact + rule ID\n${line}`);
 for (const topic of topics) {
   if (!V.TOPICS[topic]) { console.error(`Unknown topic "${topic}"`); process.exit(1); }

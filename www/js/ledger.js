@@ -27,6 +27,7 @@
 
   const PARTNER_KEY = 'satya.partner.v1';
   const JOURNAL_KEY = 'satya.journal.v1';
+  const INTENTIONS_KEY = 'satya.intentions.v1';
 
   function getProfile() { return read(PROFILE_KEY, null); }
   function getPartner() { return read(PARTNER_KEY, null); }
@@ -83,9 +84,142 @@
     // "current place for Today" coordinates are all facts about a person.
     // This function is the app's one promised wipe, so it owns those keys too;
     // a new kind of stored personal data must never hide behind a second path.
-    [PROFILE_KEY, PARTNER_KEY, KEY, JOURNAL_KEY,
-     'satya.profiles.v1', 'satya.activeProfileId.v1', 'satya.todayPlace.v1'].forEach(k => localStorage.removeItem(k));
+    [PROFILE_KEY, PARTNER_KEY, KEY, JOURNAL_KEY, INTENTIONS_KEY,
+     'satya.profiles.v1', 'satya.activeProfileId.v1', 'satya.todayPlace.v1',
+     'satya.rashiSign.v1', 'satya.rashiBasis.v1', 'satya.reminders.v1'].forEach(k => localStorage.removeItem(k));
     return true;
+  }
+
+  /* ---------------- Reading plans / observable intentions ----------------
+   * A chart reading can offer context, but "something good will happen" is not
+   * a falsifiable claim. A reading plan belongs to the user instead: one action,
+   * one observable result and one review date. These records are deliberately
+   * stored separately from prediction claims so a completed personal goal can
+   * never inflate the app's astrology accuracy score.
+   */
+  const INTENTION_STATUSES = ['pending', 'completed', 'not_completed'];
+
+  function validIntentionDate(value) {
+    const date = String(value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const parsed = new Date(date + 'T00:00:00Z');
+    if (!isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return null;
+    return date;
+  }
+
+  function intentionHash(value) {
+    const text = String(value || '');
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(16).padStart(8, '0');
+  }
+
+  function cleanIntentionText(value, max, label) {
+    const text = String(value == null ? '' : value).trim().replace(/\s+/g, ' ');
+    if (text.length < 3) throw new Error(label + ' needs at least 3 characters');
+    if (text.length > max) throw new Error(label + ' must be ' + max + ' characters or fewer');
+    return text;
+  }
+
+  /** Validate and normalise a plan without touching storage. */
+  function normaliseIntention(input) {
+    if (!input || typeof input !== 'object') throw new Error('Reading plan details are required');
+    const action = cleanIntentionText(input.action, 240, 'What will you do?');
+    const evidence = cleanIntentionText(input.evidence, 280, 'Observable evidence');
+    const reviewDate = validIntentionDate(input.reviewDate);
+    if (!reviewDate) throw new Error('Choose a real review date');
+    const topic = String(input.topic || 'general').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'general';
+    const readingHash = /^[0-9a-f]{8}$/i.test(String(input.readingHash || ''))
+      ? String(input.readingHash).toLowerCase() : 'manual';
+    const profileName = String(input.profileName || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const profileKey = String(input.profileKey || '').slice(0, 500);
+    return {
+      id: 'plan-' + intentionHash(JSON.stringify([readingHash, topic, action, evidence, reviewDate, profileKey])),
+      kind: 'reading-plan', topic, readingHash, action, evidence, reviewDate, profileName, profileKey
+    };
+  }
+
+  function getIntentions() {
+    const list = read(INTENTIONS_KEY, []);
+    return Array.isArray(list) ? list : [];
+  }
+  function saveIntentions(list) { return write(INTENTIONS_KEY, list); }
+
+  /**
+   * Save one observable intention. Re-saving the same reading + action + evidence
+   * + review date is idempotent; editing any part creates a distinct plan.
+   * options.today and options.createdAt make the operation testable.
+   */
+  function addIntention(input, options) {
+    const opts = options || {};
+    const plan = normaliseIntention(input);
+    const today = validIntentionDate(opts.today) || new Date().toISOString().slice(0, 10);
+    if (plan.reviewDate < today) throw new Error('Choose a review date today or later');
+    const existing = getIntentions().find(e => e.id === plan.id);
+    if (existing) return existing;
+    const createdAt = String(opts.createdAt || new Date().toISOString());
+    const record = Object.assign(plan, {
+      status: 'pending', resolutionNote: '', createdAt, resolvedAt: null
+    });
+    const list = getIntentions();
+    list.push(record);
+    list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    saveIntentions(list);
+    return record;
+  }
+
+  function resolveIntention(id, status, note) {
+    if (!INTENTION_STATUSES.includes(status)) return getIntentions();
+    const cleanNote = String(note == null ? '' : note).trim().slice(0, 500);
+    if (status !== 'pending' && cleanNote.length < 3) {
+      throw new Error('Add a short note about what actually happened');
+    }
+    const list = getIntentions().map(e => e.id === id ? Object.assign({}, e, {
+      status,
+      resolutionNote: status === 'pending' ? '' : cleanNote,
+      resolvedAt: status === 'pending' ? null : new Date().toISOString()
+    }) : e);
+    saveIntentions(list);
+    return list;
+  }
+
+  function removeIntention(id) {
+    const list = getIntentions().filter(e => e.id !== id);
+    saveIntentions(list);
+    return list;
+  }
+  function clearIntentions() { saveIntentions([]); return []; }
+
+  /** Merge plans from a full Satya backup without trusting malformed records. */
+  function importIntentions(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    const incoming = Array.isArray(parsed) ? parsed : (parsed && parsed.intentions);
+    if (!Array.isArray(incoming)) return { added: 0, total: getIntentions().length, rejected: 0 };
+    const list = getIntentions();
+    const existing = new Set(list.map(e => e.id));
+    let added = 0, rejected = 0;
+    for (const raw of incoming) {
+      try {
+        if (!raw || typeof raw !== 'object') throw new Error('not an object');
+        const plan = normaliseIntention(raw);
+        const id = typeof raw.id === 'string' && /^[a-zA-Z0-9_-]{1,90}$/.test(raw.id) ? raw.id : plan.id;
+        if (existing.has(id)) continue;
+        const status = INTENTION_STATUSES.includes(raw.status) ? raw.status : 'pending';
+        list.push(Object.assign(plan, {
+          id, status,
+          resolutionNote: String(raw.resolutionNote || '').trim().slice(0, 500),
+          createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+          resolvedAt: typeof raw.resolvedAt === 'string' ? raw.resolvedAt : null
+        }));
+        existing.add(id); added++;
+      } catch (_) { rejected++; }
+    }
+    list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    saveIntentions(list);
+    return { added, total: list.length, rejected };
   }
 
   /* ---------------- Daily check-in journal ----------------
@@ -194,7 +328,10 @@
   }
 
   function exportEntries() {
-    return JSON.stringify({ app: 'Satya', version: 1, exportedAt: new Date().toISOString(), entries: getEntries() }, null, 2);
+    return JSON.stringify({
+      app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
+      entries: getEntries(), intentions: getIntentions()
+    }, null, 2);
   }
 
   function scorecard() {
@@ -225,5 +362,12 @@
     };
   }
 
-  return { getProfile, saveProfile, getPartner, savePartner, getEntries, addClaims, resolve, remove, clear, eraseAll, importEntries, exportEntries, scorecard, getJournal, addJournal, journalFor, removeJournal, clearJournal, importJournal, streak, MOODS, JOURNAL_KEY };
+  return {
+    getProfile, saveProfile, getPartner, savePartner,
+    getEntries, addClaims, resolve, remove, clear, eraseAll, importEntries, exportEntries, scorecard,
+    getIntentions, addIntention, resolveIntention, removeIntention, clearIntentions, importIntentions,
+    normaliseIntention, validIntentionDate, INTENTION_STATUSES, INTENTIONS_KEY,
+    getJournal, addJournal, journalFor, removeJournal, clearJournal, importJournal, streak, addDays,
+    MOODS, JOURNAL_KEY
+  };
 });
