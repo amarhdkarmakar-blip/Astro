@@ -220,9 +220,89 @@
     return s / 2;
   }
 
+  /* ---------------- Synastry wheel: two skies, one circle ---------------- */
+  const escXml = s => String(s == null ? '' : s)
+    .replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch]));
+
+  /**
+   * A sidereal wheel carrying two charts at once: the chart whose ascendant
+   * orients the wheel innermost, the other chart on the ring outside it, and
+   * caller-supplied cross-aspect chords inside. Pure geometry — longitudes
+   * in, SVG out; nothing here decides which aspects exist (synastry.js does).
+   *
+   * Glyphs that would collide (< 6° apart within one ring) are nudged
+   * clockwise along their own ring so every graha stays readable; chords
+   * always join the true longitudes. Chord opacity encodes the orb: the
+   * tighter the contact, the stronger the line.
+   *
+   * @param {object} o {ascendant, size, title, ascLabel, signShorts[12],
+   *   houseLabels[12], rings:[{color, planets:[{abbr, longitude, retrograde}]}],
+   *   chords:[{aLon, bLon, key, orb}]}
+   */
+  function synastryWheel(o) {
+    const opts = o || {};
+    const asc = Number(opts.ascendant);
+    if (!isFinite(asc)) throw new Error('synastryWheel needs an ascendant longitude');
+    const rings = opts.rings || [];
+    if (!rings.length) throw new Error('synastryWheel needs at least one ring of grahas');
+    const geo = wheelGeometry(opts.size || 340);
+    const { cx, cy, rOuter, rRing, rGlyph, rAspect } = geo;
+    const ringRadii = [rGlyph - 14, rRing - 12, rGlyph - 38];
+    const radiusOf = i => ringRadii[Math.min(i, ringRadii.length - 1)];
+    const f1 = n => n.toFixed(1);
+    let body = '';
+    // sign ring + house numbers, oriented by the inner chart's ascendant
+    for (let sign = 0; sign < 12; sign++) {
+      body += `<path d="${wheelSector(sign * 30, sign * 30 + 30, rRing, rOuter, asc, geo)}" fill="${sign % 2 ? 'rgba(255,252,244,.42)' : 'rgba(255,244,224,.62)'}" stroke="rgba(140,45,34,.45)"/>`;
+      const lab = wheelPoint(sign * 30 + 15, asc, (rRing + rOuter) / 2 - 1, geo);
+      const h = houseOf(sign * 30 + 15, asc);
+      const num = wheelPoint(sign * 30 + 4, asc, rRing - 9, geo);
+      const hLab = opts.houseLabels && opts.houseLabels[h - 1] != null ? opts.houseLabels[h - 1] : h;
+      body += `<text class="house-num" x="${f1(lab.x)}" y="${f1(lab.y + 3)}" text-anchor="middle" font-size="8">${escXml(opts.signShorts && opts.signShorts[sign] != null ? opts.signShorts[sign] : sgGlyph(sign))}</text>`
+        + `<text class="house-sign" x="${f1(num.x)}" y="${f1(num.y + 3)}" text-anchor="middle" font-size="8.5">${escXml(hLab)}</text>`;
+    }
+    body += `<circle cx="${cx}" cy="${cy}" r="${rRing}" fill="none" stroke="rgba(140,45,34,.4)"/>`
+      + `<circle cx="${cx}" cy="${cy}" r="${rAspect - 10}" fill="none" stroke="rgba(140,45,34,.16)" stroke-dasharray="2 4"/>`;
+    // chords first, glyphs on top; tighter orb → stronger line
+    for (const ch of (opts.chords || [])) {
+      if (!isFinite(ch.aLon) || !isFinite(ch.bLon)) continue;
+      const a = wheelPoint(ch.aLon, asc, rAspect, geo);
+      const b = wheelPoint(ch.bLon, asc, rAspect, geo);
+      const orb = isFinite(ch.orb) ? Math.max(0, Math.min(10, ch.orb)) : 5;
+      const op = (1 - (orb / 10) * 0.55).toFixed(2);
+      const key = String(ch.key || 'conjunction').replace(/[^a-z-]/g, '') || 'conjunction';
+      body += `<line class="aspect aspect-${key}" stroke-opacity="${op}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`;
+    }
+    // glyphs per ring, nudged clockwise along the ring when they would collide
+    rings.forEach((ring, ri) => {
+      const baseR = radiusOf(ri);
+      const placed = (ring.planets || []).slice().sort((x, y) => x.longitude - y.longitude);
+      let prevShown = null;
+      for (const p of placed) {
+        if (!isFinite(p.longitude)) continue;
+        let shown = mod(p.longitude, 360);
+        if (prevShown !== null && mod(shown - prevShown, 360) < 6) shown = mod(prevShown + 6, 360);
+        prevShown = shown;
+        const pt = wheelPoint(shown, asc, baseR, geo);
+        const label = `${p.abbr || p.name || '?'}${p.retrograde ? '℞' : ''}`;
+        body += `<g><circle cx="${f1(pt.x)}" cy="${f1(pt.y)}" r="11" fill="rgba(255,252,244,.88)" stroke="${escXml(ring.color || '#8C2D22')}" stroke-width="1.2"/>`
+          + `<text x="${f1(pt.x)}" y="${f1(pt.y + 2.6)}" text-anchor="middle" font-size="7.6" font-weight="700" fill="${escXml(ring.color || '#8C2D22')}">${escXml(label)}</text></g>`;
+      }
+    });
+    // ascendant marker, nine o'clock
+    const ascOut = wheelPoint(asc, asc, rOuter, geo);
+    const ascIn = wheelPoint(asc, asc, rRing, geo);
+    body += `<line x1="${f1(ascOut.x)}" y1="${f1(ascOut.y)}" x2="${f1(ascIn.x)}" y2="${f1(ascIn.y)}" stroke="rgba(214,164,74,.95)" stroke-width="2.2"/>`
+      + `<text class="house-sign" x="${f1(ascOut.x - 6)}" y="${f1(ascOut.y - 6)}" text-anchor="start" font-size="8">${escXml(opts.ascLabel || 'Asc')}</text>`;
+    const title = opts.title || 'Synastry wheel';
+    return `<svg viewBox="0 0 ${geo.size} ${geo.size}" role="img" aria-label="${escXml(title)}"><title>${escXml(title)}</title>${body}</svg>`;
+  }
+
+  const sgGlyph = sign => ['Ar', 'Ta', 'Ge', 'Cn', 'Le', 'Vi', 'Li', 'Sc', 'Sg', 'Cp', 'Aq', 'Pi'][mod(sign, 12)];
+
   return {
     STYLES, SOUTH_CELL, ASPECT_SET,
     southCells, eastCells, wheelGeometry, wheelPoint, wheelSector,
-    aspects, separation, houseOf, polygonArea
+    aspects, separation, houseOf, polygonArea, synastryWheel
   };
 });
