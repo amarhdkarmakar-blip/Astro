@@ -140,5 +140,35 @@
     return result;
   }
 
-  return { brief, localDate, houseFrom, hash, GRAHAS, DEVA };
+  /**
+   * The Moon's phase at an instant, from the Sun–Moon elongation alone:
+   * illumination = (1 − cos elongation) / 2, the same identity the sky
+   * explorer already used. Phase names are the ordinary astronomical ones,
+   * bucketed by elongation — an approximation stated as a bucket edge
+   * (±15°), never dressed up as a tithi (the panchang carries the tithi;
+   * this carries what fraction of the disc is lit and which side).
+   */
+  function moonPhase(sunLongitude, moonLongitude) {
+    const elongation = mod(moonLongitude - sunLongitude, 360);
+    const illumination = Math.round((1 - Math.cos(elongation * Math.PI / 180)) / 2 * 1000) / 10;
+    const waxing = elongation < 180;
+    const name = elongation < 15 || elongation >= 345 ? 'New Moon'
+      : elongation < 75 ? 'Waxing crescent'
+      : elongation < 105 ? 'First quarter'
+      : elongation < 165 ? 'Waxing gibbous'
+      : elongation < 195 ? 'Full Moon'
+      : elongation < 255 ? 'Waning gibbous'
+      : elongation < 285 ? 'Last quarter'
+      : 'Waning crescent';
+    return { elongation: Math.round(elongation * 100) / 100, illumination, waxing, name };
+  }
+
+  /** The phase at an instant, from the same ephemeris as the rest of the sky. */
+  function moonPhaseAt(atMs, ayanamsa) {
+    const at = isFinite(atMs) ? atMs : Date.now();
+    const pos = G.positionsAt(at, ayanamsa || 'Lahiri').positions;
+    return moonPhase(pos.Sun.longitude, pos.Moon.longitude);
+  }
+
+  return { brief, localDate, houseFrom, hash, moonPhase, moonPhaseAt, GRAHAS, DEVA };
 });

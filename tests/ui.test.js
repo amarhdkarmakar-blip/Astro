@@ -953,7 +953,8 @@ if (JSDOM) {
     assert.match(t, /Your birth profile/, 'profile listed');
     assert.match(t, /Saved partner/, 'the partner is listed as stored data');
     assert.match(t, /satya\.partner\.v1/, 'the actual keys are named');
-    assert.match(t, /Erase everything” deletes the three that say anything about a person|deletes the three/, 'the erase promise is stated');
+    assert.match(t, /satya\.profiles\.v1/, 'the family-kundli collection key is named too');
+    assert.match(t, /Erase everything” deletes every key that says anything about a person/, 'the erase promise is stated for every personal key, not just three');
     assert.deepEqual(b.errors, []);
   });
 
