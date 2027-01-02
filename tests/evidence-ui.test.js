@@ -23,6 +23,10 @@ function boot(opts) {
   const dom = new JSDOM(html, { url: 'http://localhost:8080/', runScripts: 'outside-only', virtualConsole: vc });
   const { window } = dom;
   window.confirm = () => true;
+  // Pin the clock: the dome is drawn for "now", so a minute boundary landing
+  // between two renders would change its hash and make the toggle-back
+  // assertion flaky. A fixed instant also makes the test replayable.
+  window.Date.now = () => Date.UTC(2027, 0, 2, 8, 30, 0);
   if (opts && opts.storage) for (const [k, v] of Object.entries(opts.storage)) {
     window.localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
   }
