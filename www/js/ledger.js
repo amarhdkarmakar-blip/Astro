@@ -79,7 +79,12 @@
    */
   function eraseAll() {
     if (typeof localStorage === 'undefined') return false;
-    [PROFILE_KEY, PARTNER_KEY, KEY, JOURNAL_KEY].forEach(k => localStorage.removeItem(k));
+    // The family-kundli collection (profiles.js), daily check-ins, and the
+    // "current place for Today" coordinates are all facts about a person.
+    // This function is the app's one promised wipe, so it owns those keys too;
+    // a new kind of stored personal data must never hide behind a second path.
+    [PROFILE_KEY, PARTNER_KEY, KEY, JOURNAL_KEY,
+     'satya.profiles.v1', 'satya.activeProfileId.v1', 'satya.todayPlace.v1'].forEach(k => localStorage.removeItem(k));
     return true;
   }
 

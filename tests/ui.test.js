@@ -957,7 +957,9 @@ if (JSDOM) {
     assert.match(t, /Your birth profile/, 'profile listed');
     assert.match(t, /Saved partner/, 'the partner is listed as stored data');
     assert.match(t, /satya\.partner\.v1/, 'the actual keys are named');
-    assert.match(t, /Erase everything” deletes the (three|four) that say anything about a person|deletes the (three|four)/, 'the erase promise is stated');
+    assert.match(t, /satya\.profiles\.v1/, 'the family-kundli collection key is named too');
+    assert.match(t, /satya\.journal\.v1/, 'daily check-ins are itemised too');
+    assert.match(t, /Erase everything” deletes every key that says anything about a person/, 'the erase promise is stated for every personal key');
     assert.deepEqual(b.errors, []);
   });
 
@@ -1060,12 +1062,15 @@ if (JSDOM) {
     assert.match(screen(), /imported claim/);
   });
 
-  test('ui: erase everything resets profile and ledger', () => {
+  test('ui: erase everything resets profile, partner and ledger', () => {
     const { doc, window, click } = boot();
+    window.SatyaLedger.savePartner({ name: 'Private partner', birthDateTime: '2000-01-01T12:00' });
     click('[data-tab="more"]');
     click('[data-action="wipe-all"]');
     assert.equal(window.SatyaLedger.getEntries().length, 0);
     assert.equal(window.localStorage.getItem('satya.profile.v1'), null);
+    assert.equal(window.localStorage.getItem('satya.partner.v1'), null);
+    assert.equal(window.SatyaLedger.getPartner(), null);
   });
 
 /* ---------------- finish & accessibility pass ---------------- */

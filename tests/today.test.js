@@ -111,6 +111,32 @@ test('today: the local date follows the offset, including across midnight', () =
   assert.equal(T.localDate(Date.UTC(2026, 11, 31, 20, 0), 780), '2027-01-01');
 });
 
+test('today: moonPhase is the elongation identity, bucketed honestly', () => {
+  // elongation 0 = new (0% lit), 90 = first quarter (50%), 180 = full (100%),
+  // 270 = last quarter (50%); waxing below 180, waning above.
+  const at = (elong) => T.moonPhase(10, 10 + elong);
+  assert.deepEqual([at(0).illumination, at(0).name, at(0).waxing], [0, 'New Moon', true]);
+  assert.deepEqual([at(90).illumination, at(90).name], [50, 'First quarter']);
+  assert.deepEqual([at(180).illumination, at(180).name, at(180).waxing], [100, 'Full Moon', false]);
+  assert.deepEqual([at(270).illumination, at(270).name, at(270).waxing], [50, 'Last quarter', false]);
+  assert.equal(at(45).name, 'Waxing crescent');
+  assert.equal(at(135).name, 'Waxing gibbous');
+  assert.equal(at(225).name, 'Waning gibbous');
+  assert.equal(at(315).name, 'Waning crescent');
+  // illumination is symmetric and monotonic out to full — no invented shape
+  assert.equal(at(60).illumination, at(300).illumination);
+  assert.ok(at(120).illumination > at(60).illumination);
+  assert.ok(at(179).illumination > 99);
+});
+
+test('today: moonPhaseAt agrees with the ephemeris sky at the same instant', () => {
+  const ph = T.moonPhaseAt(AT, 'Lahiri');
+  const pos = E.siderealPositions(E.julianDay(AT), 'Lahiri');
+  const elong = mod(pos.Moon - pos.Sun, 360);
+  assert.ok(Math.abs(ph.elongation - Math.round(elong * 100) / 100) < 0.6, 'elongation from the same sky, rounded');
+  assert.ok(ph.illumination >= 0 && ph.illumination <= 100);
+});
+
 test('today: the screen refuses to predict', () => {
   const text = b.notes.join(' ');
   assert.match(text, /No sentence on this screen predicts/);

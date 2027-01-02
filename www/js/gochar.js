@@ -211,7 +211,9 @@
     }));
     // Muntha: the natal Lagna advanced one sign per completed year.
     const munthaSign = mod(natalChart.ascendantSign + (yearNumber || 1), 12);
-    const weekday = new Date(at).getUTCDay();
+    // The year lord follows the local weekday of the solar return, not the
+    // weekday of the same instant in UTC.
+    const weekday = new Date(localMs).getUTCDay();
     const varsheshwara = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'][weekday];
     return {
       yearNumber: yearNumber || 1,
