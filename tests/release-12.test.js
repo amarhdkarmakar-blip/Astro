@@ -1,5 +1,5 @@
 /**
- * Release 1.2 UI tests: Janma-naam naming card, Reminders card + toggles,
+ * Reminders/voice UI tests: Reminders card + toggles,
  * voice input in Ask (fake recogniser, and absent-engine fallback), and
  * erase-all owning the reminders key. Boots the real index.html in jsdom.
  */
@@ -71,24 +71,6 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
-  test('1.2 UI: Chart naming card prints the janma syllable and checks a name', () => {
-    const { doc, click, errors, screen } = boot({});
-    click('[data-tab="chart"]');
-    assert.match(screen(), /Janma-naam/, 'naming card present');
-    assert.match(screen(), /Revati pada \d/, 'janma nakshatra from the sample chart');
-    assert.match(screen(), /full 108-syllable table/);
-    const input = doc.getElementById('namingInput');
-    assert.ok(input, 'name input exists');
-    input.value = 'Devika';
-    click('[data-action="naming-check"]');
-    assert.match(screen(), /Krittika|janma-pada|same nakshatra|same Moon sign|different nakshatra/, 'a verdict line is printed for the checked name');
-    input.value = 'Aarav';
-    // re-query: render replaced the card DOM
-    doc.getElementById('namingInput').value = 'Aarav';
-    click('[data-action="naming-check"]');
-    assert.match(screen(), /Krittika/, 'Aarav reads as Krittika pada 1, against the printed table');
-    assert.deepEqual(errors, []);
-  });
 
   test('1.2 UI: Ask by voice fills the question box from a final transcript', () => {
     const { window, doc, click, errors } = boot({ voice: true });

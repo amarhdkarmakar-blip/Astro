@@ -37,21 +37,21 @@
     business: {
       label: 'Start a business', deva: 'व्यापार आरम्भ',
       nakshatras: ['Ashwini', 'Pushya', 'Hasta', 'Chitra', 'Swati', 'Anuradha', 'Shravana',
-        'Dhanishtha', 'Revati', 'Uttara Phalguni'],
+        'Dhanishta', 'Revati', 'Uttara Phalguni'],
       avoidWeekdays: ['Tuesday', 'Saturday'],
       note: 'Nakshatras traditionally used for opening or founding a venture.'
     },
     travel: {
       label: 'Travel', deva: 'यात्रा',
       nakshatras: ['Ashwini', 'Mrigashira', 'Pushya', 'Hasta', 'Chitra', 'Anuradha',
-        'Shravana', 'Dhanishtha', 'Revati'],
+        'Shravana', 'Dhanishta', 'Revati'],
       avoidWeekdays: [],
       note: 'Yatra nakshatras; Tuesday and Saturday are not excluded for travel.'
     },
     study: {
       label: 'Study / exam', deva: 'विद्या',
       nakshatras: ['Ashwini', 'Punarvasu', 'Pushya', 'Hasta', 'Chitra', 'Swati', 'Shravana',
-        'Dhanishtha', 'Revati', 'Uttara Phalguni'],
+        'Dhanishta', 'Revati', 'Uttara Phalguni'],
       avoidWeekdays: [],
       note: 'Vidyarambha nakshatras for beginning study or sitting an examination.'
     },
@@ -61,6 +61,34 @@
         'Anuradha', 'Uttara Ashadha', 'Revati'],
       avoidWeekdays: ['Tuesday', 'Saturday'],
       note: 'Nakshatras used for purchase of land or a vehicle.'
+    },
+    namkaran: {
+      label: 'Naming the baby (Namkaran)', deva: 'नामकरण',
+      nakshatras: ['Ashwini', 'Rohini', 'Mrigashira', 'Punarvasu', 'Pushya', 'Uttara Phalguni',
+        'Hasta', 'Chitra', 'Swati', 'Anuradha', 'Shravana', 'Dhanishta', 'Uttara Bhadrapada', 'Revati'],
+      avoidWeekdays: ['Tuesday', 'Saturday'],
+      note: 'Nakshatras traditionally used for the naming ceremony, avoiding Tuesday and Saturday. Pair with the name-syllable card: the name itself is checked against a pada, the day against this list.'
+    },
+    annaprashan: {
+      label: 'First solid food (Annaprashan)', deva: 'अन्नप्राशन',
+      nakshatras: ['Rohini', 'Mrigashira', 'Punarvasu', 'Pushya', 'Uttara Phalguni', 'Hasta',
+        'Chitra', 'Swati', 'Anuradha', 'Shravana', 'Dhanishta', 'Revati'],
+      avoidWeekdays: ['Tuesday'],
+      note: 'Nakshatras traditionally used for annaprashan, avoiding Tuesday and Rikta tithis.'
+    },
+    mundan: {
+      label: 'First haircut (Mundan)', deva: 'मुण्डन',
+      nakshatras: ['Ashwini', 'Mrigashira', 'Punarvasu', 'Pushya', 'Hasta', 'Chitra', 'Swati',
+        'Anuradha', 'Shravana', 'Dhanishta', 'Revati'],
+      avoidWeekdays: ['Tuesday', 'Saturday'],
+      note: 'Nakshatras traditionally used for chudakarma (the first haircut), avoiding Tuesday, Saturday and Rikta tithis. Lists vary by region and family custom; this screen prints the list it used.'
+    },
+    upanayana: {
+      label: 'Thread ceremony (Upanayana)', deva: 'उपनयन',
+      nakshatras: ['Ashwini', 'Rohini', 'Mrigashira', 'Punarvasu', 'Pushya', 'Uttara Phalguni',
+        'Hasta', 'Chitra', 'Swati', 'Anuradha', 'Shravana', 'Dhanishta', 'Revati'],
+      avoidWeekdays: ['Tuesday', 'Saturday'],
+      note: 'Nakshatras traditionally used for upanayana/yajnopavita, avoiding Tuesday and Saturday.'
     }
   };
 

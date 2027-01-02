@@ -328,7 +328,11 @@ if (JSDOM) {
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.match(screen(), /Relationship chart/);
     const text = screen();
-    assert.match(text, /two skies, one wheel|both charts on one wheel/, 'one wheel since 1.2.1');
+    // since the synastry wheels landed (1.2.1) the overlay is one wheel —
+    // native grahas inside, partner's outside — not two charts side by side
+    assert.match(text, /two skies, one wheel/);
+    assert.match(text, /One wheel, two skies/);
+    assert.match(text, /both charts on one wheel/);
     click('[data-action="overlay-kind"][data-value="composite"]');
     assert.match(screen(), /midpoints/);
     assert.match(screen(), /Hash [0-9a-f]{8}/);
@@ -389,11 +393,13 @@ if (JSDOM) {
       'The shared clock', 'shared days', 'What this does not say', 'No total is printed on purpose']) {
       assert.ok(text.includes(need), 'missing: ' + need);
     }
-    // both people's charts are drawn — since 1.2.1 as ONE overlay wheel
-    // (native inside, partner outside), and it is not tappable
-    const wheels = doc.querySelectorAll('.chart-wrap svg');
-    assert.ok(wheels.length >= 1, 'overlay wheel drawn');
-    assert.match(text, /One wheel, two skies/, 'wheel stated on the card');
+    // both people's charts are drawn on the one overlay wheel (1.2.1),
+    // inner ring native, outer ring partner, cross-aspects as chords
+    const svgs = doc.querySelectorAll('.chart-wrap svg, .card svg');
+    assert.ok(svgs.length >= 1, 'the overlay wheel is drawn');
+    assert.match(text, /One wheel, two skies/);
+    assert.equal(doc.querySelectorAll('.syn-dot').length, 2, 'legend names both rings');
+    assert.match(text, /both charts on one wheel/);
     // the overlay charts must not steal the house-selection interaction
     const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
     assert.equal(selector.length, 0, 'no house taps inside the overlay');
@@ -1043,6 +1049,47 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  test('ui: a typed question routes live, generates that area, and saves claims under it', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    const input = doc.getElementById('questionInput');
+    assert.ok(input, 'question box is present');
+    input.focus();
+    input.value = 'Will I get a visa this year?';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(doc.getElementById('questionInput'), input, 'typing updates the hint without re-rendering the box away');
+    assert.equal(input.value, 'Will I get a visa this year?');
+    assert.match(doc.getElementById('askRouteLive').textContent, /Understood as: Travel & life abroad/);
+    assert.match(doc.getElementById('askRouteLive').textContent, /matched visa/);
+    assert.equal(doc.querySelector('[data-action="topic"][data-value="travel"]').classList.contains('primary'), true,
+      'the routed topic lights up while typing');
+    click('[data-action="generate"]');
+    assert.match(screen(), /Understood as: Travel & life abroad/);
+    assert.match(screen(), /matched visa/);
+    assert.match(screen(), /BPHS-/);
+    click('[data-action="verify-determinism"]');
+    assert.match(screen(), /identical output hash/);
+    click('[data-action="save-claims"]');
+    const entries = window.SatyaLedger.getEntries();
+    assert.ok(entries.length >= 2);
+    assert.ok(entries.every(e => e.topic === 'travel'), 'saved claims carry the routed topic, not the default');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: tapping a topic after typing locks that choice until the text changes', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    const input = doc.getElementById('questionInput');
+    input.value = 'Will I get a visa this year?';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    click('[data-action="topic"][data-value="career"]');
+    assert.match(doc.getElementById('askRouteLive').textContent, /Chosen area: Career & vocation/);
+    click('[data-action="generate"]');
+    assert.match(screen(), /Chosen area: Career & vocation/);
+    assert.match(screen(), /overrides the text match \(Travel & life abroad\)/);
+    assert.deepEqual(errors, []);
+  });
+
   test('ui: reading, determinism check, ledger resolve and audit flow', () => {
     const { doc, window, click, screen, errors } = boot();
     click('[data-tab="ask"]');
@@ -1482,5 +1529,33 @@ test('ui: device location fills coordinates without inheriting an old time zone'
   assert.equal(doc.querySelector('#profileForm [name="autoDst"]').checked, false);
   assert.equal(doc.getElementById('placeSelect').value, '__custom');
   assert.deepEqual(errors, []);
+});
+
+test('ui: Today carries the daily companion — Big Three, day plan and Moon contacts', () => {
+  const { doc, window, click, screen, errors } = boot({ tab: 'today' });
+  const text = screen();
+  // Big Three: both zodiacs printed for the sample chart (Taurus lagna, Pisces Moon)
+  assert.match(text, /My Big Three/);
+  assert.match(text, /✓|☉/, 'Sun tile renders');
+  assert.ok(text.includes('Taurus'), 'sidereal Lagna sign');
+  assert.match(text, /tropical/, 'the tropical sign is printed next to the sidereal one');
+  assert.match(text, /ayanamsa/, 'the gap between the zodiacs is named, with its size');
+  assert.ok(doc.querySelectorAll('.big3-tile').length === 3, 'three Big Three tiles');
+  assert.ok(doc.querySelector('[data-action="share-bigthree"]'), 'Big Three copy action exists');
+  // Day plan: timeline bar, verdicts, Rahu Kaal downgrade, calendar export
+  assert.match(text, /Your day, planned/);
+  assert.ok(doc.querySelector('.plan-bar'), 'the day is drawn as one timeline');
+  assert.ok(doc.querySelectorAll('.plan-seg').length >= 8, 'day slots are drawn');
+  assert.match(text, /Begin|Routine only/, 'slots carry verdicts');
+  assert.ok(doc.querySelector('[data-action="plan-ics"]'), 'calendar export action exists');
+  // Moon today: path through the zodiac with any ingress, hash-stamped
+  assert.match(text, /Moon today, meeting your chart/);
+  assert.match(text, /The Moon travels/);
+  assert.match(text, /Hash [0-9a-f]{8}/);
+  assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  // the copy action must not throw (clipboard is stubbed by jsdom absence — the app toasts either way)
+  click('[data-action="share-bigthree"]');
+  assert.deepEqual(errors, []);
+  void window;
 });
 }
