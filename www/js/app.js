@@ -60,6 +60,8 @@
   const DOME = window.SatyaSkyDome;   // horizon-accurate sky dome SVG
   const REMIND = window.SatyaReminders; // factual on-device reminders
   const VOICE = window.SatyaVoice;      // voice input for the Ask box
+  const UPG = window.SatyaUpagrahas;  // the eleven upagrahas (shadow points)
+  const SLAG = window.SatyaSpecialLagna; // Bhava/Hora/Ghati/Indu/Chandra lagnas
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId, region]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId, region || '']);
@@ -2413,7 +2415,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-bigthree', 'Big Three'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-rashifal', 'Your sign'], ['today-planner', 'Day planner'], ['today-plan', 'Day plan'], ['today-moon', 'Moon today'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-outlook', 'Next 30 days'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-bigthree', 'Big Three'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-rashifal', 'Your sign'], ['today-planner', 'Day planner'], ['today-plan', 'Day plan'], ['today-moon', 'Moon today'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-avgochar', 'Gochara'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-outlook', 'Next 30 days'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
@@ -2556,6 +2558,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
 
       ${outlookCard(c)}
       ${rashifalOutlookCard(c)}
+      ${avGocharCard(avGocharData(c, t))}
       ${calendarCard()}
       ${grahanTodayCard(c)}
 
@@ -2710,6 +2713,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${yogaCard(y)}
 
       ${ashtakavargaCard(balaData(c))}
+
+      ${upagrahaCard(upagrahaData())}
+
+      ${specialLagnaCard(specialLagnaData(), balaData(c))}
 
       ${sensitivityCard(sens)}
 
@@ -3039,6 +3046,110 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <p class="tiny muted" style="margin-top:9px">Bhinnashtakavarga per graha, from the BPHS tables. Rahu and Ketu have no classical bindu tables and are excluded rather than invented. Hash <code>${sv.determinismHash}</code>.</p>
         ${certaintyNotice('sav')}
       </div>`;
+  }
+
+  /**
+   * Upagrahas: the eleven shadow points. Sun-fixed five plus the six cut from
+   * the day's eight parts, with the part table printed so any recension of
+   * Gulika/Mandi can be re-derived by hand. Nothing here is transit-able.
+   */
+  function upagrahaData() {
+    try { return UPG.compute(state.profile); } catch (err) { return { error: err && err.message }; }
+  }
+
+  function upagrahaCard(u) {
+    if (!u) return '';
+    const conj = list => list && list.length ? `<em class="deva" style="opacity:.75"> · with ${list.map(n => esc(DEVA[n] || n)).join(', ')}</em>` : '';
+    const sunRows = (u.sunBased || []).map(r => `<div class="kv">
+        <span class="k">${esc(r.deva)} ${esc(r.name)} <em class="deva" style="opacity:.7">${esc(r.nature)}</em></span>
+        <span class="v tiny num">${esc(r.signName)} ${r.formattedDegree} · H${r.house}${conj(r.conjunct)}<br><span class="tiny muted">${esc(r.formula)}</span></span>
+      </div>`).join('');
+    const partStrip = (u.parts || []).map(p => `<span class="pill ${p.lord ? '' : 'gold'}">${p.index} ${esc(p.lord || 'no lord')} <span class="num">${esc(p.startClock)}–${esc(p.endClock)}</span></span>`).join(' ');
+    const timeRows = (u.timeBased || []).map(r => `<div class="kv">
+        <span class="k">${esc(r.deva)} ${esc(r.name)} <em class="deva" style="opacity:.7">${esc(r.nature)}</em></span>
+        <span class="v tiny num">${esc(r.signName)} ${r.formattedDegree} · H${r.house}${conj(r.conjunct)}<br><span class="tiny muted">${r.mode === 'start' ? 'start' : 'middle'} of part ${r.part} (${esc(r.ruler)}'s, ${esc(r.partStartClock)}–${esc(r.partEndClock)}) · ascendant at ${esc(r.instantClock)}</span></span>
+      </div>`).join('');
+    const headPill = u.birthKind ? (u.birthKind === 'day' ? 'day birth' : 'night birth') : 'sun-fixed only';
+    const vedicDayLine = u.vedicDate ? `<p class="small" style="margin-top:2px">Vedic day <strong>${esc(u.vedicDate)}</strong> (${esc(u.weekday)}), ${u.birthKind === 'day' ? 'born by day' : 'born by night'} — the eight parts run ${esc(u.span.startClock)} → ${esc(u.span.endClock)}:</p><div class="row wrap" style="margin-top:6px">${partStrip}</div>` : '';
+    return `<div class="section-title jump-target" id="chart-upagrahas" tabindex="-1">उपग्रह · Shadow points (upagrahas)</div>
+      <div class="card">
+        <div class="card-head"><h2>The eleven calculated points</h2><span class="pill">${esc(headPill)}</span></div>
+        <p class="small muted" style="margin-top:2px">Not planets: points the arithmetic fixes, so nothing here can be "transited". Classical texts read the house each occupies the way its graha reads that house — and give no further readings, so none are invented.</p>
+        ${u.error ? `<p class="small" style="margin-top:8px;color:var(--danger)">Not computed: ${esc(u.error)}</p>` : ''}
+        ${u.unavailable ? `<p class="small" style="margin-top:8px">${esc(u.unavailable)}</p>` : ''}
+        ${sunRows ? `<div class="section-title" style="margin-top:10px">Fixed to the Sun</div>${sunRows}` : ''}
+        ${timeRows ? `<div class="section-title" style="margin-top:10px">Cut from the day itself</div>${vedicDayLine}<div style="margin-top:8px">${timeRows}</div>` : ''}
+        ${timeRows ? `<p class="tiny muted" style="margin-top:8px">Recension: ${esc(u.recension)}</p>` : ''}
+        <p class="tiny muted" style="margin-top:8px">${esc(u.citation || UPG.CITATION)} · Hash <code>${esc(u.determinismHash || '—')}</code>.</p>
+      </div>`;
+  }
+
+  /**
+   * Special lagnas from BPHS ch. 5: Bhava, Hora and Ghati anchored to the Sun
+   * at sunrise, Indu from the two ninth lords' kalas, Chandra from the Moon.
+   * Pranapada / Varnada / Sree Lagna are deliberately omitted with the reason.
+   */
+  function specialLagnaData() {
+    try { return SLAG.compute(state.profile); } catch (err) { return { error: err && err.message }; }
+  }
+
+  function specialLagnaCard(s, sv) {
+    if (!s) return '';
+    const lagnaRow = (label, deva, row, use) => row ? `<div class="kv">
+        <span class="k">${esc(deva)} ${esc(label)} <em class="deva" style="opacity:.7">${esc(use)}</em></span>
+        <span class="v tiny num">${esc(row.signName)} ${row.formattedDegree} · lord ${esc(row.lord)} (natal ${row.lordSign != null ? esc(E.SIGNS[row.lordSign].name) : '—'})<br><span class="tiny muted">${esc(row.working)}</span></span>
+      </div>` : '';
+    const il = s.indu;
+    const savPoints = sign => sv && sv.sav ? sv.sav[sign] : null;
+    const savMethod = il && il.methodSigns && sv ? `<div class="tiny muted" style="margin-top:5px">Practitioner SAV method (labelled, not BPHS): 2nd from Indu Lagna ${esc(E.SIGNS[il.methodSigns[0]].name)} holds <strong class="num">${savPoints(il.methodSigns[0])}</strong> bindus, 10th ${esc(E.SIGNS[il.methodSigns[1]].name)} <strong class="num">${savPoints(il.methodSigns[1])}</strong>, 11th ${esc(E.SIGNS[il.methodSigns[2]].name)} <strong class="num">${savPoints(il.methodSigns[2])}</strong> — all three at 27+ is the threshold that method calls strong material support.</div>` : '';
+    const chandraRows = s.chandra ? s.chandra.houses.map(h => `<div class="kv"><span class="k">H${h.house} ${esc(h.signName)}</span><span class="v tiny">${h.planets.length ? h.planets.map(n => esc(DEVA[n] || n)).join(', ') : '<span class="muted">empty · lord ' + esc(h.lord) + '</span>'}</span></div>`).join('') : '';
+    return `<div class="section-title jump-target" id="chart-special-lagna" tabindex="-1">विशेष लग्न · Special lagnas</div>
+      <div class="card">
+        <div class="card-head"><h2>Five more doors on one chart</h2><span class="pill">BPHS ch. 5</span></div>
+        ${s.error ? `<p class="small" style="margin-top:8px;color:var(--danger)">Not computed: ${esc(s.error)}</p>` : ''}
+        ${s.sunrise ? `<p class="small muted" style="margin-top:2px">Born ${(s.elapsed || {}).birthKind === 'day' ? 'by day' : 'by night'}; the vedic day's sunrise ${esc(s.sunrise.instantClock)} → ${(s.elapsed || {}).ghatis} ghatis elapsed at birth. The Sun stood at ${esc(s.sunrise.sunSignName)} then, and BPHS anchors all three time-lagnas to it.</p>` : ''}
+        ${s.unavailable ? `<p class="small" style="margin-top:8px">${esc(s.unavailable)}</p>` : ''}
+        ${lagnaRow('Bhava Lagna', 'भव लग्न', s.bhava, 'the self in action')}
+        ${lagnaRow('Hora Lagna', 'होरा लग्न', s.hora, 'wealth & resources')}
+        ${lagnaRow('Ghati Lagna', 'घटी लग्न', s.ghati, 'power & authority')}
+        ${il ? `<div class="kv">
+          <span class="k">इन्दु लग्न Indu Lagna <em class="deva" style="opacity:.7">the wealth ascendant</em></span>
+          <span class="v tiny num">${esc(il.signName)} · H${il.houseFromLagna} from Lagna, H${il.houseFromMoon} from Moon · lord ${esc(il.lord)} (natal ${il.lordSign != null ? esc(E.SIGNS[il.lordSign].name) : '—'})<br><span class="tiny muted">${esc(il.working)}</span></span>
+        </div>${savMethod}` : ''}
+        ${chandraRows ? `<div class="section-title" style="margin-top:10px">चन्द्र लग्न · Chandra Lagna — the Moon as first house</div><div class="grid2">${chandraRows}</div>
+        <p class="tiny muted" style="margin-top:7px">The chart read from the mind rather than the horizon: whole-sign houses counted from the Moon's sign, the way mother, home and feelings are read classically.</p>` : ''}
+        <p class="tiny muted" style="margin-top:8px">${esc(s.citation || SLAG.CITATION)}. ${esc(s.omission || SLAG.OMISSION)} Hash <code>${esc(s.determinismHash || '—')}</code>.</p>
+      </div>`;
+  }
+
+  /**
+   * Ashtakavarga gochara on Today: the natal bindu tables scoring the
+   * transit sky. Per graha: its own BAV bindus in the sign it transits
+   * (the classical <4 / =4 / >4 rule) beside the sign's SAV total.
+   */
+  function avGocharData(c, today) {
+    try {
+      const signs = Object.fromEntries(today.sky.map(r => [r.graha, r.sign]));
+      return BAL.gocharBindus(c, balaData(c), signs);
+    } catch (err) { return { error: err && err.message }; }
+  }
+
+  function avGocharCard(g) {
+    if (!g) return '';
+    if (g.error) return `<div class="card jump-target" id="today-avgochar" tabindex="-1"><div class="card-head"><h2>गोचर बल · Transit bindus</h2></div><p class="small muted">Not computed: ${esc(g.error)}</p></div>`;
+    const row = r => `<div class="kv">
+      <span class="k">${esc(DEVA[r.graha] || '')} ${esc(r.graha)}<span class="tiny muted"> → ${esc(r.signName)}${r.excluded ? ' · no BAV' : ''}</span></span>
+      <span class="v tiny num ${r.verdict && r.verdict.tone === 'above' ? 'gold-text' : ''}">${r.excluded
+        ? `<span class="tiny muted">SAV ${r.savPoints} — ${esc(r.exclusionReason)}</span>`
+        : `BAV ${r.bindus} · SAV ${r.savPoints} — ${esc(r.verdict.label)}`}</span>
+    </div>`;
+    return `<div class="card jump-target" id="today-avgochar" tabindex="-1">
+      <div class="card-head"><h2>गोचर बल · Transit bindus (Ashtakavarga gochara)</h2><span class="pill teal">your bindus, today's sky</span></div>
+      <p class="small muted" style="margin-top:2px">The daily-horoscope question answered the only way Satya can: not with a paragraph for a twelfth of the country, but with your own natal bindu table scoring where each graha actually is today.</p>
+      ${g.rows.map(row).join('')}
+      <p class="small" style="margin-top:8px">Above 4 bindus today: <strong>${g.favourable.length ? esc(g.favourable.join(', ')) : 'none'}</strong>. Neutral: ${g.neutral.length ? esc(g.neutral.join(', ')) : 'none'}. Below 4: ${g.unfavourable.length ? esc(g.unfavourable.join(', ')) : 'none'}.</p>
+      <p class="tiny muted" style="margin-top:7px">${esc(g.rule)} SAV bands are the same totals as the Chart tab's Ashtakavarga (30+ strong / 25–29 / under 25). A classification of transits, not a forecast of events. Hash <code>${esc(g.determinismHash)}</code>.</p>
+    </div>`;
   }
 
   function prashnaCard(p) {
@@ -5091,6 +5202,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Share card — kundli card image', hint: 'Chart · designed card to download', action: 'share-card', q: 'share card kundli card image png download picture send whatsapp status' },
     { title: "Today's panchang & Rahu Kaal", hint: 'Today', tab: 'today', target: 'today-panchang', q: 'panchang rahu kaal tithi sunrise sunset daily today' },
     { title: 'The sky right now', hint: 'Today · live transit positions', tab: 'today', target: 'today-sky', q: 'sky now transit graha gochar live positions planets' },
+    { title: 'Transit bindus — Ashtakavarga gochara', hint: 'Today · your bindus scoring today\'s sky', tab: 'today', target: 'today-avgochar', q: 'ashtakavarga gochara transit bindus sav bav daily strength gochar bala today favourable unfavourable four' },
+    { title: 'Upagrahas — the eleven shadow points', hint: 'Chart · Gulika, Mandi, Dhuma & co. with the part table', tab: 'chart', target: 'chart-upagrahas', q: 'upagraha shadow planet gulika mandi dhuma vyatipata parivesha indrachapa upaketu kaala mrityu arthaprahara yamaghantaka invisible sub planets bphs' },
+    { title: 'Special lagnas — Bhava, Hora, Ghati, Indu, Chandra', hint: 'Chart · BPHS ch. 5 with the working printed', tab: 'chart', target: 'chart-special-lagna', q: 'special lagna bhava hora ghati indu chandra wealth ascendant dhana jaimini bphs kalas moon chart' },
     { title: 'What changed since yesterday', hint: 'Today', tab: 'today', target: 'today-changed', q: 'changed yesterday sign retrograde flip news' },
     { title: 'Transit flags (Sade Sati & co.)', hint: 'Today · rule-named', tab: 'today', target: 'today-flags', q: 'sade sati flags transit classical kantaka jupiter gochar rules' },
     { title: 'Rashifal — all twelve Moon signs', hint: 'Today · Phaladeepika table', tab: 'today', target: 'today-rashifal', q: 'rashifal daily horoscope moon sign rashi twelve signs favourable' },
