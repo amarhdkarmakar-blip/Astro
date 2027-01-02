@@ -4,7 +4,8 @@
   const E = window.SatyaEphemeris;
   const PR = window.SatyaPrecision;   // measured cross-check against a second ephemeris
   const V = window.SatyaVedic;
-  const ASK = window.SatyaAsk;      // deterministic 12-topic question router
+  const QA = window.SatyaQA;      // question understanding: the words pick the reading
+  const ASK = window.SatyaAsk;      // deterministic question understanding ("ask anything")
   const Q = window.SatyaQuestion;   // six-script parser with a printable receipt
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
@@ -90,6 +91,11 @@
   const DEVA = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
   const DEVA_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
   const devaNum = n => String(n).split('').map(d => DEVA_DIGITS[Number(d)] || d).join('');
+  /** 1 -> "1st", 7 -> "7th", 11 -> "11th" — for the question-focus cards. */
+  const ordWord = n => {
+    const v = Number(n), s = ['th', 'st', 'nd', 'rd'], k = v % 100;
+    return v + (s[(k - 20) % 10] || s[k] || s[0]);
+  };
 
   // Family kundlis boot: reconcile the collection with the mirror key
   // (satya.profile.v1) before anything reads a profile, so a pre-profiles
@@ -148,6 +154,7 @@
     question: '',
     questionParse: null,
     reading: null,
+    readingAt: null,         // the instant a reading was computed at, reused by the determinism check
     auditText: '',
     auditResult: null,
     determinismOk: null,
@@ -2943,6 +2950,31 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     general: ['What does my future hold?', 'Which period should I watch?', 'What does my chart say overall?']
   };
 
+  /** Chips describing how the question was read: area, houses, grahas, time. */
+  function qaChips(p) {
+    if (!p) return '';
+    const chips = [`<span class="pill">${esc(V.TOPICS[p.topic] ? V.TOPICS[p.topic].label : p.topic)}</span>`];
+    p.houses.forEach(h => chips.push(`<span class="pill">${ordWord(h)} house</span>`));
+    p.planets.forEach(g => chips.push(`<span class="pill">${esc(g)}</span>`));
+    if (p.time && p.time.label) chips.push(`<span class="pill">${esc(p.time.label)}</span>`);
+    return chips.join('');
+  }
+
+  /** The exact placements the question named — evidence, not extra predictions. */
+  function qaFocusCard(focus, parsed) {
+    if (!focus || (!focus.houses.length && !focus.planets.length)) return '';
+    const rows = [];
+    for (const h of focus.houses) {
+      rows.push(`<div class="kv"><span class="k">${ordWord(h.house)} house · ${esc(h.signName)}</span><span class="v small">${esc(h.statement)}</span></div>`);
+    }
+    for (const g of focus.planets) {
+      rows.push(`<div class="kv"><span class="k">${esc(g.planet)}</span><span class="v small">${esc(g.statement)}</span></div>`);
+    }
+    return `<div class="card"><div class="card-head"><h2>What we looked at</h2><span class="pill">chart facts</span></div>
+      ${parsed ? `<div class="row wrap" style="margin-bottom:8px">${qaChips(parsed)}</div>` : ''}${rows.join('')}
+      <p class="tiny muted" style="margin-top:8px">These are the exact placements the question named — the evidence the reading above is built on, not additional predictions.</p></div>`;
+  }
+
   /** Parse with the six-script receipt, while the 12-topic router covers
    * newer areas such as travel, education, legal and siblings. Manual taps
    * are applied last and therefore always win over either router. */
@@ -3128,6 +3160,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
         ${routingLineHtml(state.routing)}
       </div>
+      ${qaFocusCard(r.focus, r.parsed)}
       ${claims.map((cl, i) => `
         <div class="claim split">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
@@ -3141,6 +3174,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <button class="btn" data-action="listen-reading">🔊 Listen</button>
         <button class="btn" data-action="copy-reading">Copy reading</button>
         <button class="btn" data-action="verify-determinism">Verify determinism</button>
+        <button class="btn" data-action="share-reading">↗ Share this answer</button>
       </div>
       ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
@@ -3333,6 +3367,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <div class="entry ${esc(e.status)}">
           <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
           <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
+          ${e.question ? `<div class="tiny muted" style="margin-top:5px">Asked: ${esc(e.question)}</div>` : ''}
           <div class="evidence"><code>${esc(e.evidence && e.evidence[0] ? e.evidence[0].ruleId : 'rule')}</code> · ${esc(e.evidence && e.evidence[0] ? e.evidence[0].fact : '')}</div>
           <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}${e.checkDate ? ' · Check by <strong>' + esc(e.checkDate) + '</strong>' : ''}</div>
           ${e.criterion ? `<div class="evidence" style="margin-top:6px"><strong>Test you defined:</strong> ${esc(e.criterion)}</div>` : ''}
@@ -5932,7 +5967,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           state.questionParse.overridden = !!(state.topicManual && state.topicLocked);
         }
         try {
-          state.reading = V.interpret(safeChart(), effective.topic, state.question, Date.now());
+          state.readingAt = Date.now();
+          state.reading = QA.answer(safeChart(), state.question, { topic: state.topic, topicLocked: true, nowMs: state.readingAt });
         } catch (err) {
           toast('Could not compute: ' + err.message);
           break;
@@ -5945,9 +5981,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = V.interpret(safeChart(), state.reading.topic, state.reading.question, Date.now());
+        const again = QA.answer(safeChart(), state.question, { topic: state.reading.topic, topicLocked: true, nowMs: state.readingAt || Date.now() });
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
+        break;
+      }
+      case 'share-reading': {
+        if (!state.reading) break;
+        shareReceipt(SHARE.readingReceipt(state.reading), `satya-answer-${state.reading.topic}-${state.reading.determinismHash}.png`);
         break;
       }
       case 'save-claims': {
