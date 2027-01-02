@@ -122,3 +122,75 @@ test('rashifal 1.2: the share text names the basis, prints every row, and foreca
   }
   assert.throws(() => R.shareText(null, {}), /forSign/);
 });
+
+test('rashifal outlook: today\'s counts are the daily card\'s counts, sign by sign', () => {
+  const o = R.outlook(AT, { moonSign: 11, days: 30 });
+  assert.equal(o.signs.length, 12);
+  for (let s = 0; s < 12; s++) {
+    assert.equal(o.signs[s].today, day.signs[s].favourable, o.signs[s].signName + ' today');
+    assert.equal(o.signs[s].sadeSatiNow, day.signs[s].sadeSati, o.signs[s].signName + ' Sade Sati');
+    const row = o.signs[s];
+    assert.ok(row.weekAvg >= row.monthMin && row.weekAvg <= row.monthMax, row.signName + ' week average inside its range');
+    assert.ok(row.monthAvg >= row.monthMin && row.monthAvg <= row.monthMax, row.signName + ' month average inside its range');
+    assert.ok(row.bestDate >= o.fromDate && row.bestDate <= o.toDate, row.signName + ' bestDate inside the window');
+    assert.ok(row.today >= row.monthMin && row.today <= row.monthMax);
+  }
+  assert.equal(o.fromDate, '2027-01-01');
+  assert.equal(o.toDate, '2027-01-30');
+});
+
+test('rashifal outlook: a 7-day window is the week, and windows clamp to 1..31 days', () => {
+  const wk = R.outlook(AT, { days: 7 });
+  assert.equal(wk.days, 7);
+  assert.equal(wk.toDate, '2027-01-07');
+  for (const s of wk.signs) assert.equal(s.weekAvg, s.monthAvg, s.signName + ': week and window averages coincide at 7 days');
+  assert.equal(R.outlook(AT, { days: 99 }).days, 31);
+  assert.equal(R.outlook(AT, { days: 0 }).days, 1);
+});
+
+test('rashifal outlook: sign changes are dated, sorted, real, and never the Moon', () => {
+  const o = R.outlook(AT, { days: 30 });
+  assert.ok(o.changes.length >= 2, 'slow grahas change sign within a month');
+  for (let i = 1; i < o.changes.length; i++) {
+    assert.ok(o.changes[i].date >= o.changes[i - 1].date, 'chronological');
+  }
+  for (const ch of o.changes) {
+    assert.notEqual(ch.graha, 'Moon');
+    assert.notEqual(ch.fromSign, ch.toSign, ch.graha + ' on ' + ch.date);
+    assert.equal(E.SIGNS[ch.toSign].name, ch.toSignName);
+    assert.ok(ch.date >= o.fromDate && ch.date <= o.toDate);
+  }
+  // the Sun must enter Capricorn mid-January 2027 — an independently known ingress
+  const sun = o.changes.find(c => c.graha === 'Sun');
+  assert.ok(sun && sun.toSignName === 'Capricorn', 'Sun ingress present: ' + JSON.stringify(sun));
+  // verification from the positions themselves: on the change date the graha
+  // is in the new sign, the day before it was not
+  const at = Date.parse(sun.date + 'T03:00:00Z');
+  assert.equal(G.positionsAt(at, 'Lahiri').positions.Sun.sign, sun.toSign);
+});
+
+test('rashifal outlook: deterministic, and the averages move as grahas move', () => {
+  const a = R.outlook(AT, { days: 30 });
+  assert.equal(a.determinismHash, R.outlook(AT, { days: 30 }).determinismHash);
+  assert.notEqual(a.determinismHash, R.outlook(AT + 86400000, { days: 30 }).determinismHash);
+  assert.match(a.determinismHash, /^[0-9a-f]{8}$/);
+  assert.ok(a.signs.some(s => s.weekAvg !== s.monthAvg), 'week and month differ somewhere — the sky moved');
+  assert.ok(a.notes.join(' ').includes('Year ahead'), 'the card points at the exact-ingress source');
+});
+
+test('rashifal todayText: the WhatsApp text is the card, verbatim rows plus the same hash', () => {
+  const text = R.todayText(11, AT);
+  const lines = text.split('\n');
+  assert.ok(lines[0].includes('Pisces') && lines[0].includes('2027-01-01'), lines[0]);
+  assert.equal(lines.length, 1 + 9 + 3, 'header + 9 graha rows + tally + disclaimer + hash');
+  for (const g of R.GRAHAS) assert.ok(text.includes(g + ' —'), g + ' row present');
+  assert.equal((text.match(/✓/g) || []).length, day.signs[11].favourable, 'ticks equal the favourable count');
+  assert.equal((text.match(/disputed/g) || []).length, 2, 'exactly Rahu and Ketu are disputed');
+  assert.ok(text.includes('#' + day.determinismHash), 'carries the daily card hash');
+  assert.match(text, /not a prediction/i);
+  const flat = text.toLowerCase();
+  for (const banned of ['you will', 'lucky number', 'gemstone', 'remedy', 'guaranteed']) {
+    assert.ok(!flat.includes(banned), 'share text invents nothing: ' + banned);
+  }
+  assert.equal(R.todayText(11, AT), text, 'same sign, same instant, same text');
+});

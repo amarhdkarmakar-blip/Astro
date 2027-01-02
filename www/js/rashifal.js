@@ -206,5 +206,120 @@
     return lines.join('\n');
   }
 
-  return { FAVOURABLE, GRAHAS, DEVA, SIGN_DEVA, forSign, all, overview, shareText, hash };
+  /** Grahas whose sign changes are worth a dated line in the outlook.
+   *  The Moon (daily churn) is excluded; the exact ingress hour for slow
+   *  grahas lives on the Year ahead card, not here. */
+  const OUTLOOK_GRAHAS = ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Rahu', 'Ketu'];
+
+  /**
+   * The weekly/monthly rashifal, as a table instead of three paragraphs:
+   * for each Moon sign, how its classical favourable-count moves over the
+   * next window, and the dated sign changes that move it. Every competitor
+   * sells this as prose written in advance; here each day's count is
+   * recomputed from that day's sky, so the table can be produced for any
+   * date, any ayanamsa, and checked line by line afterwards.
+   *
+   * @param {number} atMs start instant
+   * @param {object} [opts] { ayanamsa, days (1..31, default 30), moonSign }
+   */
+  function outlook(atMs, opts) {
+    const o = opts || {};
+    const at = isFinite(atMs) ? atMs : Date.now();
+    const ay = o.ayanamsa || 'Lahiri';
+    const days = Math.max(1, Math.min(31, Math.round(isFinite(o.days) ? o.days : 30)));
+    const DAY = 86400000;
+    const counts = Array.from({ length: 12 }, () => []);
+    const changes = [];
+    let prevSigns = null;
+    let sadeNow = Array(12).fill(null);
+    for (let d = 0; d < days; d++) {
+      const t = at + d * DAY;
+      const pos = G.positionsAt(t, ay).positions;
+      const dateISO = new Date(t).toISOString().slice(0, 10);
+      for (let s = 0; s < 12; s++) {
+        let fav = 0;
+        for (const g of GRAHAS) {
+          const house = mod(pos[g].sign - s, 12) + 1;
+          if (FAVOURABLE[g].houses.includes(house)) fav++;
+        }
+        counts[s].push(fav);
+      }
+      if (d === 0) {
+        for (let s = 0; s < 12; s++) {
+          const house = mod(pos.Saturn.sign - s, 12) + 1;
+          sadeNow[s] = house === 12 ? 'rising' : house === 1 ? 'peak' : house === 2 ? 'setting' : null;
+        }
+      }
+      for (const g of OUTLOOK_GRAHAS) {
+        if (prevSigns && pos[g].sign !== prevSigns[g]) {
+          changes.push({
+            date: dateISO, graha: g, deva: DEVA[g],
+            fromSign: prevSigns[g], fromSignName: E.SIGNS[prevSigns[g]].name,
+            toSign: pos[g].sign, toSignName: E.SIGNS[pos[g].sign].name,
+            retrograde: !!pos[g].retrograde
+          });
+        }
+      }
+      prevSigns = Object.fromEntries(GRAHAS.map(g => [g, pos[g].sign]));
+    }
+    const avg = xs => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10;
+    const signs = counts.map((xs, s) => {
+      const max = Math.max(...xs), min = Math.min(...xs);
+      return {
+        sign: s,
+        signName: E.SIGNS[s].name,
+        signDeva: SIGN_DEVA[s],
+        today: xs[0],
+        weekAvg: avg(xs.slice(0, Math.min(7, xs.length))),
+        monthAvg: avg(xs),
+        monthMin: min,
+        monthMax: max,
+        bestDate: new Date(at + xs.indexOf(max) * DAY).toISOString().slice(0, 10),
+        worstDate: new Date(at + xs.indexOf(min) * DAY).toISOString().slice(0, 10),
+        sadeSatiNow: sadeNow[s]
+      };
+    });
+    const result = {
+      at, ayanamsa: ay, days,
+      fromDate: new Date(at).toISOString().slice(0, 10),
+      toDate: new Date(at + (days - 1) * DAY).toISOString().slice(0, 10),
+      moonSign: isFinite(o.moonSign) ? o.moonSign : null,
+      signs, changes,
+      notes: [
+        'Each count is that sign\'s favourable-transit tally (Phaladeepika 26 houses, Rahu/Ketu disputed) recomputed from that day\'s sky — the same table as today\'s rashifal, run forward. Averages are over the window shown; the most favourable day is the first day reaching the window\'s maximum count.',
+        'Sign changes are detected between daily samples at this hour, so a date here means "the new sign was in force by this sample", not the exact ingress minute. The Year ahead card bisects those to the second.',
+        'The Moon is excluded from the changes list because it changes sign every ~2½ days; its daily movement is on the Sky Lab and Today cards.'
+      ]
+    };
+    result.determinismHash = hash(JSON.stringify({
+      from: result.fromDate, days, ay,
+      rows: signs.map(s => [s.sign, s.today, s.weekAvg, s.monthAvg, s.monthMax]),
+      changes: changes.map(c => [c.date, c.graha, c.toSign])
+    }));
+    return result;
+  }
+
+  /**
+   * One sign's rashifal as plain text for WhatsApp/status sharing:
+   * the same rows, the same hash as the card, no prose added.
+   */
+  function todayText(signIndex, atMs, opts) {
+    const s = forSign(signIndex, atMs, opts);
+    const ay = (opts && opts.ayanamsa) || 'Lahiri';
+    const dayHash = all(s.at, { ayanamsa: ay }).determinismHash;
+    const dateISO = new Date(s.at).toISOString().slice(0, 10);
+    const lines = s.rows.map(r => {
+      const ord = r.house + (r.house === 1 ? 'st' : r.house === 2 ? 'nd' : r.house === 3 ? 'rd' : 'th');
+      return `${r.favourable ? '✓' : '·'} ${r.graha} — ${ord} house (${r.signName}) · ${r.favourable ? 'favourable' : 'not favourable'}${r.disputed ? ' · disputed' : ''}${r.retrograde ? ' · ℞' : ''}`;
+    });
+    return [
+      `☾ Rashifal · ${s.signName} (${s.signDeva}) · ${dateISO}`,
+      ...lines,
+      s.tally + '.',
+      'Traditional classification counted from the Moon sign (Phaladeepika 26), not a prediction of outcomes.',
+      `Satya · astrology that keeps its receipts · #${dayHash}`
+    ].join('\n');
+  }
+
+  return { FAVOURABLE, GRAHAS, DEVA, SIGN_DEVA, forSign, all, overview, shareText, outlook, todayText, hash };
 });
