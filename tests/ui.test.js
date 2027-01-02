@@ -75,7 +75,7 @@ if (JSDOM) {
     click('.quick-action[data-value="chart"]');
     assert.match(screen(), /Birth profile/, 'quick action opens the chart');
     click('[data-tab="more"]');
-    assert.equal(doc.querySelectorAll('.shortcut-card').length, 3, 'Ledger, Audit and Ask are reachable from More');
+    assert.equal(doc.querySelectorAll('.shortcut-card').length, 4, 'Ledger, Audit, the When desk and Ask are reachable from More');
     click('.shortcut-card[data-value="ledger"]');
     assert.match(screen(), /Prediction Ledger/);
     assert.equal(doc.getElementById('app').dataset.tab, 'ledger');

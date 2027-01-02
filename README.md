@@ -4,6 +4,30 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.2.0 — the edition that tells you *when*, for **you**
+
+Every astrology app sells auspicious dates, and almost every one of them sells the **same** dates to everyone — because a panchang is a fact about a place and a day, not about a person. 1.2.0 answers the harder question, `when should *you* do it`, and adds the voice input the roadmap had left open. Still no ads, no meter, no invented prediction:
+
+| Incumbent strength | Satya 1.2.0 answer |
+|---|---|
+| "Shubh muhurat" date lists that are identical for the whole country, often behind a paywall | **कब · The When desk** (new `js/when.js`): ten undertakings (marriage, house entry, a venture, travel, study/exam, land, a vehicle, an interview, treatment, naming), scanned day by day and then **minute by minute**. Six screens decide — the act's nakshatra list, its tithi classes, its weekdays, a preferred **rising sign holding a benefic at that minute** (computed for your latitude), clear of Rahu Kaal / Gulika / Yamaganda inside a favourable Choghadiya, and finally **the Moon's nakshatra at that minute counted from your own janma nakshatra** — Vipat, Pratyari and Vadha are refused, and a window is *cut* where the Moon changes nakshatra so one tara holds across its whole length |
+| The same list for every customer | **It is personal, and that is measurable**: the janma tara comes from the active kundli's Moon and the ranking reads its running **mahadasha/antardasha** against the act's karakas, so two kundlis searching the same year share **zero** of their top eight windows (a test asserts exactly that) |
+| Dates with no reasoning behind them | **The refusal log**: every day that was *not* offered is returned with the screen that refused it and the reason, and the app prints the count beside the dates it kept. Six screens *reject*; five factors *rank* (tara, dasha, Chandra Bala, hora/Abhijit, retrograde) — each printed with the points it awarded, and the score is the sum of those rows |
+| "Why can't I do it at 4 pm?" | **Why not another minute?** — for any window, the same day is re-shown rising sign by rising sign with the benefic, the Choghadiya slot, the tara and the kaal window at that moment, and the exact reason each other interval failed. A printed muhurta table cannot answer this because the answer changes every few minutes |
+| The receipt you cannot take with you | **One-tap `.ics`**: a hand-written RFC 5545 calendar with the reasons in each event's description, a 30-minute reminder, stable UIDs (re-exporting never duplicates) and the desk's determinism hash in the file. Plus **🔊 Listen** to hear the top three windows |
+| Messages not typed | **Voice input** (new `js/voice.js`): speak the question in the Ask tab or dictate into ⌕ Find-anything, in the UI language (`or-IN` for Odia, not `en-US`). It is a thin wrapper over the browser's own engine and it says so on the card: **Satya sends nothing and records nothing**, but several browsers' speech engines are cloud-based, so the disclosure is printed where the microphone is rather than buried. No engine, no microphone and a refused permission each produce a plain sentence and the keyboard |
+
+**Two bugs the new tests caught, worth naming** because they are the kind a "dates" feature ships with:
+
+| Bug | Fix |
+|---|---|
+| `subtract()` read the panchang's kaal windows by truthiness, so it picked up the **clock string** (`start: "14:36"`) instead of `startMin`; `isFinite("14:36")` is false, the cut was skipped, and a window could be printed **inside Rahu Kaal** while a `rejects` list said otherwise | The numeric field is chosen **by type**, not by truthiness, and a test re-derives every returned window against that day's own kaal windows |
+| Whole-minute printing rounded a window's end up, so a window could be shown ending **0.05 minutes inside** Rahu Kaal — a boundary no human would see and no receipt would explain | Starts are ceiled and ends floored, so the printed interval always lies strictly inside the computed one; the tara and dasha are then read at the printed minute |
+
+The whole suite is now **454 tests** (`npm test`), all green, including the new `tests/when.test.js`, `tests/when-ui.test.js`, `tests/voice.test.js` and `tests/voice-ui.test.js`, and every earlier suite. A bare clone is green too: the one Meeus-reference test that needed `astronomia` now skips with a message instead of failing the file before its first assertion.
+
+---
+
 ## New in 1.1.0 — closing the last gaps the incumbents actually win on
 
 The engine already out-computed the big apps; what they still won on was the **first sixty seconds** and **shareability**. 1.1.0 closes those — merging the parallel family-kundlis / Find-anything work that landed on `main` (PR #13) with the glance, windows, timeline and share-card work from this branch — still with no ads, no meter and no invented predictions:
@@ -17,7 +41,7 @@ The engine already out-computed the big apps; what they still won on was the **f
 | Dozens of menu items, buried tools | **⌕ Find anything** (top bar, `/` or Ctrl+K): one indexed box over every tool, chart style and report — type `dasha`, `sade sati`, `muhurat` and land on the real, focused section. This release adds the glance, right-now windows, dasha timeline and share card to that index. The profile sheet's city atlas (446 cities after main's expansion) is likewise filterable by typing |
 | Reading a report on a bus | **🔊 Listen**: the Today brief and Ask readings can be spoken aloud by the device (in the UI language's voice) |
 
-All of it is covered by 315 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, and a jsdom click-through of search → timeline, share-card preview, city filtering and Listen.
+All of it was covered by 315 tests at the time (`npm test`), including suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, and a jsdom click-through of search → timeline, share-card preview, city filtering and Listen.
 
 ---
 
@@ -101,6 +125,9 @@ The engine was never the bottleneck — finding and reading its output was. Four
 42. **The receipt, with its hash on it** — every claim Satya makes can leave the device as *evidence*, not as a screenshot of prose: **↗ Share this receipt** on Today and on every ledger entry draws a 1080×1350 temple-styled card on a canvas, on device — the mandala, the double temple rule, the eight-pointed **yantra brand mark drawn as vectors** (never a font glyph, so it cannot render as tofu on a share target), the panchang rows or the sealed claim, and the one thing no screenshot has: the **determinism hash** (Today) or the **ledger reference** (a claim), so anyone holding the image can recompute and check it. Sharing goes through the system share sheet with the PNG attached, falling back to a PNG download, then to the plain-text rendering — never a hard failure. And one human moment for the two events that earn it: a brief scatter of **marigold petals** when birth details are saved (the sample chart stops being Aarav's) and when a prediction is confirmed — silent under reduced motion, always.
 43. **Grahan: every eclipse for two years, computed for your own coordinates** — a printed panchang gives one city's eclipse timings for the whole country, but a solar eclipse's contacts shift by minutes from town to town, and whether a lunar eclipse can be seen at all depends on your own horizon. `js/grahan.js` computes both from the same VSOP87 Sun and ELP-2000 Moon as the rest of the app. Lunar eclipses come from the Moon's distance to the Earth's shadow, enlarged for the atmosphere by Danjon's rule (the convention of NASA's Five Millennium Canon). Solar eclipses come from the shadow axis: γ and the Besselian cone radii decide **partial / annular / total / hybrid**, including the non-central cases. Your **local contacts** (sparsha, greatest, moksha, and totality or the ring of fire) come from the Moon's position as seen from your latitude and longitude, with the share of the Sun covered, the Sun's altitude, and whether it rises or sets already eclipsed. **Sutak** is printed as what it is, a ritual convention (Dharmasindhu / Nirnayasindhu: 12 h before a solar, 9 h before a lunar grahan), kept only where the grahan is visible and never for a penumbral one. It comes with **no health claim and nothing to buy**. Each eclipse also shows its sidereal sign and nakshatra and the house it falls in from your Moon and your Lagna, with a **?** when the birth time is not settled. The rashi-wise "grahan phal" tables are left out because publishers disagree, and the card says so. The accuracy is measured, not asserted. Against the independent astronomy-engine library the module finds **the same 230 eclipses from 2000 to 2050**, with greatest eclipse within **21 s**. Local solar contacts at 20 cities agree within **5 s** typically, and "visible here?" gets the same answer in all 540 city–eclipse pairs checked. The 7 September 2025 total lunar eclipse lands within **16 s** of NASA's published contacts. Today shows the next eclipse and the next one *visible from where you are* (the 📍 current place when you have set one, otherwise the birth place); More lists every eclipse for two years in that place's clock time, with daylight saving applied on each eclipse date when the zone is known.
 
+44. **कब · The When desk — electional timing that is actually yours** — pick one of ten undertakings (marriage, house entry, a venture, travel, study or an exam, land, a vehicle, an interview, treatment, naming) and a horizon of 3, 6 or 12 months, and Satya scans it day by day and then minute by minute. Six **screens** decide and can each refuse a day by name: the act's classical nakshatra list, its tithi classes (Rikta never), its permitted weekdays, a preferred **rising sign holding a benefic at that minute** — computed for your latitude, which is what no printed table can do — a window clear of **Rahu Kaal, Gulika and Yamaganda** inside a favourable **Choghadiya**, and the Moon's nakshatra **at that minute** counted from **your janma nakshatra** (Vipat, Pratyari and Vadha are refused, and the window is cut where the Moon changes nakshatra so one tara holds throughout). Five **factors** then rank what survived — tara, your running **mahadasha/antardasha** against the act's karakas, Chandra Bala, hora/Abhijit, retrograde Mercury or Venus — and every point is printed beside its reason, so the score is visibly the sum of its rows. Because the tara and the dasha come from the active kundli, two people searching the same year get different lists (a test asserts zero overlap in their top eight) — the one thing an almanac cannot do. Each result carries **why not another minute?**, a sheet that walks the same day rising sign by rising sign with the benefic, the Choghadiya slot, the tara and the kaal window at that moment, and the reason every other interval failed; the **refusal log** prints the days that were *not* offered with the screen that refused them; and the top windows export as an RFC 5545 `.ics` with the reasons inside each event and a 30-minute reminder. `npm test` re-checks every returned window against that day's own ascendant, benefics, kaal windows and Moon, and asserts that accepted + refused equals the days scanned.
+45. **Voice input — speak the question, with the disclosure where the microphone is** — the Ask tab and ⌕ Find-anything both take dictation in the current interface language (`or-IN` for Odia, `ta-IN`, `te-IN`, `bn-IN`, `hi-IN`, `en-IN`), filling interim words as you speak and settling the final phrase into the field the reading uses. It is a thin wrapper over the browser's own engine, and the card says exactly what that means: Satya sends nothing, stores nothing, records no audio — while several browsers' speech engines are cloud-based, so the words may go to the browser vendor. No engine, no microphone and a refused permission each give a plain sentence and the keyboard, including on the APK's WebView where the API simply is not there.
+
 ---
 
 ## Bug-hunt log (full app audit)
@@ -182,6 +209,9 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/daily.js            # Tara Bala, Moon phases, date numbers, 120-year life timeline
   js/learn.js            # Free sourced Learn hub + deterministic multi-word search
   js/vivaha.js           # Marriage muhurta: four day screens + a computed benefic-in-lagna window
+  js/when.js             # The When desk: ten undertakings, six screens, minute windows,
+                         # a refusal log per day, personal tara/dasha ranking, .ics export
+  js/voice.js            # Voice input via the browser's own engine, with its disclosure
   js/yogas.js            # 11 classical yoga/dosha rules, each with a citation
   js/sensitivity.js      # Birth-time sensitivity: what flips at ±1 hour, + the Lagna window
   js/certainty.js        # Registry of which techniques need a birth time, measured not asserted
@@ -313,9 +343,11 @@ npm test           # node --test tests/*.test.js
 - [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
 - [x] Sky Lab: exact Moon phases, topocentric horizon readouts, moonrise/moonset and stable calendar export — factual astronomy, explicitly separate from astrology
 - [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
+- [x] The When desk: personal, minute-accurate electional windows for ten undertakings, with the refusal log, the dasha/tara ranking and a calendar export
+- [x] Voice input for questions and search, via the browser's engine, with its cloud caveat printed on the card
 - [x] Illustration where it carries information: the drawn Moon tonight, the dasha life-timeline and the designed share card (pure SVG from the computed chart — no stock art)
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
-- [x] Read readings aloud on-device (system speech in the UI language) — voice *input* still open
+- [x] Read readings aloud on-device (system speech in the UI language) — and, since 1.2.0, speak *to* it: voice input for questions and search
 - [x] The homecoming experience — native Android 12+ splash, in-app fade splash, first-run welcome with the three vows, Today hero (greeting, long date, CSS diya), shareable receipt images carrying the determinism hash / ledger reference, marigold celebration
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers
 
@@ -334,4 +366,13 @@ node tools/kundli.js --name "You" --date 1990-08-17 --time 14:20 \
   --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
 ```
 
-Add `--topic marriage|finance|home|wellbeing`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).
+Add `--topic marriage|finance|home|wellbeing`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output.
+
+Ask it *when*, too — the same When desk the app uses, with the days it refused:
+
+```bash
+node tools/kundli.js --date 1990-08-17 --time 14:20 --lat 20.2961 --lon 85.8245 \
+  --tz +05:30 --when marriage --when-days 180 --when-ics marriage-windows.ics
+```
+
+It prints the ranked windows (each with its rising sign, benefic, Choghadiya slot, tara, dasha and the points its factors earned), the count of days refused by each screen with a sample of the reasons, and a determinism hash — then writes a real RFC 5545 calendar with a 30-minute reminder per window. `--when` accepts `marriage`, `griha`, `business`, `travel`, `study`, `property`, `vehicle`, `job`, `medical` or `naming`. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).

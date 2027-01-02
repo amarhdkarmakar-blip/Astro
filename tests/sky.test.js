@@ -1,7 +1,11 @@
 /* Sky Lab: independent Meeus checks, horizon crossings, DST and calendar output. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const A = require('astronomia');
+// astronomia is a dev dependency, used by exactly one test as an independent
+// Meeus reference. `npm test` on a bare clone must skip that comparison, not
+// crash the whole file before any test runs.
+let A = null;
+try { A = require('astronomia'); } catch { A = null; }
 const E = require('../www/js/ephemeris.js');
 const PLACES = require('../www/js/places.js');
 const SKY = require('../www/js/sky.js');
@@ -36,7 +40,7 @@ test('sky: a snapshot is deterministic, finite and location-aware', () => {
   assert.throws(() => SKY.snapshot(START, { latitude: 999, longitude: 0 }), /Latitude/);
 });
 
-test('sky: solved Moon phases agree with the independent Meeus chapter 49 implementation', () => {
+test('sky: solved Moon phases agree with the independent Meeus chapter 49 implementation', { skip: A ? false : 'astronomia not installed — run npm install' }, () => {
   const events = SKY.nextPhases(START, CUTTACK, 8);
   assert.equal(events.length, 8);
   const fn = { new: 'newMoon', first: 'first', full: 'full', last: 'last' };
