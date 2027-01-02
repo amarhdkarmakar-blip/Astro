@@ -1,5 +1,5 @@
 /* Satya service worker — network-first so updates land, cache as offline fallback. */
-const CACHE = 'satya-v48';
+const CACHE = 'satya-v49';
 const ASSETS = [
   './', './index.html', './css/styles.css',
   './js/vendor/astro-data.js', './js/vendor/precise.js', './js/vargas.js',
@@ -12,7 +12,7 @@ const ASSETS = [
   './js/shadbala.js', './js/vimshopaka.js', './js/udu.js',
   './js/kp.js', './js/yearahead.js', './js/returns.js',
   './js/charts.js', './js/charttypes.js', './js/synastry.js',
-  './js/today.js', './js/timetravel.js', './js/rashifal.js',
+  './js/dayplanner.js', './js/today.js', './js/timetravel.js', './js/rashifal.js',
   './js/calendar.js', './js/numerology.js', './js/vivaha.js',
   './js/namakshara.js', './js/share.js', './js/petals.js',
   './js/vedic.js', './js/ask.js', './js/glance.js',
