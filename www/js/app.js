@@ -106,6 +106,7 @@
     partner: L.getPartner() || null,
     matchResult: null,
     today: null,
+    currentDasha: null,
     next: null,
     rashiSign: null,
     calMonth: null,
@@ -148,6 +149,10 @@
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  /** Inline SVG icons share the local sprite in index.html; no icon font or network. */
+  function icon(name, extraClass) {
+    return `<svg class="icon ${extraClass || ''}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${esc(name)}"></use></svg>`;
   }
   function profileKey(p) {
     return JSON.stringify([p.birthDateTime, p.latitude, p.longitude, p.utcOffsetMinutes, p.ayanamsa]);
@@ -334,6 +339,15 @@
       };
     }
     return state.dashaDepth.data;
+  }
+
+  /** The hero only needs the running period; cache it for the hour, not every click. */
+  function currentDashaData() {
+    const key = profileKey(state.profile) + '|' + Math.floor(Date.now() / 3600000);
+    if (!state.currentDasha || state.currentDasha.key !== key) {
+      state.currentDasha = { key, data: DSH.vimshottariAt(state.profile, Date.now()) };
+    }
+    return state.currentDasha.data;
   }
 
   /** A ledger claim is due when its checkable window has fully passed. */
@@ -1334,6 +1348,7 @@
     }
     const next = nextDates(c);
     const p = t.panchang;
+    const profile = state.profile;
     // The Moon's house (m) is a fact about the sky; the Lagna's (l) is a fact
     // about the birth *time*. When the time is not settled, mark the l numbers
     // as provisional rather than printing them with the same confidence.
@@ -1406,6 +1421,15 @@
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
     const hourNow = new Date(t.at + (t.offsetMinutes || 0) * 60000).getUTCHours();
     const greeting = greetingFor(hourNow);
+    const sunNow = t.sky.find(r => r.graha === 'Sun');
+    const moonNow = t.sky.find(r => r.graha === 'Moon');
+    const phaseAngle = sunNow && moonNow
+      ? Math.abs(((moonNow.longitude - sunNow.longitude) % 360 + 540) % 360 - 180)
+      : null;
+    const illumination = phaseAngle === null ? null : Math.round((1 - Math.cos(phaseAngle * Math.PI / 180)) * 50);
+    const illuminationLabel = illumination === null ? 'illumination unavailable' : illumination + '% illuminated';
+    const heroMoonLabel = t.phase ? t.phase.name + ' · ' + t.phase.illumination + '% illuminated' : illuminationLabel;
+    const runningDasha = currentDashaData();
     // The banner names the sample profile — that is state.profile (the default
     // when nothing is saved), not `p`, which above is the panchang.
     const prof = state.profile || DEFAULT_PROFILE;
@@ -1437,8 +1461,8 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Today'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
-      <div class="card gold jump-target" id="today-top">
+      ${jumpBar([['today-top', 'Overview'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
+      <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
             <div class="hero-greeting">${greeting.deva} · ${greeting.en.toUpperCase()}</div>
@@ -1461,6 +1485,27 @@
             <ellipse cx="32" cy="29.4" rx="23" ry="3.1" fill="#3A0F08" stroke="#E4B04A" stroke-width="1.1"/>
           </svg>
         </div>
+        <div class="hero-grid">
+          <div class="hero-content">
+            <div class="hero-kicker">${esc(greeting.en)}, ${esc(profile.name)} <span>·</span> ${esc(t.date)}</div>
+            <h1 class="hero-title">Your sky, clearly<br> understood.</h1>
+            <p class="hero-description">A personal briefing for ${esc(t.place)}. Measured now, with the working visible — never a fortune-telling paragraph.</p>
+            <div class="hero-actions">
+              <button class="btn primary" type="button" data-action="navigate" data-value="chart">Explore my chart ${icon('arrow')}</button>
+              <button class="btn ghost" type="button" data-action="navigate" data-value="ask">Ask your chart</button>
+            </div>
+          </div>
+          <div class="hero-side">
+            <div class="moon-disc">${moonSvg(t.phase) || icon('moon')}</div>
+            <div class="hero-moon-copy"><span class="hero-label">MOON RIGHT NOW</span><strong>${esc(t.moon.signName)}</strong><span>${esc(heroMoonLabel)}</span></div>
+          </div>
+        </div>
+        <div class="hero-facts">
+          <div class="hero-fact"><span>Lagna</span><strong>${esc(t.natal.lagnaSignName)}</strong></div>
+          <div class="hero-fact"><span>Natal Moon</span><strong>${esc(t.natal.moonSignName)}</strong></div>
+          <div class="hero-fact"><span>Birth nakshatra</span><strong>${esc(t.natal.moonNakshatra)}</strong></div>
+          <div class="hero-fact"><span>Running dasha</span><strong>${esc(runningDasha.chain[0].lord)} › ${esc(runningDasha.chain[1].lord)}</strong></div>
+        </div>
         <div class="row wrap" style="margin-top:10px">
           <span class="pill">\u0924\u093f\u0925\u093f ${esc(p.tithi || '\u2014')}</span>
           <span class="pill">\u0928\u0915\u094d\u0937\u0924\u094d\u0930 ${esc(p.nakshatra || '\u2014')}</span>
@@ -1472,7 +1517,6 @@
           <button class="btn" type="button" data-action="share-today">\u2197 Share this receipt</button>
         </div>
         <div class="today-brief">
-          ${moonSvg(t.phase)}
           <div class="today-brief-facts">
             <div class="kv"><span class="k">Moon today</span><span class="v tiny">${esc(t.phase ? t.phase.name : '—')} · ${esc(t.phase ? t.phase.illumination : '—')}% lit</span></div>
             <div class="kv"><span class="k">Moon in</span><span class="v tiny">${esc(t.moon.signName)} · ${esc(t.moon.nakshatra)} pada ${esc(t.moon.pada)}</span></div>
@@ -1480,13 +1524,13 @@
             ${next.length ? `<div class="kv"><span class="k">Next dated contact</span><span class="v tiny num">${esc(next[0].date)} · ${esc(next[0].text)}</span></div>` : ''}
           </div>
         </div>
-        <div class="row wrap" style="margin-top:9px">
+        <div class="row wrap hero-utility-actions">
           ${state.todayPlace
             ? `<span class="pill gold">📍 ${esc(todayCoords().label)}</span><button class="btn sm ghost" type="button" data-action="today-place-birth">Back to birth place</button>`
             : `<button class="btn sm ghost" type="button" data-action="today-place-current">📍 Use my current place for Today</button>`}
           <button class="btn sm ghost" type="button" data-action="listen-today">🔊 Listen to today's brief</button>
         </div>
-        <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.${state.todayPlace ? ' The panchang and calendar above follow your current place; your natal houses still come from the birth place and time.' : ''}</p>
+        <p class="hero-footnote">${esc(weekdayName)} · ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa · Nothing on this screen is a forecast.${state.todayPlace ? ' The panchang and calendar follow your current place; natal houses still use your birth place and time.' : ''}</p>
       </div>
 
       ${glanceCard(c, t)}
@@ -1499,6 +1543,15 @@
         </div>
       </div>
 
+      <div class="quick-actions" role="group" aria-label="Quick actions">
+        <button class="quick-action" type="button" data-action="navigate" data-value="chart">${icon('chart')}<span><strong>Birth chart</strong><small>16 divisional charts</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="quick-action" type="button" data-action="jump" data-value="today-panchang">${icon('calendar')}<span><strong>Panchang</strong><small>Today &amp; calendar</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="quick-action" type="button" data-action="navigate" data-value="match">${icon('match')}<span><strong>Compatibility</strong><small>36 gunas, fully explained</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="quick-action" type="button" data-action="navigate" data-value="ask">${icon('spark')}<span><strong>Ask a question</strong><small>Evidence-backed reading</small></span>${icon('arrow', 'quick-arrow')}</button>
+      </div>
+
+      <div class="dashboard-grid">
+        <div class="dashboard-column">
       <div class="card jump-target" id="today-panchang">
         <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u00b7 Panchang today</h2><span class="pill">${esc(p.paksha || '')}</span></div>
         ${panchangRow('Tithi', p.tithi)}
@@ -1516,7 +1569,8 @@
           ? ` Your birth time is <strong>${esc(lagnaWin.basis)}</strong>, so the Lagna is not settled — the <strong>l</strong> numbers carry a <strong>?</strong> and are provisional. The <strong>m</strong> numbers and every sign and degree on this card stand regardless: they do not depend on the time of birth.`
           : ''}</p>
       </div>
-
+        </div>
+        <div class="dashboard-column">
       <div class="card jump-target" id="today-changed">
         <div class="card-head"><h2>${changedHead}</h2>
           <span class="pill ${t.changed.length ? 'gold' : ''}">${t.changed.length} change${t.changed.length === 1 ? '' : 's'}</span></div>
@@ -1527,6 +1581,8 @@
       <div class="card jump-target" id="today-flags">
         <div class="card-head"><h2>\u0917\u094b\u091a\u0930 \u0938\u0902\u0915\u0947\u0924 \u00b7 Transit flags</h2><span class="pill">rule-named</span></div>
         ${labelBlock}
+      </div>
+        </div>
       </div>
 
       ${rashifalCard(c)}
@@ -1570,13 +1626,13 @@
 
     return `
       <div class="section-title">जन्म विवरण · Birth profile</div>
-      <div class="card gold jump-target" id="chart-profile" tabindex="-1">
+      <div class="card gold profile-card jump-target" id="chart-profile" tabindex="-1">
         <div class="row between">
           <div>
             <div class="tiny muted" style="letter-spacing:2px">॥ जन्म कुंडली ॥</div>
             <h1>${esc(p.name)}</h1>
           </div>
-          <button class="btn sm" data-action="edit-profile">Edit</button>
+          <div class="row wrap profile-actions"><button class="btn sm ghost" data-action="navigate" data-value="ask">Ask about this chart</button><button class="btn sm" data-action="edit-profile">Edit</button></div>
         </div>
         <div class="grid2" style="margin-top:11px">
           <div class="kv" style="border:0;padding:2px 0"><span class="k">Date</span><span class="v num">${esc((p.birthDateTime || '').slice(0, 10))}</span></div>
@@ -1599,7 +1655,7 @@
       </div>
 
       <div class="section-title">कुंडली · ${dsp.varga ? dsp.varga.varga + ' ' + dsp.varga.label : 'D1 Rashi'} chart</div>
-      <div class="card jump-target" id="chart-main" tabindex="-1">
+      <div class="card chart-card jump-target" id="chart-main" tabindex="-1">
         <div class="row wrap varga-row" style="margin-bottom:10px">
           ${Object.values(G.VARGAS).map(v => `<button class="btn sm ${state.varga === v.key ? 'primary' : ''}" data-action="varga" data-value="${v.key}" title="${esc(v.note)}">${v.key} <span class="deva">${v.deva}</span></button>`).join('')}
         </div>
@@ -1618,8 +1674,8 @@
           <div class="row wrap" style="gap:6px;justify-content:flex-end">
             <button class="btn sm ghost" data-action="preview-kundli">Preview kundli</button>
             <button class="btn sm ghost" data-action="chart-image">Chart image</button>
+            <button class="btn sm primary" data-action="export-kundli">Export full report</button>
             <button class="btn sm ghost" data-action="share-card">Share card</button>
-            <button class="btn sm ghost" data-action="export-kundli">Export page</button>
             <button class="btn sm ghost" data-action="share-chart">Copy receipt</button>
             <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
           </div>
@@ -2798,7 +2854,7 @@
           <li><span>Deterministic, rule-cited answers</span><strong class="teal">✓</strong></li>
           <li><span>Every prediction trackable in a public-to-you ledger</span><strong class="teal">✓</strong></li>
         </ul>
-        <p class="tiny muted" style="margin-top:10px">Pricing concept: flat ₹99/month or ₹19/question with instant refunds. This open-source build has <strong>no billing integration</strong> — everything shown here is free and local.</p>
+        <p class="tiny muted" style="margin-top:10px">This open-source build has <strong>no subscription, billing integration or paid unlocks</strong> — every tool shown here is free and local.</p>
       </div>`;
 
     const dataBlock = `
@@ -2845,11 +2901,22 @@
       ['data', 'Your data', dataBlock]
     ];
     return `
-      <div class="section-title">अधिक · Jump to a tool</div>
-      <div class="card">
+      <div class="section-title">अधिक · Your toolkit</div>
+      <div class="card gold more-intro">
+        <div class="hero-kicker">THE REFERENCE SHELF</div>
+        <h1>Everything you need.<br> Nothing hidden.</h1>
+        <p class="small muted">Advanced techniques, calendars and your own accountability tools — all in one place, all free.</p>
+      </div>
+      <div class="shortcut-grid" role="group" aria-label="Your personal tools">
+        <button class="shortcut-card" type="button" data-action="navigate" data-value="ledger">${icon('ledger')}<span><strong>Prediction Ledger</strong><small>${s.total} claim${s.total === 1 ? '' : 's'} · track what happened</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="shortcut-card" type="button" data-action="navigate" data-value="audit">${icon('audit')}<span><strong>Reading Audit</strong><small>Check fear, certainty and spend pressure</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="shortcut-card" type="button" data-action="navigate" data-value="ask">${icon('ask')}<span><strong>Ask your chart</strong><small>Generate a rule-cited reading</small></span>${icon('arrow', 'quick-arrow')}</button>
+      </div>
+      <div class="card jump-index">
+        <div class="card-head"><h2>Jump to a reference tool</h2><span class="pill">${sections.length} tools</span></div>
         <label class="field" style="margin:0 0 9px"><span>Filter the tools below</span><input id="moreFilter" type="search" placeholder="Try “dasha”, “rectify”, “panchang”…" autocomplete="off"></label>
         <div class="row wrap" style="gap:6px">
-        ${sections.map(([key, label]) => `<button class="btn sm ghost" data-action="jump" data-value="${key}" data-label="${esc(label.toLowerCase())}">${esc(label)}</button>`).join('')}
+          ${sections.map(([key, label]) => `<button class="btn sm ghost" data-action="jump" data-value="${key}" data-label="${esc(label.toLowerCase())}">${esc(label)}</button>`).join('')}
         </div>
         <p class="tiny muted" id="moreFilterCount" style="margin-top:8px"></p>
       </div>
@@ -2870,9 +2937,17 @@
     screen.innerHTML = fallback + body;
     screen.scrollTop = changedTab ? 0 : scroll;
     state.lastTab = state.tab;
+    const pageNames = { today: 'Today', chart: 'Birth chart', match: 'Compatibility', ask: 'Ask your chart', ledger: 'Prediction Ledger', audit: 'Reading Audit', sky: 'Sky Lab', more: 'Tools & reference' };
+    const pageTitle = document.getElementById('pageTitle');
+    if (pageTitle) pageTitle.textContent = pageNames[state.tab] || 'Satya';
+    const app = document.getElementById('app');
+    if (app) app.dataset.tab = state.tab;
     document.querySelectorAll('.tab').forEach(b => {
       const on = b.dataset.tab === state.tab;
       b.classList.toggle('active', on);
+      // On the phone dock Ledger and Audit live under More. Keep the parent
+      // destination visibly active without changing the real tab semantics.
+      b.classList.toggle('mobile-parent-active', (state.tab === 'ledger' || state.tab === 'audit') && b.dataset.tab === 'more');
       if (on) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
@@ -3358,6 +3433,14 @@
     if (!el) return;
     const a = el.dataset.action;
     switch (a) {
+      case 'navigate': {
+        const destination = el.dataset.value;
+        if (['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'sky', 'more'].includes(destination)) {
+          state.tab = destination;
+          render();
+        }
+        break;
+      }
       case 'edit-profile': profileSheet(); break;
       case 'manage-profiles': profilesSheet(); break;
       case 'new-profile': profileSheet({ isNew: true }); break;
