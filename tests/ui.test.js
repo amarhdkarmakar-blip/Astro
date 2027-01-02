@@ -1102,7 +1102,7 @@ const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 // instead of skipping. The stylesheet test below needs no DOM and stays out.
 if (JSDOM) {
 test('ui: the app is reachable by keyboard, and says so', () => {
-  const { doc, window, click } = boot();
+  const { doc, window, click } = boot({ storedProfile: PROFILE('Exact') });
 
   // a skip link is the first thing in the tab order
   const skip = doc.querySelector('.skip-link');
@@ -1140,7 +1140,7 @@ test('ui: the app is reachable by keyboard, and says so', () => {
 
 test('ui: the profile sheet takes focus, keeps Tab inside, and gives focus back', t => {
   if (!JSDOM) return t.skip('jsdom not installed — run npm install');
-  const { doc, window, click } = boot();
+  const { doc, window, click } = boot({ storedProfile: PROFILE('Exact') });
   const chip = doc.getElementById('profileChip');
   chip.focus();
   click('#profileChip');
@@ -1192,7 +1192,7 @@ test('ui: ledger outcome filters narrow the list and keep their counts', () => {
 });
 
 test('ui: digit keys switch screens, but never while typing', () => {
-  const { doc, window, click, errors } = boot();
+  const { doc, window, click, errors } = boot({ storedProfile: PROFILE('Exact') });
   doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '3', bubbles: true }));
   assert.equal(doc.querySelector('.tab.active').dataset.tab, 'match');
   click('[data-tab="ask"]');
@@ -1247,7 +1247,7 @@ test('ui: a valid saved profile shows no fallback warning', () => {
 });
 
 test('ui: global search lands on the exact card, from the button and from Ctrl+K', async () => {
-  const { doc, window, click, errors } = boot({ tab: 'today' });
+  const { doc, window, click, errors } = boot({ tab: 'today', storedProfile: PROFILE('Exact') });
   click('#searchBtn');
   const sheet = doc.getElementById('sheet');
   assert.equal(sheet.classList.contains('hidden'), false, 'search sheet opened');

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ starts with the brand mark on the maroon ground instead of a
+     blank white flash; older APIs get the Base theme + the in-app ॐ fade. -->
+<resources>
+    <style name="Theme.Satya" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#240A10</item>
+        <item name="android:statusBarColor">#2A0B12</item>
+        <item name="android:navigationBarColor">#1A070C</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">#240A10</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#240A10</item>
+    </style>
+</resources>
