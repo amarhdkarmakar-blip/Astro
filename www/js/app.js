@@ -37,6 +37,7 @@
   const CERT = window.SatyaCertainty;  // which techniques need the birth time
   const GRAHAN = window.SatyaGrahan;   // eclipses: global facts, local contacts, sutak
   const DAILY = window.SatyaDaily;     // daily briefing, tara bala, moon phase, life timeline
+  const COMP = window.SatyaCompanion;  // Big Three, day plan, today's exact Moon contacts
   const LEARN = window.SatyaLearn;     // free learn hub
   const GL = window.SatyaGlance;       // 30-second summary, moon phase, right-now windows
   const DTL = window.SatyaDashaTimeline; // drawn dasha life-timeline
@@ -159,6 +160,7 @@
     askGuideText: '',        // the exact text that result was computed from
     topicManual: false,      // user tapped a topic chip after routing (override wins)
     daily: null,
+    companion: null,
     domeOverlay: true,
     witnessText: '',
     witnessResult: null
@@ -474,6 +476,7 @@
     state.prashna = null;       // cast at the OLD place
     state.labAt = null;         // a chosen local moment belongs to the old place
     state.lab = null;
+    state.companion = null;     // Big Three / day plan / Moon contacts of the OLD chart
     state.rotate = 1;
     state.selectedHouse = 1;
   }
@@ -929,6 +932,112 @@
     catch (err) { error = err; }
     state.daily = { key, value, error };
     return value;
+  }
+
+  /** Daily companion (Big Three + day plan + Moon contacts) — cached per day/place. */
+  function companionData(c, t) {
+    const key = [profileKey(state.profile), (t && t.date) || localToday(), todayPlaceKey()].join('|');
+    if (state.companion && state.companion.key === key) return state.companion.value;
+    let value = null, error = null;
+    try {
+      const nowMin = t && t.live && isFinite(t.live.localMinutes) ? Math.round(t.live.localMinutes) : null;
+      value = {
+        bigThree: COMP.bigThree(c),
+        plan: COMP.dayPlan(t.panchang, { nowMin, offsetMinutes: t.offsetMinutes }),
+        moon: COMP.moonContactsToday(c, { atMs: Date.now(), offsetMinutes: t.offsetMinutes })
+      };
+    } catch (err) { error = err; }
+    state.companion = { key, value, error };
+    return value;
+  }
+
+  function bigThreeCard(c, comp) {
+    if (!comp || !comp.bigThree) return computeError('मेरा बिग थ्री · My Big Three', state.companion && state.companion.error);
+    const bt = comp.bigThree;
+    const tile = p => {
+      const extra = p.key === 'moon' && p.nakshatra
+        ? `<div class="tiny muted">नक्षत्र ${esc(p.nakshatra.name)} pada ${esc(p.nakshatra.pada)} · lord ${esc(p.nakshatra.lord)}</div>`
+        : p.key === 'lagna'
+          ? `<div class="tiny muted">${esc(p.lagnaLord)} lord of the Lagna${p.provisional ? ' · <span class="gold-text">provisional — birth time not exact</span>' : ''}</div>`
+          : `<div class="tiny muted">House ${p.houseFromLagna} from the Lagna</div>`;
+      return `<div class="big3-tile">
+        <div class="big3-sym" aria-hidden="true">${esc(p.symbol)}</div>
+        <div class="big3-label">${esc(p.deva)} ${esc(p.label)}</div>
+        <div class="big3-sign">${esc(p.sidereal.signName)} <span class="num">${esc(p.sidereal.formatted)}</span></div>
+        <div class="tiny muted">sidereal · the Vedic sign</div>
+        <div class="small" style="margin-top:5px"><strong>${esc(p.tropical.signName)}</strong> <span class="num muted">${esc(p.tropical.formatted)} tropical</span></div>
+        <div class="tiny muted">${esc(p.element)} · ${esc(p.modality)} · ruled by ${esc(p.ruler)}</div>
+        ${extra}
+      </div>`;
+    };
+    return `<div class="card jump-target" id="today-bigthree" tabindex="-1">
+      <div class="card-head"><h2>☉☽↑ · My Big Three</h2><span class="pill gold">both zodiacs, printed</span></div>
+      <div class="big3-grid">${bt.points.map(tile).join('')}</div>
+      <p class="tiny muted" style="margin-top:9px">${esc(bt.note)} Hash <code>${esc(bt.determinismHash)}</code>.</p>
+      <div class="row wrap" style="margin-top:9px">
+        <button class="btn sm primary" type="button" data-action="share-bigthree">Copy my Big Three</button>
+        <button class="btn sm ghost" type="button" data-action="goto" data-tab="chart">Full chart ${icon('arrow')}</button>
+      </div>
+    </div>`;
+  }
+
+  function dayPlanCard(c, comp, t) {
+    if (!comp || !comp.plan) return computeError('दिन योजना · Your day, planned', state.companion && state.companion.error);
+    const plan = comp.plan;
+    if (!plan.segments.length) {
+      return `<div class="card jump-target" id="today-plan" tabindex="-1">
+        <div class="card-head"><h2>दिन योजना · Your day, planned</h2><span class="pill">no sunrise today</span></div>
+        <p class="small muted">${esc(plan.noPlanReason || 'No day-based windows exist at this latitude today.')}</p></div>`;
+    }
+    const nb = plan.nextBegin;
+    const headline = nb
+      ? (nb.when === 'now'
+          ? `A favouring window is <strong>running now</strong>: ${esc(nb.deva)} ${esc(nb.name)} until <span class="num">${esc(nb.end)}</span>.`
+          : `Next favouring window: <strong>${esc(nb.deva)} ${esc(nb.name)}</strong> <span class="num">${esc(nb.start)}–${esc(nb.end)}</span> — in ${esc(fmtCountdown(nb.inMinutes))}.`)
+      : 'No favouring window remains in this plan — the next one is tomorrow\'s.';
+    const span = plan.span;
+    const nowPct = (plan.nowIndex >= 0 && t && t.live && isFinite(t.live.localMinutes) && span)
+      ? Math.max(0, Math.min(100, (Number(t.live.localMinutes) - span.startMin) / Math.max(1, span.endMin - span.startMin) * 100))
+      : null;
+    const bar = `<div class="plan-wrap"><div class="plan-bar" role="img" aria-label="Today from sunrise to sunrise as coloured windows: gold means begin, slate routine, hatched avoid beginnings">${plan.segments.map(s =>
+      `<span class="plan-seg ${esc(s.verdict)}" style="flex-grow:${Math.max(1, s.minutes)}" title="${esc(s.start)}–${esc(s.end)} · ${esc(s.deva)} ${esc(s.name)} · ${esc(s.verdictLabel)}"></span>`).join('')}</div>${nowPct != null ? `<span class="plan-nowmark" style="left:${nowPct.toFixed(1)}%" aria-hidden="true"></span>` : ''}</div>
+      <div class="plan-legend tiny muted"><span class="pill gold">Begin</span><span class="pill">Routine</span><span class="pill danger">Routine only</span><span>white line = now · ${esc(plan.sunrise || '—')} → ${esc((t.panchang && t.panchang.nextSunrise) || 'next sunrise')}</span></div>`;
+    const segRow = s => `<div>
+      <div class="kv ${s.status === 'now' ? 'plan-now-row' : ''}"><span class="k"><span class="num">${esc(s.start)}–${esc(s.end)}</span> ${esc(s.deva)} ${esc(s.name)}${s.status === 'now' ? ' <span class="pill gold">now</span>' : ''}${s.inRahuKaal ? ' <span class="pill danger">Rahu Kaal</span>' : ''}${s.inAbhijit ? ' <span class="pill teal">Abhijit</span>' : ''}</span><span class="v tiny"><span class="pill ${s.verdict === 'begin' ? 'gold' : s.verdict === 'avoid' ? 'danger' : ''}">${esc(s.verdictLabel)}</span></span></div>
+      <div class="tiny muted" style="margin:-1px 2px 6px">${esc(s.guidance)} <span class="num">Hora: ${esc(s.horaLord || '—')}</span></div>
+    </div>`;
+    const dayRows = plan.segments.filter(s => s.period === 'day').map(segRow).join('');
+    const nightSegs = plan.segments.filter(s => s.period === 'night');
+    const nightRows = nightSegs.length ? `<details style="margin-top:6px"><summary class="small">Night slots · sunset → sunrise (${nightSegs.length})</summary><div style="margin-top:6px">${nightSegs.map(segRow).join('')}</div></details>` : '';
+    const rahuDowngraded = plan.segments.filter(s => s.inRahuKaal);
+    return `<div class="card jump-target" id="today-plan" tabindex="-1">
+      <div class="card-head"><h2>दिन योजना · Your day, planned</h2><span class="pill gold">${esc(plan.date || '')}</span></div>
+      <p class="small" style="margin-top:2px">${headline}</p>
+      ${bar}
+      <div style="margin-top:10px">${dayRows}</div>
+      ${nightRows}
+      ${rahuDowngraded.length ? `<p class="tiny" style="margin-top:7px">Rahu Kaal today overlaps <strong>${rahuDowngraded.map(s => esc(s.deva) + ' ' + esc(s.name) + ' (' + esc(s.start) + '–' + esc(s.end) + ')').join(', ')}</strong> — classically avoided for beginnings, so that slot is downgraded above even when its choghadiya is favourable.</p>` : ''}
+      <div class="row wrap" style="margin-top:9px">
+        <button class="btn sm primary" type="button" data-action="plan-ics">Add begin windows to calendar (.ics)</button>
+      </div>
+      <p class="tiny muted" style="margin-top:7px">${esc(plan.note)} Hash <code>${esc(plan.determinismHash)}</code>.</p>
+    </div>`;
+  }
+
+  function moonTodayCard(c, comp) {
+    if (!comp || !comp.moon) return computeError('चंद्र आज · Moon today', state.companion && state.companion.error);
+    const m = comp.moon;
+    const ing = (m.ingresses && m.ingresses[0]) || null;
+    const pathLine = `The Moon travels <strong>${esc(m.path.startSignName)} ${esc(m.path.startFormatted)}</strong> → <strong>${esc(m.path.endSignName)} ${esc(m.path.endFormatted)}</strong> today (+${esc(m.path.sweepDegrees)}°)${ing ? ` · enters <strong>${esc(ing.toSignName)}</strong> at <span class="num">${esc(ing.localTime)}</span>` : ''}.`;
+    const rows = m.contacts.length
+      ? m.contacts.map(ct => `<div class="kv"><span class="k"><span class="num"><strong>${esc(ct.localTime)}</strong></span> ${esc(ct.symbol)} ${esc(ct.aspectLabel)} natal ${esc(ct.pointDeva)} ${esc(ct.point)}</span><span class="v tiny num">${esc(ct.natalSignName)} ${esc(ct.natalDegree)} · exact ${esc(ct.signName)} ${esc(ct.formatted)}</span></div>`).join('')
+      : `<p class="small muted">No exact contact with your Sun, Moon, Lagna or a graha falls inside today. Exact means exact — the Moon crosses each of those points about once a month, and the ingress above is the day's one dated change.</p>`;
+    return `<div class="card jump-target" id="today-moon" tabindex="-1">
+      <div class="card-head"><h2>चंद्र आज · Moon today, meeting your chart</h2><span class="pill gold">${m.contacts.length} exact contact${m.contacts.length === 1 ? '' : 's'}</span></div>
+      <p class="small" style="margin-top:2px">${pathLine}</p>
+      <div style="margin-top:8px">${rows}</div>
+      <p class="tiny muted" style="margin-top:7px">${esc(m.note)} Hash <code>${esc(m.determinismHash)}</code>.</p>
+    </div>`;
   }
 
   /**
@@ -1664,6 +1773,7 @@
     const illuminationLabel = illumination === null ? 'illumination unavailable' : illumination + '% illuminated';
     const heroMoonLabel = t.phase ? t.phase.name + ' · ' + t.phase.illumination + '% illuminated' : illuminationLabel;
     const runningDasha = currentDashaData();
+    const comp = companionData(c, t);
     // The banner names the sample profile — that is state.profile (the default
     // when nothing is saved), not `p`, which above is the panchang.
     const prof = state.profile || DEFAULT_PROFILE;
@@ -1695,7 +1805,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-bigthree', 'Big Three'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-plan', 'Day plan'], ['today-moon', 'Moon today'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
@@ -1775,8 +1885,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>
 
       ${todayOrderCard(t, due, next, chain)}
+      ${bigThreeCard(c, comp)}
       ${glanceCard(c, t)}
       ${liveCard}
+      ${dayPlanCard(c, comp, t)}
+      ${moonTodayCard(c, comp)}
       ${dailyGlanceCard(c, t, d)}
       ${dayNumbersCard(d)}
       ${checkinCard()}
@@ -3918,6 +4031,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Chart at a glance — 30-second summary', hint: 'Today · Lagna lord, dasha, strongest graha', tab: 'today', target: 'today-glance', q: 'glance summary at a glance lagna lord moon strongest graha shadbala yogas doshas dasha running sade sati one card who am i' },
     { title: 'Daily briefing — tara bala, numbers & check-in', hint: 'Today · daily computed brief', tab: 'today', target: 'today-daily-glance', q: 'daily briefing tara bala numbers check in journal moon phase next contacts' },
     { title: 'Right now — hora, choghadiya & kaal windows', hint: 'Today · this minute at your place', tab: 'today', target: 'today-live', q: 'right now hora choghadiya rahu kaal abhijit yamaganda gulika this minute windows next good time shubh amrit' },
+    { title: 'My Big Three — Sun, Moon, Rising (both zodiacs)', hint: 'Today · sidereal + tropical with the ayanamsa gap printed', tab: 'today', target: 'today-bigthree', q: 'big three sun moon rising lagna sign western tropical sidereal ayanamsa both zodiacs scorpio' },
+    { title: 'Your day, planned — begin windows today', hint: 'Today · choghadiya timeline, Rahu Kaal downgrade, calendar export', tab: 'today', target: 'today-plan', q: 'day plan planned windows begin favouring shubh amrit labh choghadiya timeline today when start ics calendar export' },
+    { title: 'Moon today — exact contacts with your chart', hint: 'Today · clock times, bisected to the second', tab: 'today', target: 'today-moon', q: 'moon today contacts exact conjunct opposite square trine sextile natal sun moon lagna clock time ingress enters sign' },
     { title: 'Share card — kundli card image', hint: 'Chart · designed card to download', action: 'share-card', q: 'share card kundli card image png download picture send whatsapp status' },
     { title: "Today's panchang & Rahu Kaal", hint: 'Today', tab: 'today', target: 'today-panchang', q: 'panchang rahu kaal tithi sunrise sunset daily today' },
     { title: 'The sky right now', hint: 'Today · live transit positions', tab: 'today', target: 'today-sky', q: 'sky now transit graha gochar live positions planets' },
@@ -4280,6 +4396,22 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       }
       case 'open-sky': state.tab = 'sky'; render(); break;
+      case 'share-bigthree': {
+        const c = safeChart();
+        const comp = companionData(c, todayData(c));
+        if (comp && comp.bigThree) copyText(COMP.bigThreeText(comp.bigThree, state.profile.name), 'Big Three copied — paste it anywhere');
+        else toast('Big Three unavailable right now');
+        break;
+      }
+      case 'plan-ics': {
+        const c = safeChart();
+        const comp = companionData(c, todayData(c));
+        if (comp && comp.plan) {
+          download(`satya-day-plan-${comp.plan.date || 'today'}.ics`, COMP.planToICS(comp.plan, { name: state.profile.name }), 'text/calendar;charset=utf-8');
+          toast('Begin windows exported to your calendar');
+        } else toast('Day plan unavailable right now');
+        break;
+      }
       case 'lab-now': state.labAt = null; render(); break;
       case 'lab-cast': {
         const inp = document.getElementById('labAtInput');
