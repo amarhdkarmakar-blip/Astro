@@ -134,4 +134,49 @@ if (JSDOM) {
     click(listen); // jsdom has no speechSynthesis → a toast, never a throw
     assert.deepEqual(errors, []);
   });
+  test('upgrade UI 1.2: sign tiles, day planner lenses, next-30-days and search landings', () => {
+    const { window, doc, click, typeIn, errors, screen } = boot();
+    const text = screen();
+    assert.match(text, /Day planner/, 'day planner card is on Today');
+    assert.match(text, /Good to begin/, 'planner names its good windows');
+    assert.match(text, /Next 30 days, dated/, 'the dated outlook card is on Today');
+    assert.match(text, /Add to my calendar/, 'calendar export offered');
+    const tiles = doc.querySelectorAll('[data-action="rashi"]');
+    assert.equal(tiles.length, 12, 'one sign tile per sign');
+    assert.match(tiles[0].textContent, /Aries/, 'tiles carry English names for a first-time visitor');
+    assert.match(tiles[0].textContent, /मेष/, 'and the Devanagari name');
+
+    // picking a sign pins it on this device (labelled by basis)
+    click('[data-action="rashi"][data-value="3"]');
+    assert.equal(window.localStorage.getItem('satya.rashiSign.v1'), '3', 'the pick is pinned');
+    const pressed = [...doc.querySelectorAll('[data-action="rashi"]')].filter(b => b.getAttribute('aria-pressed') === 'true');
+    assert.equal(pressed.length, 1);
+    assert.equal(pressed[0].dataset.value, '3');
+    click('[data-action="rashi-basis"][data-value="Sun"]');
+    assert.equal(window.localStorage.getItem('satya.rashiBasis.v1'), 'Sun', 'Sun-sign basis is remembered honestly');
+
+    // planner lenses filter the day arc
+    const rowsAll = doc.querySelectorAll('#today-planner .plan-row').length;
+    assert.ok(rowsAll >= 8, 'all-day lens shows the day arc: ' + rowsAll);
+    click('[data-action="planner-lens"][data-value="good"]');
+    const rowsGood = doc.querySelectorAll('#today-planner .plan-row').length;
+    assert.ok(rowsGood >= 1 && rowsGood < rowsAll, 'good lens narrows to good windows');
+    assert.match(screen(), /Good to begin/);
+    click('[data-action="planner-lens"][data-value="avoid"]');
+    assert.match(screen(), /Rahu Kaal|Yamaganda/, 'avoid lens surfaces the kaal windows');
+
+    // the .ics download goes through the shared download() path without throwing
+    click('[data-action="outlook-ics"]');
+    assert.match(doc.getElementById('toast').textContent, /Calendar file downloaded/);
+
+    // Find anything lands on the new cards
+    click('[data-action="open-search"]');
+    typeIn('#searchInput', 'day planner');
+    const hit = [...doc.querySelectorAll('.search-hit')].find(h => /Day planner/.test(h.textContent));
+    assert.ok(hit, 'search finds the day planner');
+    click(hit);
+    assert.ok(doc.getElementById('today-planner'), 'landed on the planner section');
+    assert.deepEqual(errors, []);
+  });
+
 }

@@ -79,3 +79,32 @@ test('muhurat: an unknown purpose falls back instead of throwing', () => {
   assert.equal(r.purpose, 'nonsense');
   assert.ok(r.found >= 0);
 });
+
+test('muhurat: every purpose list names real ephemeris nakshatras (spelling is behaviour)', () => {
+  // A misspelled nakshatra in a list silently never matches a panchang day:
+  // 'Dhanishtha' vs the ephemeris 'Dhanishta' did exactly that. Pin all lists.
+  const E = require('../www/js/ephemeris.js');
+  const nakNames = new Set(E.NAKSHATRAS.map(n => n[0]));
+  for (const [key, p] of Object.entries(M.PURPOSES)) {
+    for (const n of p.nakshatras) assert.ok(nakNames.has(n), key + ' misspells a nakshatra: ' + n);
+  }
+});
+
+test('muhurat: baby and life-cycle ceremonies are first-class purposes with printed lists', () => {
+  const E = require('../www/js/ephemeris.js');
+  const nakNames = new Set(E.NAKSHATRAS.map(n => n[0]));
+  for (const key of ['namkaran', 'annaprashan', 'mundan', 'upanayana']) {
+    const p = M.PURPOSES[key];
+    assert.ok(p, key + ' exists');
+    assert.ok(p.label && p.deva, key + ' is labelled in English and Devanagari');
+    assert.ok(p.nakshatras.length >= 8, key + ' prints a real list');
+    for (const n of p.nakshatras) assert.ok(nakNames.has(n), key + ' names a real nakshatra: ' + n);
+    assert.ok(Array.isArray(p.avoidWeekdays));
+    assert.ok(p.note.length > 30, key + ' states its rule');
+    const r = M.find(Object.assign({ purpose: key }, BASE));
+    assert.ok(r.found > 0, key + ' finds days in two months');
+    assert.equal(r.purposeLabel, p.label);
+  }
+  // the naming ceremony is the one tied to the name-syllable card in the UI note
+  assert.match(M.PURPOSES['namkaran'].note, /name-syllable|pada/i);
+});
