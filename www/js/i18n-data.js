@@ -93,6 +93,7 @@
     'पंचांग · Panchang today': { ta: 'பஞ்சாங்கம் · Panchang today', te: 'పంచాంగం · Panchang today', bn: 'পঞ্জিকা · Panchang today' },
     'आकाश अभी · The sky now': { ta: 'இப்போதைய வானம் · The sky now', te: 'ఇప్పటి ఆకాశం · The sky now', bn: 'এখনকার আকাশ · The sky now' },
     'कल से क्या बदला · What changed since yesterday': { ta: 'நேற்றிலிருந்து என்ன மாறியது · What changed since yesterday', te: 'నిన్నటి నుండి ఏం మారింది · What changed since yesterday', bn: 'গতকাল থেকে কী বদলাল · What changed since yesterday' },
+    'पिछली बार से क्या बदला · What changed since your last visit': { ta: 'கடந்த முறையிலிருந்து என்ன மாறியது · What changed since your last visit', te: 'గతసారి నుండి ఏం మారింది · What changed since your last visit', bn: 'শেষবার থেকে কী বদলাল · What changed since your last visit' },
     'गोचर संकेत · Transit flags': { ta: 'கோச்சார குறிகள் · Transit flags', te: 'గోచర సంకేతాలు · Transit flags', bn: 'গোচর সংকেত · Transit flags' },
     'आगे की तारीख़ें · Next exact dates': { ta: 'அடுத்த தேதிகள் · Next exact dates', te: 'తదుపరి తేదీలు · Next exact dates', bn: 'পরবর্তী তারিখ · Next exact dates' },
     'तिथि': { ta: 'திதி', te: 'తిథి', bn: 'তিথি' },
