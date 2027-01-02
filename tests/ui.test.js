@@ -332,6 +332,7 @@ if (JSDOM) {
     // native grahas inside, partner's outside — not two charts side by side
     assert.match(text, /two skies, one wheel/);
     assert.match(text, /One wheel, two skies/);
+    assert.match(text, /both charts on one wheel/);
     click('[data-action="overlay-kind"][data-value="composite"]');
     assert.match(screen(), /midpoints/);
     assert.match(screen(), /Hash [0-9a-f]{8}/);
@@ -398,6 +399,7 @@ if (JSDOM) {
     assert.ok(svgs.length >= 1, 'the overlay wheel is drawn');
     assert.match(text, /One wheel, two skies/);
     assert.equal(doc.querySelectorAll('.syn-dot').length, 2, 'legend names both rings');
+    assert.match(text, /both charts on one wheel/);
     // the overlay charts must not steal the house-selection interaction
     const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
     assert.equal(selector.length, 0, 'no house taps inside the overlay');
@@ -1044,6 +1046,47 @@ if (JSDOM) {
     assert.doesNotMatch(screen(), /NaN|undefined|\[object Object\]/);
     click('[data-action="clear-prashna"]');
     assert.doesNotMatch(screen(), /Stability check/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: a typed question routes live, generates that area, and saves claims under it', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    const input = doc.getElementById('questionInput');
+    assert.ok(input, 'question box is present');
+    input.focus();
+    input.value = 'Will I get a visa this year?';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(doc.getElementById('questionInput'), input, 'typing updates the hint without re-rendering the box away');
+    assert.equal(input.value, 'Will I get a visa this year?');
+    assert.match(doc.getElementById('askRouteLive').textContent, /Understood as: Travel & life abroad/);
+    assert.match(doc.getElementById('askRouteLive').textContent, /matched visa/);
+    assert.equal(doc.querySelector('[data-action="topic"][data-value="travel"]').classList.contains('primary'), true,
+      'the routed topic lights up while typing');
+    click('[data-action="generate"]');
+    assert.match(screen(), /Understood as: Travel & life abroad/);
+    assert.match(screen(), /matched visa/);
+    assert.match(screen(), /BPHS-/);
+    click('[data-action="verify-determinism"]');
+    assert.match(screen(), /identical output hash/);
+    click('[data-action="save-claims"]');
+    const entries = window.SatyaLedger.getEntries();
+    assert.ok(entries.length >= 2);
+    assert.ok(entries.every(e => e.topic === 'travel'), 'saved claims carry the routed topic, not the default');
+    assert.deepEqual(errors, []);
+  });
+
+  test('ui: tapping a topic after typing locks that choice until the text changes', () => {
+    const { doc, window, click, screen, errors } = boot();
+    click('[data-tab="ask"]');
+    const input = doc.getElementById('questionInput');
+    input.value = 'Will I get a visa this year?';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    click('[data-action="topic"][data-value="career"]');
+    assert.match(doc.getElementById('askRouteLive').textContent, /Chosen area: Career & vocation/);
+    click('[data-action="generate"]');
+    assert.match(screen(), /Chosen area: Career & vocation/);
+    assert.match(screen(), /overrides the text match \(Travel & life abroad\)/);
     assert.deepEqual(errors, []);
   });
 
