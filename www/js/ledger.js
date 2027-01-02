@@ -67,6 +67,40 @@
   function clear() { saveEntries([]); return []; }
 
   /**
+   * Falsifiability contract: before a window closes, the reader writes down
+   * what concrete, observable outcome would count as "happened". This cannot
+   * make astrology scientific, but it stops hindsight from rewriting a vague
+   * sentence after the fact — the entire point of the Ledger.
+   */
+  function setCriterion(id, criterion, checkDate) {
+    const text = String(criterion || '').trim().slice(0, 300);
+    if (!text) return null;
+    const day = validJournalDate(checkDate);
+    const entries = getEntries();
+    const target = entries.find(e => e.id === id);
+    if (!target) return null;
+    const resolved = { ...target, criterion: text, criterionSetAt: new Date().toISOString() };
+    if (day) resolved.checkDate = day;
+    else delete resolved.checkDate;
+    saveEntries(entries.map(e => e.id === id ? resolved : e));
+    return resolved;
+  }
+
+  /** A pending claim is due once the earliest of its check date and classical window end has passed. */
+  function isDue(e, todayISO) {
+    if (!e || e.status !== 'pending') return false;
+    const day = validJournalDate(todayISO) || new Date().toISOString().slice(0, 10);
+    // An explicit review date must not postpone a claim beyond the window it
+    // was written for. If both dates exist, the earlier one is the deadline.
+    const deadlines = [
+      e.checkDate && validJournalDate(e.checkDate),
+      e.window && validJournalDate(e.window.end)
+    ].filter(Boolean).sort();
+    const deadline = deadlines[0] || null;
+    return !!(deadline && deadline < day);
+  }
+
+  /**
    * The one-tap erase the app promises. Removes every key that stores a fact
    * about a person — the birth profile, the logged claims, the partner, and check-ins.
    *
@@ -352,9 +386,13 @@
       byRule[rule].total++;
       if (e.status === 'confirmed') byRule[rule].correct++;
     }
+    const pending = entries.filter(e => e.status === 'pending');
     return {
       total: entries.length,
-      pending: entries.filter(e => e.status === 'pending').length,
+      pending: pending.length,
+      withCriterion: entries.filter(e => !!e.criterion).length,
+      pendingWithCriterion: pending.filter(e => !!e.criterion).length,
+      overdue: pending.filter(e => isDue(e)).length,
       resolved: resolved.length,
       correct,
       accuracy: resolved.length ? Math.round(100 * correct / resolved.length) : null,
@@ -364,7 +402,7 @@
 
   return {
     getProfile, saveProfile, getPartner, savePartner,
-    getEntries, addClaims, resolve, remove, clear, eraseAll, importEntries, exportEntries, scorecard,
+    getEntries, addClaims, resolve, remove, clear, setCriterion, isDue, eraseAll, importEntries, exportEntries, scorecard,
     getIntentions, addIntention, resolveIntention, removeIntention, clearIntentions, importIntentions,
     normaliseIntention, validIntentionDate, INTENTION_STATUSES, INTENTIONS_KEY,
     getJournal, addJournal, journalFor, removeJournal, clearJournal, importJournal, streak, addDays,
