@@ -428,6 +428,12 @@ h2 { font-size: 14.5px; color: var(--text); }
    deliberately NOT --danger: an unsettled birth time is missing data, not bad
    fortune, and this app reserves red for fear it refuses to sell. */
 .notice.hold { border-color: rgba(228,176,74,.42); background: rgba(228,176,74,.07); color: var(--muted); }
+/* A failed check and a passed check are facts about the evidence, not omens
+   about the reader — so warn is gold, not red, and teal is the pass. */
+.notice.warn { border-color: rgba(228,176,74,.55); background: rgba(228,176,74,.10); }
+.notice.warn strong { color: var(--gold-bright); }
+.notice.teal { border-color: rgba(111,174,123,.5); background: rgba(111,174,123,.10); }
+.notice.teal strong { color: var(--tulsi); }
 
 .empty { padding: 34px 18px; text-align: center; color: var(--muted); font-size: 12.5px; }
 .empty .big { font-size: 30px; color: var(--gold-deep); margin-bottom: 8px; }
@@ -1813,6 +1819,25 @@ details summary { color: var(--muted); }
   .sky-hero-grid { grid-template-columns: 96px 1fr; gap: 9px; }
   .moon-phase { width: 96px; height: 96px; }
   .sky-illumination { font-size: 24px; }
+}
+/* ------------------------------------------------------- Sky Atlas (dome) */
+.sky-atlas { overflow: hidden; }
+.sky-atlas-frame {
+  /* The chart is drawn on near-black regardless of theme: it depicts a night
+     sky, and inverting it would put white stars on a pale field. */
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 42%, rgba(28,44,64,.75), rgba(6,10,16,.92) 72%);
+  border: 1px solid rgba(216,179,106,.16);
+}
+.sky-atlas-svg { display: block; width: 100%; max-width: 380px; height: auto; }
+.sky-atlas-svg text { font-family: var(--font); }
+.sky-atlas-svg .sky-moon { filter: drop-shadow(0 0 6px rgba(247,231,190,.35)); }
+.sky-atlas-svg .sky-stars circle { pointer-events: none; }
+@media (max-width: 350px) {
+  .sky-atlas-svg { max-width: 100%; }
 }
 
 /* ------------------------------------------------ Observable reading plans */
