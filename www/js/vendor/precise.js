@@ -94,11 +94,20 @@
     return meanObliquity(jdTT) + nutation(jdTT).deps;
   }
 
-  /** Greenwich apparent sidereal time in degrees. */
+  /**
+   * Greenwich apparent sidereal time in degrees.
+   *
+   * Sidereal time measures the Earth's rotation, so the polynomial (Meeus 12.4)
+   * takes Universal Time. Only the equation of the equinoxes (nutation and
+   * obliquity) is evaluated in TT. An earlier version fed TT into the rotation
+   * term as well, which ran the clock ΔT fast (≈ 56 s in 1987, ≈ 75 s in 2025)
+   * and shifted every Lagna by ~0.2–0.3°; tests/precision.test.js now pins
+   * Meeus examples 12.a and 12.b to the millisecond of sidereal time.
+   */
   function gast(jdUT) {
     const jdTT = toTT(jdUT);
-    const T = (jdTT - J2000) / 36525;
-    const gmst = mod(280.46061837 + 360.98564736629 * (jdTT - J2000)
+    const T = (jdUT - J2000) / 36525;
+    const gmst = mod(280.46061837 + 360.98564736629 * (jdUT - J2000)
       + 0.000387933 * T * T - T ** 3 / 38710000, 360);
     const { dpsi } = nutation(jdTT);
     return mod(gmst + dpsi * cos(trueObliquity(jdTT)), 360);

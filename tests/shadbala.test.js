@@ -162,7 +162,9 @@ test('shadbala: the sample chart lands on its known rupas', () => {
   const r = S.compute(chartOf(SAMPLE));
   const expected = { Sun: 9.98, Moon: 7.07, Mars: 8.85, Mercury: 8.32, Jupiter: 5.99, Venus: 7.86, Saturn: 6.52 };
   for (const p of r.planets) close(p.rupas, expected[p.name], 0.06, p.name + ' rupas');
-  assert.equal(r.determinismHash, 'bb9d24d4');
+  // Re-pinned when sidereal time was corrected to run on UT (it had run ΔT fast,
+  // putting this Lagna 0.25° late). The rupas above did not need to move.
+  assert.equal(r.determinismHash, 'cb526796');
   assert.deepEqual(r.ranked.map(p => p.name), ['Mars', 'Sun', 'Venus', 'Saturn', 'Mercury', 'Moon', 'Jupiter']);
   // the time factors this chart was scored from
   assert.equal(r.context.weekday, 'Tuesday');

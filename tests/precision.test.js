@@ -43,6 +43,42 @@ test('nutation: reproduces Meeus example 22.a (1987-04-10.0 TD)', () => {
   assert.ok(Math.abs(deps * 3600 - 9.443) < 0.01, `Δε ${(deps * 3600).toFixed(3)}"`);
 });
 
+test('sidereal time: reproduces Meeus examples 12.a and 12.b (it runs on UT, not TT)', () => {
+  // 12.a / 12.b: 1987 April 10, 0h UT — apparent sidereal time 13h10m46.1351s.
+  // The horizon test below cannot catch a clock error, because it checks gast()
+  // against itself; these absolute anchors can. Before the fix gast() fed TT into
+  // the rotation term and read 13h11m41.72s — ΔT fast — which moved every Lagna.
+  const seconds = deg => ((deg % 360) + 360) % 360 / 15 * 3600;
+  assert.ok(Math.abs(seconds(P.gast(2446895.5)) - (13 * 3600 + 10 * 60 + 46.1351)) < 0.002,
+    `apparent ST ${seconds(P.gast(2446895.5)).toFixed(4)} s`);
+  // 12.b: 19h21m00s UT the same day — mean ST 8h34m57.0896s; the equation of
+  // the equinoxes that day is -0.232 s, so the apparent value is 8h34m56.858s.
+  const at = seconds(P.gast(2446895.5 + (19 * 3600 + 21 * 60) / 86400));
+  assert.ok(Math.abs(at - (8 * 3600 + 34 * 60 + 56.858)) < 0.01, `apparent ST ${at.toFixed(4)} s`);
+});
+
+test('ascendant: agrees with an independent sidereal-time implementation', async (t) => {
+  let A;
+  try { A = require('astronomy-engine'); } catch (err) { t.skip('astronomy-engine not installed'); return; }
+  const cases = [
+    [20.2961, 85.8245, 330, '1996-05-14T06:35'],
+    [28.6139, 77.2090, 330, '1947-08-15T00:00'],
+    [51.5074, -0.1278, 0, '1988-12-21T23:10'],
+    [-33.8688, 151.2093, 600, '2001-06-01T04:05'],
+    [40.7128, -74.0060, -240, '2024-04-08T15:20']
+  ];
+  for (const [lat, lon, off, local] of cases) {
+    const ms = E.toUtcMs(local, off);
+    const ours = E.ascendantLongitude(E.julianDay(ms), lat, lon, 'Sayan');
+    const time = A.MakeTime(new Date(ms));
+    const ramc = (A.SiderealTime(time) * 15 + lon) / R2D;
+    const eps = A.e_tilt(time).tobl / R2D;
+    const phi = lat / R2D;
+    const theirs = ((Math.atan2(Math.cos(ramc), -(Math.sin(ramc) * Math.cos(eps) + Math.tan(phi) * Math.sin(eps))) * R2D) + 360) % 360;
+    assert.ok(wrapDiff(ours, theirs) < 0.002, `${local} @${lat}: ours ${ours.toFixed(4)} vs ${theirs.toFixed(4)}`);
+  }
+});
+
 test('ayanamsa: Lahiri is 23.8532° at J2000 and advances ~50.3"/year', () => {
   const ay2000 = E.ayanamsa(2451545.0, 'Lahiri');
   const ay2025 = E.ayanamsa(2451545.0 + 25 * 365.25, 'Lahiri');
