@@ -37,6 +37,39 @@
   </svg>
 
   <div class="phone" id="app">
+    <!-- cold-start brand moment; hidden by app.js once the UI is ready -->
+    <div id="splash" aria-hidden="true">
+      <div class="splash-om">ॐ</div>
+      <div class="splash-name">SATYA</div>
+      <div class="splash-tag">कुंडली जो अपने प्रमाण रखती है</div>
+      <div class="splash-rule"></div>
+    </div>
+
+    <!-- first-run welcome; app.js removes .hidden only for a fresh device -->
+    <div id="welcomeOverlay" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+      <div class="welcome-mark" aria-hidden="true">ॐ</div>
+      <div class="welcome-name" id="welcomeTitle">सत्य<span>SATYA</span></div>
+      <div class="welcome-tag">कुंडली जो अपने प्रमाण रखती है</div>
+      <p class="welcome-tagline">Astrology that keeps its receipts.</p>
+      <ul class="welcome-vows">
+        <li>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-2.4-1.6L13.2 21l-2.4-1.6L8.4 21 6 19.4V3Z" stroke="#E4B04A" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 8h6M9 12h6M9 16h3.5" stroke="#E4B04A" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span><strong>Receipts, not remedies</strong>Every claim cites the classical rule behind it — timestamped, checkable in your own ledger.</span>
+        </li>
+        <li>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2" stroke="#E4B04A" stroke-width="1.5"/><path d="M11 18.5h2" stroke="#E4B04A" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span><strong>On this device only</strong>No account, no cloud, no network. Your birth details never leave the phone.</span>
+        </li>
+        <li>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="#E4B04A" stroke-width="1.5"/><path d="M6.5 6.5l11 11" stroke="#E4B04A" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span><strong>No meter, ever</strong>No per-minute chat, no wallet, no minimum balance, no ads. Free, and open source.</span>
+        </li>
+      </ul>
+      <button class="btn primary block welcome-cta" type="button" data-action="welcome-create">Create my kundli</button>
+      <button class="btn ghost block" type="button" data-action="welcome-sample" style="margin-top:8px">Look at a sample chart first</button>
+      <p class="welcome-fine">Free · Offline · Open source</p>
+    </div>
+
     <aside class="sidebar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">ॐ</span>
@@ -110,6 +143,8 @@
   <script src="js/calendar.js" defer></script>
   <script src="js/numerology.js" defer></script>
   <script src="js/vivaha.js" defer></script>
+  <script src="js/share.js" defer></script>
+  <script src="js/petals.js" defer></script>
   <script src="js/vedic.js" defer></script>
   <script src="js/glance.js" defer></script>
   <script src="js/dasha-timeline.js" defer></script>

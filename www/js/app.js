@@ -39,6 +39,8 @@
   const DTL = window.SatyaDashaTimeline; // drawn dasha life-timeline
   const SHC = window.SatyaShareCard;   // shareable kundli card (SVG -> PNG)
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
+  const SHARE = window.SatyaShare;    // shareable receipt images
+  const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
 
   const ATLAS = window.SatyaPlaces;
   const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
@@ -525,6 +527,28 @@
   }
   function needsOnboarding() { return !L.getProfile() && !welcomed(); }
 
+  /** Hand-drawn empty-state art: flat strokes, no ids, safe to repeat. */
+  function emptyArt(kind) {
+    if (kind === 'ask') {
+      return `<svg class="empty-art" viewBox="0 0 96 96" width="84" height="84" role="img" aria-label="An eight-pointed star, the spark of a question">
+        <circle cx="48" cy="48" r="37" fill="none" stroke="#E4B04A" stroke-width="2" opacity=".35"/>
+        <path d="M48 14l7.2 19.6L74.8 40.8l-19.6 7.2L48 67.6l-7.2-19.6L21.2 40.8l19.6-7.2L48 14Z" fill="none" stroke="#F6CE78" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="48" cy="48" r="5.5" fill="none" stroke="#E4B04A" stroke-width="2"/>
+      </svg>`;
+    }
+    if (kind === 'match') {
+      return `<svg class="empty-art" viewBox="0 0 96 96" width="84" height="84" role="img" aria-label="Two interlocked rings">
+        <circle cx="36" cy="48" r="21" fill="none" stroke="#E4B04A" stroke-width="2.6" opacity=".9"/>
+        <circle cx="60" cy="48" r="21" fill="none" stroke="#F6CE78" stroke-width="2.6" opacity=".9"/>
+      </svg>`;
+    }
+    return `<svg class="empty-art" viewBox="0 0 96 96" width="84" height="84" role="img" aria-label="A blank receipt with a wax seal, waiting for its first entry">
+      <path d="M29 10h38v61.5l-6.3-4.7-6.4 4.7-6.3-4.7-6.4 4.7-6.3-4.7-6.3 4.7V10Z" fill="none" stroke="#E4B04A" stroke-width="2.4" stroke-linejoin="round" opacity=".9"/>
+      <path d="M39 30h18M39 41h18M39 52h11" stroke="#E4B04A" stroke-width="2" stroke-linecap="round" opacity=".6"/>
+      <circle cx="67" cy="67" r="13.5" fill="none" stroke="#F6CE78" stroke-width="2.4"/>
+      <path d="M61.2 67l4 4 7.4-8.6" fill="none" stroke="#F6CE78" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  }
   /** Sticky jump-to-section chips for the long screens (Today, More). */
   function jumpBar(items) {
     return `<div class="jump-bar" role="navigation" aria-label="Jump to a section on this screen">` +
@@ -542,6 +566,48 @@
     el.classList.add('show');
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+  /** Subtle haptic tick — silently absent where the platform forbids vibration. */
+  function haptic(pattern) {
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (err) { /* not permitted here */ }
+  }
+  const WEEK_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  /** "2027-01-02" → "2 January 2027" — a civil date has no zone to lose. */
+  function longDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    return m ? `${Number(m[3])} ${WEEK_MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(iso || '');
+  }
+  const GREETINGS = [
+    { from: 4, to: 11, deva: '\u0936\u0941\u092D \u092A\u094D\u0930\u092D\u093E\u0924', en: 'Good morning' },
+    { from: 12, to: 16, deva: '\u0928\u092E\u0938\u094D\u0915\u093E\u0930', en: 'Good afternoon' },
+    { from: 17, to: 20, deva: '\u0936\u0941\u092D \u0938\u0902\u0927\u094D\u092F\u093E', en: 'Good evening' }
+  ];
+  function greetingFor(hour) {
+    return GREETINGS.find(g => hour >= g.from && hour <= g.to) || { deva: '\u0936\u0941\u092D \u0930\u093E\u0924\u094D\u0930\u093F', en: 'Good night' };
+  }
+  /** Share the Today receipt: sheet with the PNG attached, PNG download, or clipboard text. */
+  function shareReceipt(model, filename) {
+    if (!SHARE || !model) { toast('Sharing is not available here'); return; }
+    haptic(10);
+    SHARE.share(model, filename).then(outcome => {
+      if (outcome === 'shared') toast('Receipt shared');
+      else if (outcome === 'downloaded') toast('Receipt saved as PNG');
+      else if (outcome === 'copied') toast('Share not supported — receipt text copied');
+      else if (outcome === 'dismissed') { /* the sheet was dismissed; nothing was shared */ }
+      else toast('Sharing is not available in this browser');
+    }).catch(() => toast('Sharing is not available in this browser'));
+  }
+  function welcomeOverlay() { return document.getElementById('welcomeOverlay'); }
+  function showWelcome() {
+    const overlay = welcomeOverlay();
+    if (!overlay) return;
+    overlay.classList.remove('hidden');
+    const cta = overlay.querySelector('[data-action="welcome-create"]');
+    if (cta && cta.focus) cta.focus({ preventScroll: true });
+  }
+  function dismissWelcome() {
+    const overlay = welcomeOverlay();
+    if (overlay) overlay.classList.add('hidden');
   }
   /** Copy text to the clipboard with a graceful fallback for older WebViews. */
   function copyText(text, okMessage) {
@@ -1353,8 +1419,8 @@
         <p class="tiny muted" style="margin-top:7px">Measured, not predicted: hora and choghadiya are classical divisions of this place's day, and the dasha bars show elapsed time — none of it says the day will be good or bad.</p>
       </div>`;
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
-    const localHour = new Date(Date.now() + (Number(state.profile.utcOffsetMinutes) || 0) * 60000).getUTCHours();
-    const greeting = localHour < 12 ? 'Good morning' : localHour < 17 ? 'Good afternoon' : 'Good evening';
+    const hourNow = new Date(t.at + (t.offsetMinutes || 0) * 60000).getUTCHours();
+    const greeting = greetingFor(hourNow);
     const sunNow = t.sky.find(r => r.graha === 'Sun');
     const moonNow = t.sky.find(r => r.graha === 'Moon');
     const phaseAngle = sunNow && moonNow
@@ -1397,9 +1463,31 @@
       <div class="section-title">आज \u00b7 Today</div>
       ${jumpBar([['today-top', 'Overview'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
+        <div class="today-hero-top">
+          <div>
+            <div class="hero-greeting">${greeting.deva} · ${greeting.en.toUpperCase()}</div>
+            <h1 class="hero-date">${esc(longDate(t.date))} · ${esc(weekdayName)}</h1>
+          </div>
+          <svg class="diya" viewBox="0 0 64 44" width="72" height="50" role="img" aria-label="A lit diya, a small oil lamp">
+            <defs>
+              <radialGradient id="diyaFlame" cx="50%" cy="64%" r="58%">
+                <stop offset="0%" stop-color="#FFF6C8"/>
+                <stop offset="42%" stop-color="#F6CE78"/>
+                <stop offset="100%" stop-color="#E8842B"/>
+              </radialGradient>
+              <linearGradient id="diyaBowl" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#C84B33"/>
+                <stop offset="100%" stop-color="#5E1A12"/>
+              </linearGradient>
+            </defs>
+            <path class="flame" d="M32 2.5c5 7.4 6.6 12.6 0 17.4-6.6-4.8-5-10 0-17.4z" fill="url(#diyaFlame)"/>
+            <path d="M5 29.5c7.5 8.6 46.5 8.6 54 0 .4 0-7.2 11.5-27 11.5S4.6 29.5 5 29.5z" fill="url(#diyaBowl)" stroke="#E4B04A" stroke-width="1.4" stroke-linejoin="round"/>
+            <ellipse cx="32" cy="29.4" rx="23" ry="3.1" fill="#3A0F08" stroke="#E4B04A" stroke-width="1.1"/>
+          </svg>
+        </div>
         <div class="hero-grid">
           <div class="hero-content">
-            <div class="hero-kicker">${esc(greeting)}, ${esc(profile.name)} <span>·</span> ${esc(t.date)}</div>
+            <div class="hero-kicker">${esc(greeting.en)}, ${esc(profile.name)} <span>·</span> ${esc(t.date)}</div>
             <h1 class="hero-title">Your sky, clearly<br> understood.</h1>
             <p class="hero-description">A personal briefing for ${esc(t.place)}. Measured now, with the working visible — never a fortune-telling paragraph.</p>
             <div class="hero-actions">
@@ -1417,6 +1505,16 @@
           <div class="hero-fact"><span>Natal Moon</span><strong>${esc(t.natal.moonSignName)}</strong></div>
           <div class="hero-fact"><span>Birth nakshatra</span><strong>${esc(t.natal.moonNakshatra)}</strong></div>
           <div class="hero-fact"><span>Running dasha</span><strong>${esc(runningDasha.chain[0].lord)} › ${esc(runningDasha.chain[1].lord)}</strong></div>
+        </div>
+        <div class="row wrap" style="margin-top:10px">
+          <span class="pill">\u0924\u093f\u0925\u093f ${esc(p.tithi || '\u2014')}</span>
+          <span class="pill">\u0928\u0915\u094d\u0937\u0924\u094d\u0930 ${esc(p.nakshatra || '\u2014')}</span>
+          <span class="pill">\u091a\u0902\u0926\u094d\u0930 ${esc(t.moon.signName)}</span>
+          <span class="pill">\u0930\u093e\u0936\u093f ${esc(t.natal.moonSignName)}</span>
+          <span class="pill gold">${esc(t.place)}</span>
+        </div>
+        <div class="hero-actions">
+          <button class="btn" type="button" data-action="share-today">\u2197 Share this receipt</button>
         </div>
         <div class="today-brief">
           <div class="today-brief-facts">
@@ -1844,7 +1942,7 @@
       ${kootaTable}
       ${r ? synastryCard(safeChart()) : ''}
       <div class="notice"><strong>Read this honestly:</strong> ${esc(r.disclaimer)} No service can score respect, safety or consent, and Satya charges nothing for this calculation — there is no "unlock the full report" step.</div>
-    ` : `<div class="empty"><div class="big">⚭</div><div>Enter two birth details to compute the full Ashtakoota table.<br>Every koota shows its own rule and evidence.</div></div>`;
+    ` : `<div class="empty">${emptyArt('match')}<div>Enter two birth details to compute the full Ashtakoota table.<br>Every koota shows its own rule and evidence.</div></div>`;
 
     return `
       <div class="section-title">मिलान · Compatibility (Ashtakoota)</div>
@@ -1972,7 +2070,7 @@
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
         : '✗ Determinism check failed — please report this.'}</p>` : ''}
       <p class="tiny muted" style="margin-top:8px">Reading hash <code>${r.determinismHash}</code> · ${r.claims.length} rule-cited claims · 0 remedies sold · 0 minutes metered.</p>
-    ` : `<div class="empty"><div class="big">✦</div><div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
+    ` : `<div class="empty">${emptyArt('ask')}<div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
 
     return `
       <div class="section-title">प्रश्न · Ask your chart</div>
@@ -2047,9 +2145,10 @@
             <button class="btn sm" data-action="resolve" data-id="${esc(e.id)}" data-status="confirmed">✓ Happened</button>
             <button class="btn sm" data-action="resolve" data-id="${esc(e.id)}" data-status="not_happened">✕ Didn't</button>
             <button class="btn sm ghost" data-action="note" data-id="${esc(e.id)}">Add note</button>
+            <button class="btn sm ghost share-btn" data-action="share-claim" data-id="${esc(e.id)}">Share receipt</button>
             <button class="btn sm ghost" data-action="delete-entry" data-id="${esc(e.id)}">Delete</button>
           </div>
-        </div>`).join('') : `<div class="empty"><div class="big">▤</div><div>No claims with this outcome yet.<br>Pick another filter above.</div></div>`) : `<div class="empty"><div class="big">▤</div><div>No claims yet.<br>Generate a reading in <strong>Ask</strong> and save its claims here.</div></div>`}
+        </div>`).join('') : `<div class="empty">${emptyArt('ledger')}<div>No claims with this outcome yet.<br>Pick another filter above.</div></div>`) : `<div class="empty">${emptyArt('ledger')}<div>No claims yet.<br>Generate a reading in <strong>Ask</strong> and save its claims here.</div></div>`}
     `;
   }
 
@@ -3329,7 +3428,7 @@
   /* ---------------- Event wiring ---------------- */
   document.addEventListener('click', ev => {
     const tab = ev.target.closest('.tab');
-    if (tab) { state.tab = tab.dataset.tab; render(); return; }
+    if (tab) { state.tab = tab.dataset.tab; haptic(6); render(); return; }
     const el = ev.target.closest('[data-action]');
     if (!el) return;
     const a = el.dataset.action;
@@ -3433,6 +3532,21 @@
         break;
       }
       case 'dismiss-welcome': markWelcomed(); render(); break;
+      case 'welcome-create': markWelcomed(); dismissWelcome(); haptic(12); profileSheet(); break;
+      case 'welcome-sample': markWelcomed(); dismissWelcome(); toast('Exploring the sample chart — enter your own birth details when ready'); break;
+      case 'share-today': {
+        const t = todayData(safeChart());
+        if (!t) { toast('The sky is not computed yet'); break; }
+        shareReceipt(SHARE.todayReceipt(t, state.profile), `satya-today-${t.date}.png`);
+        break;
+      }
+      case 'share-claim': {
+        const entry = L.getEntries().find(e => e.id === el.dataset.id);
+        if (!entry) { toast('That claim is no longer in the ledger'); break; }
+        const safeId = String(entry.id || 'claim').replace(/[^a-zA-Z0-9-]/g, '_').slice(0, 48);
+        shareReceipt(SHARE.claimReceipt(entry), `satya-receipt-${safeId}.png`);
+        break;
+      }
       case 'open-sky': state.tab = 'sky'; render(); break;
       case 'lab-now': state.labAt = null; render(); break;
       case 'lab-cast': {
@@ -3710,7 +3824,9 @@
       }
       case 'resolve':
         L.resolve(el.dataset.id, el.dataset.status);
-        render(); toast('Outcome recorded');
+        haptic(el.dataset.status === 'confirmed' ? [12, 60, 12] : 10);
+        if (el.dataset.status === 'confirmed' && PETALS) PETALS.burst(16);
+        render(); toast(el.dataset.status === 'confirmed' ? 'Recorded — confirmed. The ledger is honest because of you.' : 'Outcome recorded');
         break;
       case 'delete-entry': L.remove(el.dataset.id); render(); break;
       case 'note': {
@@ -3955,12 +4071,30 @@
       activateProfile(next, state.profileId);
     }
     closeSheet(); render();
+    haptic([14, 70, 14]);
+    if (PETALS) PETALS.burst(26);
     toast(!becomesActive ? 'Kundli saved — tap Switch to view it'
       : certainty === 'Unknown' ? 'Chart computed for 12:00 — birth time unknown'
       : isNew ? 'Kundli saved and shown' : 'Chart recomputed');
   });
   document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape') closeSheet();
+    if (ev.key === 'Escape') {
+      closeSheet();
+      if (needsOnboarding()) { markWelcomed(); dismissWelcome(); }
+    }
+    /* the first-run welcome is a dialog: Tab stays inside it, and the
+       app-level shortcuts stand down while it is up */
+    const overlay = welcomeOverlay();
+    const welcomeOpen = overlay && !overlay.classList.contains('hidden');
+    if (welcomeOpen && ev.key === 'Tab') {
+      const items = focusables(overlay);
+      if (items.length) {
+        const first = items[0], last = items[items.length - 1];
+        if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus({ preventScroll: true }); }
+        else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus({ preventScroll: true }); }
+      }
+    }
+    if (welcomeOpen) return;
     trapSheetFocus(ev);
     // Ctrl/⌘+K: Find anything, from anywhere — even while typing elsewhere.
     if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 'k') {
@@ -4080,6 +4214,14 @@
   } catch (err) { /* storage unavailable: Today falls back to the 24-hour window */ }
 
   render();
+  if (needsOnboarding()) showWelcome();
+  /* cold-start brand moment: fade once the first view is on screen */
+  (function hideSplash() {
+    const splash = document.getElementById('splash');
+    if (!splash) return;
+    const drop = () => { splash.classList.add('splash-out'); setTimeout(() => splash.remove(), 900); };
+    setTimeout(drop, 620);
+  })();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').then(reg => {
       reg.addEventListener('updatefound', () => {
