@@ -26,7 +26,7 @@ A teardown of the dominant Indian astrology app (AstroSage Kundli: AI Astrology 
 
 ## Design
 
-A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, gold-leaf hairlines, ivory parchment chart paper, Devanagari labels over English (कुंडली / Chart, प्रश्न / Ask, पंजी / Ledger, परीक्षा / Audit), house numbers in Devanagari, an eight-pointed yantra launcher icon, and das-rule "receipt paper" for ledger entries. Everything is CSS + inline SVG — no web fonts, no image assets, no network.
+A deliberate **temple-kundli aesthetic**, not a SaaS dashboard — and since the homecoming pass, the first three seconds match the next thirty: a splash that fades to the shell, a welcome that states the vows instead of upselling, a diya flickering beside the date, marigolds when the sky first becomes *yours*. The aesthetic itself: maroon ground, gold-leaf hairlines, ivory parchment chart paper, Devanagari labels over English (कुंडली / Chart, प्रश्न / Ask, पंजी / Ledger, परीक्षा / Audit), house numbers in Devanagari, an eight-pointed yantra launcher icon, and das-rule "receipt paper" for ledger entries. Everything is CSS + inline SVG — no web fonts, no image assets, no network.
 
 ## Features
 
@@ -62,6 +62,9 @@ A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, g
 29. **The birth-time registry — which screens survive an unknown hour** — one question every astrology app avoids: *if my birth time is wrong, what have I actually been reading?* `js/certainty.js` answers it by **measurement, not a dependency table**: it re-runs each technique from every Lagna the profile's stated confidence admits to and reports how many agree. The distinction is worth more than a disclaimer, because it cuts both ways. **Vimshottari dasha, Yogini, Vimshopaka Bala, graha signs and the panchang contain no ascendant arithmetic at all** — verified identical across all twelve candidate Lagnas — so an unknown birth hour costs a user none of them, and saying only "houses are provisional" would undersell what is still readable. What *does* move is flagged with its count; what is too costly to re-run twelve times on a phone (Shadbala, KP) is labelled structural instead of showing a measured number it never measured. And **KP is withheld outright** — its 1st cusp is the ascendant, so twelve open Lagnas means twelve different sub-lord sets, not one answer with error bars. The live-sky half that needs no birth time (day lord, the Moon's sign and star lords) stays on screen, marked. Ashtakavarga got the most interesting result: the **337 total is invariant under every Lagna** — because the Lagna contributes a fixed count of houses — while the distribution across signs moves, which is precisely the kind of nuance a generic "results may vary" warning would destroy.
 30. **A jump index on the reference shelf** — the More tab holds fifteen tools; a chip row at the top scrolls and moves keyboard focus straight to any of them (Language, Panchang, Muhurat, Festivals, Transits, Year ahead, Varshphal, Shadbala, Vimshopaka, Udu, KP, Dasha, Birth time, Our promise, Your data) instead of a long blind scroll. Each section is a focusable landmark, so a screen reader lands on the heading it asked for.
 31. **Privacy-first** — no Android `INTERNET` permission at all; all data in `localStorage` on the device; JSON backup/export and one-tap erase.
+32. **The homecoming — a first-run experience that respects the first minute** — a cold-start splash (an in-app ॐ fade on every platform, plus a native Android 12+ splash screen with the yantra on maroon), then a full-screen welcome that states the three vows in plain words — receipts, not remedies, on this device only, no meter ever — with two doors: **Create my kundli** (opens the birth form) or **Look at a sample chart first** (dismisses, remembers, and the Today screen keeps the inline invitation until a profile exists). Every animation is inside `prefers-reduced-motion: no-preference`, the dialog is focus-managed and Escape-safe, and a fresh install never silently shows a stranger's chart without saying so.
+33. **The Today hero — an oil lamp, not a funnel** — the landing screen now greets by the local hour (शुभ प्रभात / Good morning …), prints the date long (**2 January 2027 · Saturday**), draws a flickering CSS diya (silent under reduced motion), keeps the tithi/nakshatra pills, and carries the two controls the screen exists for: **🔊 Listen** and **↗ Share this receipt**.
+34. **Share the receipt** — every claim Satya makes can leave the device as *evidence*, not as a screenshot of prose: **↗ Share this receipt** on Today and on every ledger entry draws a 1080×1350 temple-styled card on a canvas, on device — the mandala, the double temple rule, the eight-pointed **yantra brand mark drawn as vectors** (never a font glyph, so it cannot render as tofu on a share target), the panchang rows or the sealed claim, and the one thing no screenshot has: the **determinism hash** (Today) or the **ledger reference** (a claim), so anyone holding the image can recompute and check it. Sharing goes through the system share sheet with the PNG attached, falling back to a PNG download, then to the plain-text rendering — never a hard failure. And one human moment for the two events that earn it: a brief scatter of **marigold petals** when birth details are saved (the sample chart stops being Aarav's) and when a prediction is confirmed — silent under reduced motion, always.
 
 ---
 
@@ -133,6 +136,8 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/synastry.js         # Overlay, composite and Davison: cross-aspects, house overlays, shared clock
   js/today.js            # Today: panchang, live sky, what changed, transit flags
   js/timetravel.js       # Sky at any moment: transit sky vs natal chart, contacts, dasha then
+  js/share.js            # Receipt models + canvas-drawn share cards (vector yantra, hash on card)
+  js/petals.js           # Marigold burst on profile save / confirmed outcome (reduced-motion safe)
   js/rashifal.js         # The twelve Moon signs: classical gochar table, cited per graha
   js/calendar.js         # Panchang month grid: tithi + nakshatra at sunrise, festivals, day detail
   js/numerology.js       # Janma/bhagya/name numbers, both letter tables, chart cross-check
@@ -248,9 +253,10 @@ npm test           # node --test tests/*.test.js
 - [x] Year-ahead calendar export: a hand-written RFC 5545 .ics with stable UIDs, so the dates land in the phone's calendar and stay there across re-exports
 - [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
 - [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
-- [ ] Illustration and a designer's eye — the last place the incumbent is clearly ahead
+- [ ] Illustration and a designer's eye — the homecoming pass (splash, welcome, diya, marigolds, vector yantra receipt card) closed part of this; a full commissioned illustration set is not attempted in this build
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
-- [ ] Vernacular voice input/output
+- [x] The homecoming experience — native Android 12+ splash, in-app fade splash, first-run welcome with the three vows, Today hero (greeting, long date, CSS diya), on-device voice readings, shareable receipt images carrying the determinism hash / ledger reference, marigold celebration
+- [x] Vernacular voice **output** — on-device speech for the Today brief and every Ask reading, in the interface language's tag where a voice exists; input (speech-to-text for the question box) is still open
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers
 
 ## License
