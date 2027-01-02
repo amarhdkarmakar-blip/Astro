@@ -39,6 +39,8 @@ function boot(opts) {
   if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
   if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
   if (opts && opts.storedProfile !== undefined) window.localStorage.setItem('satya.profile.v1', JSON.stringify(opts.storedProfile));
+  // opts.storage seeds any other keys (e.g. the current place) before the app starts
+  if (opts && opts.storage) for (const [k, v] of Object.entries(opts.storage)) window.localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
   for (const f of assets) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
   const doc = window.document;
   const click = sel => {
@@ -1290,6 +1292,40 @@ test('ui: eclipse times follow the profile\'s own zone, daylight saving included
   assert.match(text, /Clock times are for New York \(UTC-0[45]:00 · America\/New_York, with daylight saving applied on each eclipse date\)/);
   assert.match(text, /computed for 40\.71°, -74\.01°/);
   assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: with a current place set for Today, eclipses are computed there and the houses still come from the chart', () => {
+  const london = { label: 'Current place (51.51, -0.13)', latitude: 51.5074, longitude: -0.1278, utcOffsetMinutes: 0 };
+  const { doc, click, errors } = boot({ tab: 'more', storage: { 'satya.todayPlace.v1': london } });
+  const text = doc.getElementById('more-grahan').textContent;
+  assert.match(text, /For Current place \(51\.51, -0\.13\)/);
+  assert.match(text, /UTC\+00:00, the offset your device reported when the current place was set/);
+  assert.match(text, /computed for 51\.51°, -0\.13°/);
+  assert.match(text, /current place from Today; the houses in your chart still come from the birth place and time/);
+  assert.match(text, /In your chart: house \d+ from the Moon/);
+  assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  click('[data-tab="today"]');
+  assert.match(doc.getElementById('today-grahan').textContent, /Computed for Current place \(51\.51, -0\.13\) \(your current place\)/);
+  assert.deepEqual(errors, []);
+});
+
+test('ui: Find anything finds the eclipse cards by "sutak" and "grahan" and lands on them', async () => {
+  const { doc, window, click, errors } = boot({ tab: 'chart' });
+  click('#searchBtn');
+  const input = doc.getElementById('searchInput');
+  input.value = 'sutak';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  const results = doc.getElementById('searchResults');
+  assert.ok(results.querySelector('[data-action="goto"][data-target="today-grahan"]'), 'the Today card');
+  assert.ok(results.querySelector('[data-action="goto"][data-target="more-grahan"]'), 'the two-year list');
+  input.value = 'blood moon';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.match(results.textContent, /Eclipses/, 'a common name for a total lunar eclipse finds it too');
+  click('[data-action="goto"][data-target="more-grahan"]');
+  assert.equal(doc.querySelector('.tab.active').dataset.tab, 'more');
+  await new Promise(r => setTimeout(r, 80));
+  assert.equal(doc.activeElement && doc.activeElement.id, 'more-grahan', 'focus landed on the eclipse section');
   assert.deepEqual(errors, []);
 });
 

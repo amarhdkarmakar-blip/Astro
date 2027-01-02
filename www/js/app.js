@@ -241,13 +241,14 @@
    */
   function grahanData(c) {
     const p = state.profile;
-    const key = [profileKey(p), p.zoneId || '', todayLocal()].join('|');
+    const w = grahanPlace();
+    const key = [profileKey(p), w.latitude, w.longitude, w.zoneId, todayLocal()].join('|');
     if (!state.grahan || state.grahan.key !== key) {
       let value = null, error = null;
       try {
         // from yesterday, so an eclipse that is under way today stays listed
         const fromMs = Date.parse(todayLocal() + 'T00:00:00Z') - 86400000;
-        value = GRAHAN.forPlace({ fromMs, months: 24, latitude: p.latitude, longitude: p.longitude, ayanamsa: p.ayanamsa, chart: c });
+        value = GRAHAN.forPlace({ fromMs, months: 24, latitude: w.latitude, longitude: w.longitude, ayanamsa: p.ayanamsa, chart: c });
       } catch (err) { error = err; }
       state.grahan = { key, value, error };
     }
@@ -2128,16 +2129,31 @@
   /* ---------------- ग्रहण · eclipses ---------------- */
 
   /**
-   * UTC offset at the profile's place for an instant: the zone's own rule on
-   * that date (daylight saving included) when the zone is known, otherwise the
-   * fixed offset the profile was saved with.
+   * UTC offset at the eclipse place (see grahanPlace) for an instant: the
+   * zone's own rule on that date (daylight saving included) when the zone is
+   * known, otherwise the fixed offset saved with the place.
    */
   function placeOffsetAt(ms) {
-    const zone = state.profile.zoneId;
-    if (zone) {
-      try { return ATLAS.offsetFor(zone, ms); } catch (err) { /* unknown zone: fixed offset */ }
+    const w = grahanPlace();
+    if (w.zoneId) {
+      try { return ATLAS.offsetFor(w.zoneId, ms); } catch (err) { /* unknown zone: fixed offset */ }
     }
-    return Number(state.profile.utcOffsetMinutes) || 0;
+    return w.offset;
+  }
+  /**
+   * Where the eclipse cards are computed: the 📍 current place when one is set
+   * for Today (visibility, contacts and sutak belong to where you are), else
+   * the birth place. The natal houses always come from the birth chart.
+   */
+  function grahanPlace() {
+    const w = todayCoords();
+    return {
+      latitude: w.latitude, longitude: w.longitude, label: w.label, current: !w.fromBirth,
+      // a current place carries the fixed offset its device reported; only the
+      // birth profile can carry an atlas zone with a daylight-saving rule
+      zoneId: w.fromBirth ? (state.profile.zoneId || '') : '',
+      offset: w.utcOffsetMinutes
+    };
   }
   function utcLabel(off) {
     const abs = Math.abs(off);
@@ -2236,12 +2252,16 @@
     const g = grahanData(c);
     if (!g) return computeError('ग्रहण · Eclipses', state.grahan && state.grahan.error);
     const p = state.profile;
+    const w = grahanPlace();
     const lagnaShaky = !lagnaWindowFor(p).certain;
     const seen = g.rows.filter(r => r.local.visible && r.kind !== 'penumbral').length;
+    const zoneText = w.zoneId
+      ? ` · ${esc(w.zoneId)}${ATLAS.DST_RULE[w.zoneId] ? ', with daylight saving applied on each eclipse date' : ''}`
+      : (w.current ? ', the offset your device reported when the current place was set' : ', the fixed offset saved with the profile');
     return `<div class="section-title">ग्रहण · Eclipses, the next two years</div>
       <div class="card">
-        <div class="card-head"><h2>For ${esc(p.place || 'this place')}</h2><span class="pill gold">${g.rows.length} eclipses · ${seen} seen here</span></div>
-        <p class="tiny muted">Clock times are for ${esc(p.place || 'this place')} (${esc(utcLabel(placeOffsetAt(Date.now())))}${p.zoneId ? ' · ' + esc(p.zoneId) : ', the fixed offset saved with the profile'}${p.zoneId && ATLAS.DST_RULE[p.zoneId] ? ', with daylight saving applied on each eclipse date' : ''}). A lunar eclipse happens at the same instant everywhere, so only whether the Moon is above your horizon changes. Solar contacts change from town to town, so these are computed for ${Number(p.latitude).toFixed(2)}°, ${Number(p.longitude).toFixed(2)}°.</p>
+        <div class="card-head"><h2>For ${esc(w.label)}</h2><span class="pill gold">${g.rows.length} eclipses · ${seen} seen here</span></div>
+        <p class="tiny muted">Clock times are for ${esc(w.label)} (${esc(utcLabel(placeOffsetAt(Date.now())))}${zoneText}). A lunar eclipse happens at the same instant everywhere, so only whether the Moon is above your horizon changes. Solar contacts change from town to town, so these are computed for ${w.latitude.toFixed(2)}°, ${w.longitude.toFixed(2)}°.${w.current ? ' This is your 📍 current place from Today; the houses in your chart still come from the birth place and time.' : ''}</p>
         ${g.rows.length ? g.rows.map(r => grahanRow(r, lagnaShaky)).join('') : '<p class="small muted">No eclipse falls in the next two years.</p>'}
       </div>
 
@@ -2263,6 +2283,7 @@
     const g = grahanData(c);
     if (!g) return computeError('ग्रहण · Next eclipse', state.grahan && state.grahan.error);
     const now = Date.now();
+    const where = grahanPlace();
     const ahead = g.rows.filter(r => (r.local.visible ? r.local.visibleTo : r.peak) >= now);
     const next = ahead[0];
     const seen = ahead.find(r => r.local.visible && r.kind !== 'penumbral');
@@ -2283,7 +2304,7 @@
     return `<div class="card jump-target" id="today-grahan">
         <div class="card-head"><h2>ग्रहण · Next eclipse</h2>${next ? grahanPill(next, now) : '<span class="pill">none in two years</span>'}</div>
         ${rows.join('') || '<p class="small muted">No eclipse in the next two years.</p>'}
-        <p class="tiny muted" style="margin-top:7px">Computed for ${esc(state.profile.place || 'this place')}, not copied from a city printed in a panchang. Hash <code>${esc(g.determinismHash)}</code>.</p>
+        <p class="tiny muted" style="margin-top:7px">Computed for ${esc(where.label)}${where.current ? ' (your current place)' : ''}, not copied from a city printed in a panchang. Hash <code>${esc(g.determinismHash)}</code>.</p>
         <button class="btn sm" type="button" data-action="open-more" data-value="grahan" style="margin-top:8px">Every eclipse for two years · contacts, sutak, your chart</button>
       </div>`;
   }
@@ -3174,6 +3195,7 @@
     { title: 'Rashifal — all twelve Moon signs', hint: 'Today · Phaladeepika table', tab: 'today', target: 'today-rashifal', q: 'rashifal daily horoscope moon sign rashi twelve signs favourable' },
     { title: 'Panchang calendar (month view)', hint: 'Today', tab: 'today', target: 'today-calendar', q: 'calendar month grid panchang festivals tithi nakshatra day' },
     { title: 'Next exact dates', hint: 'Today · next 2 months', tab: 'today', target: 'today-next', q: 'next dates contacts upcoming exact when antardasha' },
+    { title: 'Next eclipse (grahan) & sutak', hint: 'Today · computed for where you are', tab: 'today', target: 'today-grahan', q: 'grahan eclipse next solar lunar surya chandra sutak sparsha moksha visible' },
     { title: 'Sky at any moment', hint: 'Today · time explorer', tab: 'today', target: 'today-sky-explorer', q: 'sky at moment time travel date past future transit then' },
     { title: 'Birth chart D1', hint: 'Chart', tab: 'chart', q: 'kundli chart d1 rashi lagna birth north south east wheel' },
     { title: 'Navamsa D9', hint: 'Chart · divisional', tab: 'chart', varga: 'D9', q: 'navamsa d9 divisional spouse soul chart' },
@@ -3200,6 +3222,7 @@
     { title: 'Year ahead — the next 12 months, dated', hint: 'More · exact contacts + calendar export', tab: 'more', target: 'more-year', q: 'year ahead 12 months dated contacts ingresses calendar ics forecast when' },
     { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran' },
     { title: 'Festival calendar (computed)', hint: 'More', tab: 'more', target: 'more-festivals', q: 'festivals calendar dates computed diwali holi ram navami year' },
+    { title: 'Eclipses — every grahan for two years', hint: 'More · local contacts, sutak, your chart', tab: 'more', target: 'more-grahan', q: 'grahan eclipses solar lunar total annular partial penumbral hybrid ring of fire blood moon sutak contacts visible two years' },
     { title: 'Full panchang — Choghadiya, Hora, Abhijit', hint: 'More', tab: 'more', target: 'more-panchang', q: 'panchang full choghadiya hora abhijit gulika yamaganda day night timings' },
     { title: 'Birth-time certainty & sensitivity', hint: 'More · honesty about time', tab: 'more', target: 'more-certainty', q: 'birth time unknown certainty sensitivity lagna window minutes flips provisional rectification' },
     { title: 'Language / interface language', hint: 'More', tab: 'more', target: 'more-language', q: 'language hindi odia tamil telugu bengali translate interface' },
