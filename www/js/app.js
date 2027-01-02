@@ -42,6 +42,8 @@
   const DTL = window.SatyaDashaTimeline; // drawn dasha life-timeline
   const SHC = window.SatyaShareCard;   // shareable kundli card (SVG -> PNG)
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
+  const SKYM = window.SatyaSkyMap;     // offline all-sky chart: real stars, constellations, ecliptic
+  const CALIB = window.SatyaCalibration; // Wilson/binomial/Brier grading of the ledger + sealed dossiers
   const SHARE = window.SatyaShare;    // shareable receipt images
   const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
 
@@ -146,6 +148,9 @@
     sky: null,
     labAt: null,
     lab: null,
+    atlas: null,           // cached Sky Atlas model (all-sky chart) for the current instant/place
+    atlasShow: { figures: true, grid: true, ecliptic: true, labels: true },
+    calibration: null,     // cached Calibration Lab report, keyed to the ledger seal
     ledgerFilter: 'all',
     relType: 'marriage',
     learnQuery: '',
@@ -1397,6 +1402,30 @@
     return value;
   }
 
+  /* The Sky Atlas is the same instant/place as Sky Lab, projected onto a dome.
+   * Keyed to the minute so re-renders (a toggle, a scroll) reuse the model
+   * instead of recomputing 332 star positions each time. */
+  function atlasData() {
+    const at = labMomentMs(), p = labLocation();
+    const key = JSON.stringify(['atlas', p.latitude, p.longitude, Math.floor(at / 60000)]);
+    if (state.atlas && state.atlas.key === key) return state.atlas.value;
+    let value = null, error = null;
+    try { value = SKYM.build(at, p, { size: 340 }); } catch (err) { error = err; }
+    state.atlas = { key, value, error };
+    return value;
+  }
+
+  /* Calibration report is a pure function of the ledger, so cache it on the
+   * ledger's own seal: any edit to a claim invalidates it exactly. */
+  function calibrationData(entries) {
+    const key = CALIB.seal(entries);
+    if (state.calibration && state.calibration.key === key) return state.calibration.value;
+    let value = null, error = null;
+    try { value = CALIB.report(entries); } catch (err) { error = err; }
+    state.calibration = { key, value, error };
+    return value;
+  }
+
   function labLocalInput(at) {
     const local = SKY.localInfo(at, labLocation());
     return local.date + 'T' + local.time;
@@ -1429,6 +1458,42 @@
       <circle cx="45" cy="43" r="7" fill="#A9761F" opacity=".18"/><circle cx="73" cy="67" r="10" fill="#A9761F" opacity=".14"/><circle cx="51" cy="82" r="5" fill="#A9761F" opacity=".18"/>
       <circle cx="60" cy="60" r="43" fill="none" stroke="#F6CE78" stroke-opacity=".45" stroke-width=".8"/>
     </svg>`;
+  }
+
+  /* ---------------- Sky Atlas (offline all-sky chart) ----------------
+   * Every other astrology app shows you wheels of symbols. This shows the sky
+   * itself — the actual dome over your actual place, drawn from the same
+   * ephemeris as the kundli, with 332 real stars and constellation lines.
+   * It is deliberately observational: nothing here is a forecast. */
+  const ATLAS_LAYERS = [
+    ['figures', 'Constellations'],
+    ['ecliptic', 'Ecliptic & equator'],
+    ['grid', 'Altitude rings'],
+    ['labels', 'Names']
+  ];
+
+  function skyAtlasCard() {
+    const a = atlasData();
+    if (!a) return computeError('सब आकाश · All-sky chart', state.atlas && state.atlas.error);
+    const up = a.stars.filter(s => s.above);
+    const named = up.filter(s => s.name).sort((x, y) => x.mag - y.mag).slice(0, 6);
+    const condition = a.skyCondition === 'daylight'
+      ? ['daylight', 'Sun up — stars washed out']
+      : a.skyCondition === 'twilight'
+        ? ['twilight', 'Civil twilight']
+        : ['night', 'Dark sky'];
+    return `<div class="card gold sky-atlas" id="sky-atlas">
+      <div class="card-head"><h2>सब आकाश · All-sky chart</h2><span class="pill ${condition[0] === 'night' ? 'teal' : condition[0] === 'daylight' ? '' : 'gold'}">${esc(condition[1])}</span></div>
+      <div class="sky-atlas-frame">${SKYM.renderSvg(a, state.atlasShow)}</div>
+      <div class="row wrap" role="group" aria-label="Chart layers" style="margin-top:8px">
+        ${ATLAS_LAYERS.map(([key, label]) => `<button class="btn sm ${state.atlasShow[key] ? 'primary' : 'ghost'}" data-action="sky-layer" data-value="${key}" aria-pressed="${!!state.atlasShow[key]}">${esc(label)}</button>`).join('')}
+      </div>
+      <p class="tiny muted" style="margin-top:8px">Zenith at the centre, horizon at the rim. North is up and <strong>east is on the left</strong>, because you are looking up at the dome rather than down at a map. Rings are 30° and 60° altitude. ${up.length} of ${a.stars.length} plotted stars are above the horizon right now; constellations are simple stick figures, not official IAU boundaries.</p>
+      <div class="kv"><span class="k">Sun altitude</span><span class="v num">${a.sunAltitude.toFixed(1)}°</span></div>
+      <div class="kv"><span class="k">Moon</span><span class="v num tiny">${esc(a.phase.name)} · ${a.phase.illumination.toFixed(0)}% lit · ${a.moon.aboveHorizon ? 'above ' + a.moon.altitude.toFixed(0) + '°' : 'below horizon'}</span></div>
+      ${named.length ? `<div class="kv"><span class="k">Brightest stars up now</span><span class="v tiny num">${named.map(x => esc(x.name) + ' ' + x.altitude.toFixed(0) + '°').join(' · ')}</span></div>` : ''}
+      <p class="tiny muted" style="margin-top:7px">Star positions: Gaia DR3 / Hipparcos / Yale BSC5 via TSC1 lite (Apache-2.0), propagated to epoch 2027.0. Chart hash <code>${esc(a.determinismHash)}</code> — the same instant and place always draw the same sky. No network request is made.</p>
+    </div>`;
   }
 
   function viewSky() {
@@ -1474,6 +1539,8 @@
         </div>
         <p class="tiny muted" style="margin-top:8px">The phase, horizon and event lists below all use this same instant and your saved coordinates. Time-zone DST is evaluated at each event.</p>
       </div>
+
+      ${skyAtlasCard()}
 
       <div class="card">
         <div class="card-head"><h2>Above the horizon</h2><span class="pill">geometric centre · tropical signs</span></div>
@@ -2284,6 +2351,64 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     `;
   }
 
+  /* ---------------- Calibration & Evidence Lab ----------------
+   * Every astrology app shows you a percentage. Almost none tells you how
+   * many claims that percentage rests on, or whether it could have happened
+   * by chance. This does: Wilson interval, exact binomial test against a coin
+   * flip, Brier score against the no-skill baseline, band calibration, and a
+   * SHA-256 seal that makes a dossier tamper-evident. */
+  function calibrationCard(entries) {
+    const r = calibrationData(entries);
+    if (!r) return `<div class="card"><div class="card-head"><h2>Calibration</h2><span class="pill danger">unavailable</span></div>
+      <p class="small muted">The calibration engine did not load, so no statistics are shown rather than wrong ones.</p></div>`;
+    const pct = x => (x * 100).toFixed(1) + '%';
+    const ci = r.ci.center === null ? null : `${pct(r.ci.low)} – ${pct(r.ci.high)}`;
+    const need = r.chance.requiredFor10PointEffect;
+    const progress = need ? Math.min(100, Math.round(100 * r.resolved / need)) : 0;
+    const skill = r.scoring.brierSkill;
+    const bandRows = r.bands.map(b => `<div class="kv">
+        <span class="k">${esc(b.label)} <span class="muted tiny">${pct(b.nominal)} nominal</span></span>
+        <span class="v num tiny">${b.n ? `${b.correct}/${b.n} · ${pct(b.observed)} <span class="muted">(${pct(b.low)}–${pct(b.high)})</span>` : '<span class="muted">untested</span>'}
+        ${b.interpretable && Math.abs(b.gap) > 0.15 ? `<span class="pill gold">${b.gap > 0 ? 'over' : 'under'}</span>` : ''}</span>
+      </div>`).join('');
+    const ruleRows = r.rules.slice(0, 6).map(x => `<div class="kv">
+        <span class="k"><code>${esc(x.rule)}</code> <span class="muted tiny">${esc(x.maturity)}</span></span>
+        <span class="v num tiny">${x.correct}/${x.n} · ${pct(x.low)}–${pct(x.high)} <span class="muted">shrunk ${pct(x.shrunk)}</span></span>
+      </div>`).join('');
+    const issues = r.integrity.issues.length
+      ? `<div class="notice warn"><strong>Ledger integrity:</strong> ${r.integrity.issues.map(esc).join('; ')}. Fix these before reading the numbers as evidence.</div>`
+      : `<p class="tiny muted" style="margin-top:8px">Integrity check clean: no duplicate IDs, no outcomes dated before their window opened, every claim carries a checkable window of three years or less.</p>`;
+    return `<div class="card" id="calibration-lab">
+      <div class="card-head"><h2>अंशांकन · Calibration Lab</h2><span class="pill ${r.resolved >= need && r.chance.pValue < 0.05 ? 'teal' : 'gold'}">${r.resolved ? r.resolved + ' resolved' : 'no outcomes yet'}</span></div>
+      <p class="small" style="margin-bottom:10px">${esc(r.verdict)}</p>
+      <div class="grid3">
+        <div class="stat"><div class="v num">${r.accuracy === null ? '—' : pct(r.accuracy)}</div><div class="k">Confirmed</div></div>
+        <div class="stat"><div class="v num">${ci || '—'}</div><div class="k">95% Wilson interval</div></div>
+        <div class="stat"><div class="v num">${r.resolved ? r.chance.pValue : '—'}</div><div class="k">p vs coin flip</div></div>
+      </div>
+      ${r.resolved ? `<div class="bar" style="margin-top:12px" role="img" aria-label="${r.resolved} of ${need} resolved claims toward a detectable 10-point edge"><span style="width:${progress}%"></span></div>
+        <p class="tiny muted" style="margin-top:5px">${r.resolved} of ${need} resolved claims needed before a 10-point edge over chance is even detectable at 80% power. Right now ${r.resolved} claims could only reveal an effect larger than ${pct(r.chance.detectableEffect)}. Test method: ${esc(r.chance.method)}.</p>` : ''}
+      <div class="kv"><span class="k">Brier score</span><span class="v num">${r.scoring.brier === null ? '—' : r.scoring.brier.toFixed(4)} <span class="muted tiny">vs ${r.scoring.chanceBrier.toFixed(2)} coin flip</span></span></div>
+      <div class="kv"><span class="k">Brier skill score</span><span class="v num">${skill === null ? '—' : pct(skill)}</span></div>
+      <div class="kv"><span class="k">Log loss</span><span class="v num">${r.scoring.logLoss === null ? '—' : r.scoring.logLoss.toFixed(4)}</span></div>
+      ${r.scoring.unscored ? `<p class="tiny muted">${r.scoring.unscored} resolved claim${r.scoring.unscored === 1 ? '' : 's'} carried no recognised confidence label and were left out of the scores rather than guessed.</p>` : ''}
+      <div class="section-title" style="margin-top:14px">Are the confidence labels honest?</div>
+      ${bandRows}
+      <p class="tiny muted" style="margin-top:6px">A band is only called over- or under-confident once it has at least five resolved claims; before that the interval is too wide to say anything.</p>
+      ${ruleRows ? `<div class="section-title" style="margin-top:14px">Rule evidence, shrunk for small samples</div>${ruleRows}
+        <p class="tiny muted" style="margin-top:6px">The lower bound is the Wilson 95% floor, and “shrunk” pulls each rule toward your overall hit rate in proportion to how little evidence it has — so one lucky claim cannot outrank a rule tested forty times.</p>` : ''}
+      ${issues}
+      <p class="tiny muted" style="margin-top:6px">Ledger seal <code>${esc(r.integrity.seal.slice(0, 8))}</code> · <span class="num">${esc(r.integrity.seal.slice(0, 24))}…</span> — SHA-256 over ${esc(String(r.integrity.verifiedFields.length))} canonical fields per claim, sorted by ID, so reordering the ledger never changes it.</p>
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn sm primary" data-action="dossier-export">Export evidence dossier</button>
+        <button class="btn sm" data-action="dossier-verify">Verify a dossier</button>
+      </div>
+      <details style="margin-top:10px"><summary class="small">What this can and cannot prove</summary>
+        <ul class="small muted" style="margin:6px 0 0 16px">${r.caveats.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+      </details>
+    </div>`;
+  }
+
   function viewLedger() {
     const s = L.scorecard(), entries = L.getEntries();
     const journal = L.getJournal();
@@ -2321,6 +2446,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${s.resolved ? `<div class="bar" style="margin-top:12px"><span style="width:${s.accuracy}%"></span></div><p class="tiny muted" style="margin-top:5px">${s.correct} of ${s.resolved} resolved claims confirmed by you.</p>` : ''}
       </div>
       ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
+      ${calibrationCard(entries)}
       ${byRule ? `<div class="card"><div class="card-head"><h2>Rule-level track record</h2><span class="pill teal">Self-reported</span></div>${byRule}<p class="tiny muted" style="margin-top:8px">Each rule Satya cited, scored by whether the claim it produced held up when its window passed. Sorted by how often it has been tested.</p></div>` : ''}
       ${journalCard}
       <div class="row wrap" style="margin-bottom:12px">
@@ -3282,7 +3408,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['udu', 'Udu dasha', uduCard()],
       ['kp', 'KP', kpCard()],
       ['dasha', 'Dasha', dashaBlock],
-      ['sky', 'Sky Lab', `<div class="card gold"><div class="card-head"><h2>आकाश प्रयोगशाला · Sky Lab</h2><span class="pill gold">astronomy</span></div><p class="small muted">Exact Moon phases, moonrise/moonset and the bright planets above your horizon — measured locally, with no astrological interpretation attached.</p><button class="btn primary" data-action="open-sky">Open Sky Lab ☾</button></div>`],
+      ['sky', 'Sky Lab', `<div class="card gold"><div class="card-head"><h2>आकाश प्रयोगशाला · Sky Lab</h2><span class="pill gold">astronomy</span></div><p class="small muted">Exact Moon phases, moonrise/moonset, the bright planets above your horizon, and an all-sky chart of the dome over your place with 332 real stars and the constellations — measured locally, with no astrological interpretation attached.</p><button class="btn primary" data-action="open-sky">Open Sky Lab ☾</button></div>`],
       ['promise', 'Our promise', promiseBlock],
       ['data', 'Your data', dataBlock]
     ];
@@ -3762,6 +3888,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Due claims — windows passed', hint: 'Ledger · ready to resolve', tab: 'ledger', target: 'ledger-due', filter: 'due', q: 'due resolve overdue pending outcome happened windows passed waiting claims' },
     { title: 'Current place for Today', hint: 'Today · where I am now', tab: 'today', target: 'today-top', q: 'current place where i am location today here panchang place tap' },
     { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
+    { title: 'Sky Atlas — the dome over your place', hint: 'Sky Lab · all-sky chart, 332 stars, constellations', tab: 'sky', target: 'sky-atlas', q: 'sky atlas all sky chart dome stars constellations planetarium star map constellation ecliptic equator zenith horizon night sky looking up' },
+    { title: 'Calibration Lab — your ledger, graded', hint: 'Ledger · interval, chance test, Brier, sealed dossier', tab: 'ledger', target: 'calibration-lab', q: 'calibration lab statistics wilson interval confidence binomial p value chance brier score log loss sample size evidence dossier seal sha256 verify tamper integrity calibration curve' },
 
   ];
 
@@ -4071,6 +4199,63 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         const inp = document.getElementById('labAtInput');
         state.labAt = inp && inp.value ? inp.value : null;
         render();
+        break;
+      }
+      case 'sky-layer': {
+        const key = String(el.dataset.value || '');
+        if (!key || !(key in state.atlasShow)) break;
+        state.atlasShow[key] = !state.atlasShow[key];
+        const focusSel = `[data-action="sky-layer"][data-value="${key}"]`;
+        render();
+        // render() rebuilds the panel, so restore the toggle's focus and
+        // scroll position — otherwise a keyboard user loses their place.
+        const again = document.querySelector(focusSel);
+        if (again && again.focus) { try { again.focus({ preventScroll: true }); } catch (err) { /* older WebView */ } }
+        break;
+      }
+      case 'dossier-export': {
+        const entries = L.getEntries();
+        if (!entries.length) { toast('Log a claim first — an empty dossier proves nothing'); break; }
+        const doc = CALIB.dossier(entries);
+        download(`satya-evidence-dossier-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(doc, null, 2));
+        toast(`Dossier sealed · ${doc.entries.length} claims · ${doc.seal.slice(0, 8)}`);
+        break;
+      }
+      case 'dossier-verify': {
+        openSheet(`<div class="sheet-head"><h2>Verify a dossier</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
+          <form id="dossierForm"><label class="field"><span>Paste an exported Satya dossier</span><textarea name="json" placeholder='{"app":"Satya","type":"evidence-dossier", ...}'></textarea></label>
+          <button class="btn primary block" type="submit">Check the seal</button></form>
+          <p class="tiny muted" style="margin-top:8px">The seal is a SHA-256 over every claim's ID, statement, confidence, window, outcome, note and cited rule, sorted by ID. If even one character was edited after export, the check fails. Nothing is imported by verifying.</p>
+          <div id="dossierResult" role="status" aria-live="polite"></div>`);
+        document.getElementById('dossierForm').addEventListener('submit', e => {
+          e.preventDefault();
+          const out = document.getElementById('dossierResult');
+          if (!out) return;
+          let parsed;
+          try { parsed = JSON.parse(String(new FormData(e.target).get('json'))); }
+          catch (err) {
+            out.innerHTML = '<div class="notice warn"><strong>Not JSON.</strong> Paste the whole file, including the curly braces.</div>';
+            return;
+          }
+          let check;
+          try { check = CALIB.verifyDossier(parsed); }
+          catch (err) { out.innerHTML = '<div class="notice warn"><strong>Could not read that dossier.</strong> ' + esc(err.message) + '</div>'; return; }
+          if (!check.ok) {
+            out.innerHTML = `<div class="notice warn"><strong>✕ ${esc(check.reason)}</strong>
+              <p class="tiny muted" style="margin-top:6px">Expected <code>${esc(String(check.expected || 'none').slice(0, 16))}…</code>, recomputed <code>${esc(String(check.actual || 'none').slice(0, 16))}…</code>.</p></div>`;
+            return;
+          }
+          // A verified dossier is not automatically *this* device's ledger; say
+          // whether the claims match what is stored here.
+          const local = CALIB.seal(L.getEntries());
+          const same = local === check.actual;
+          const rep = parsed.report || {};
+          out.innerHTML = `<div class="notice teal"><strong>✓ ${esc(check.reason)}</strong></div>
+            <div class="kv"><span class="k">Seal</span><span class="v num tiny">${esc(String(check.actual).slice(0, 24))}…</span></div>
+            <div class="kv"><span class="k">Generated</span><span class="v num tiny">${esc(parsed.generatedAt || 'not recorded')}</span></div>
+            <div class="kv"><span class="k">Resolved claims</span><span class="v num tiny">${esc(String(rep.resolved == null ? '—' : rep.resolved))}</span></div>
+            <div class="kv"><span class="k">This device</span><span class="v tiny">${same ? 'holds exactly this ledger' : 'holds a different ledger — the dossier is intact, but not from this device\'s current claims'}</span></div>`;
+        });
         break;
       }
       case 'lab-export': {

@@ -10,12 +10,13 @@
 4. **Show the working.** Every statement links to chart facts and a classical rule ID.
 5. **Falsifiability.** Every reading produces timestamped claims with a date window, resolved by the user in a Prediction Ledger.
 6. **On-device privacy.** Birth date/time/location and chat history are the most sensitive PII an app can hold. No account, no ads, no network calls, one-tap erase.
+7. **Grade the grade.** Accuracy is never shown as a bare percentage: it carries a Wilson 95% interval, an exact binomial test against chance, the sample size a claim would need, and a SHA-256 seal that makes an exported dossier tamper-evident. If the ledger cannot support a conclusion, the app says so instead of printing a number that flatters it.
 
 ## Core loops
 - **Utility loop:** birth profile → D1/D9 chart → Panchang/dasha → daily return without a purchase.
 - **Daily loop:** measured briefing → optional private check-in → streak/history, with no account or purchase.
 - **Evidence loop:** topic → rule-cited reading → "Verify determinism" → save claims to Ledger.
-- **Accountability loop:** date window passes → user confirms/refutes → accuracy scorecard + rule-level track record.
+- **Accountability loop:** date window passes → user confirms/refutes → accuracy scorecard + rule-level track record → Calibration Lab grades the grade (interval, chance test, Brier skill) and can be exported as a sealed, independently verifiable dossier.
 - **Acquisition wedge:** paste any competitor's reading into Reading Audit → shareable transparency report.
 
 ## Architecture constraints
@@ -58,6 +59,8 @@ The principles above are unchanged; this is what actually ships against them.
 | Interface | **Global search (⌕ / Ctrl+K)** landing on the exact card; six languages; paginated 14-page A4 report free with no paywall; keyboard/screen-reader support; offline cache with honest status |
 | First impression | Native Android 12+ splash + in-app fade splash; full-screen first-run welcome (the three vows, two doors); Today hero with hour-aware greeting, long date and CSS diya; marigold burst on saved profile / confirmed outcome |
 | Sharing | Receipt images (1080×1350, canvas-drawn on device): Today at a glance or a sealed ledger claim, carrying the determinism hash or ledger reference; share sheet → PNG download → clipboard text fallback |
+| Sky Atlas | The actual dome over your place, drawn offline: stereographic all-sky chart (zenith centre, horizon rim, north up and **east left**, because you are looking up), 332 real bright stars from Gaia DR3/Hipparcos/BSC5 propagated to epoch 2027, 17 constellation stick figures, the ecliptic and celestial equator, altitude rings, and a live Sun/Moon/planet layer with the Moon's lit limb drawn from the phase angle. Daylight, twilight and night are distinguished so an above-horizon planet is never implied to be visible |
+| Calibration | The ledger graded honestly: Wilson 95% interval on the confirmed rate, exact binomial two-sided test against a 50% coin flip (with the test method named, and a normal approximation only above 4,000 claims), required sample size and the smallest effect the current ledger could even detect at 80% power, Brier score / Brier skill / log loss against a no-skill baseline, per-confidence-band calibration that refuses to call a band over- or under-confident below five resolved claims, rule reliability shrunk toward the overall rate, ledger integrity checks (duplicate IDs, outcomes dated before their window, missing or 3-year+ windows), and a SHA-256 seal over 13 canonical fields per claim that is order-independent and makes an exported **evidence dossier** tamper-evident and verifiable by anyone with the app |
 | Trust | No `INTERNET` permission, zero network calls in the app core, determinism hashes on every computed card, JSON export and one-tap erase |
 
 Not shipped, and deliberately so: a meter, a remedy shop, push notifications
