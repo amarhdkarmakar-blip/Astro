@@ -178,3 +178,59 @@ test('synastry: the Davison chart is a real sky at the midpoint in time and plac
   // the cast moment really is between the two births
   assert.ok(dav.midMs > Math.min(A.utcMs, B.utcMs) && dav.midMs < Math.max(A.utcMs, B.utcMs));
 });
+
+/* ---------------- synastry wheel (pure geometry in charts.js) ---------------- */
+
+const ABBR = { Sun: 'Su', Moon: 'Mo', Mars: 'Ma', Mercury: 'Me', Jupiter: 'Ju', Venus: 'Ve', Saturn: 'Sa', Rahu: 'Ra', Ketu: 'Ke' };
+function wheelFor(chordsCap) {
+  const ring = (chart, color) => ({
+    color,
+    planets: S.planetsOf(chart).map(p => ({ abbr: ABBR[p.name], longitude: p.longitude, retrograde: chart.byName[p.name].retrograde }))
+  });
+  return C.synastryWheel({
+    ascendant: A.ascendant, title: 'A × B overlay',
+    signShorts: E.SIGNS.map(s => s.short),
+    rings: [ring(A, '#8C2D22'), ring(B, '#1F4E6B')],
+    chords: res.cross.pairs.slice(0, chordsCap).map(p => ({
+      aLon: A.byName[p.aGraha].longitude, bLon: B.byName[p.bGraha].longitude, key: p.key, orb: p.orb
+    }))
+  });
+}
+
+test('wheel: both charts are drawn — 18 glyphs, one per graha per person', () => {
+  const svg = wheelFor(24);
+  const glyphs = svg.match(/<circle[^>]*stroke="#[0-9A-Fa-f]{6}"/g) || [];
+  assert.equal(glyphs.length, 18, 'nine grahas for each of the two charts');
+  assert.equal((svg.match(/stroke="#8C2D22"/g) || []).length, 9, 'inner ring is the native chart');
+  assert.equal((svg.match(/stroke="#1F4E6B"/g) || []).length, 9, 'outer ring is the partner chart');
+});
+
+test('wheel: every chord drawn is a listed cross-contact, capped as asked', () => {
+  const cap = 10;
+  const svg = wheelFor(cap);
+  const chords = svg.match(/<line class="aspect /g) || [];
+  assert.equal(chords.length, Math.min(cap, res.cross.pairs.length));
+  for (const p of res.cross.pairs.slice(0, cap)) {
+    assert.ok(svg.includes(`aspect-${p.key}`), `${p.aGraha} ${p.label} ${p.bGraha} chord present`);
+  }
+});
+
+test('wheel: deterministic, ascendant on the left, and honest about its inputs', () => {
+  assert.equal(wheelFor(24), wheelFor(24), 'same charts, same wheel');
+  assert.throws(() => C.synastryWheel({ rings: [{ planets: [] }] }), /ascendant/);
+  assert.throws(() => C.synastryWheel({ ascendant: 10 }), /ring/);
+  const svg = wheelFor(0);
+  // the ascendant marker text is present and all twelve signs are labelled
+  assert.match(svg, /Asc/);
+  for (const s of E.SIGNS) assert.ok(svg.includes(`>${s.short}<`), `${s.name} labelled on the ring`);
+});
+
+test('wheel: caller text is escaped — a graha label is not markup', () => {
+  const svg = C.synastryWheel({
+    ascendant: A.ascendant, title: '<script>x</script> overlay',
+    rings: [{ color: '#111111', planets: [{ abbr: '<b>Su</b>', longitude: A.ascendant }] }],
+    chords: []
+  });
+  assert.ok(!svg.includes('<script>x'), 'title escaped');
+  assert.ok(!svg.includes('<b>Su</b>'), 'abbr escaped');
+});

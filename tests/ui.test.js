@@ -328,7 +328,7 @@ if (JSDOM) {
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.match(screen(), /Relationship chart/);
     const text = screen();
-    assert.match(text, /side by side/);
+    assert.match(text, /two skies, one wheel|both charts on one wheel/, 'one wheel since 1.2.1');
     click('[data-action="overlay-kind"][data-value="composite"]');
     assert.match(screen(), /midpoints/);
     assert.match(screen(), /Hash [0-9a-f]{8}/);
@@ -389,9 +389,11 @@ if (JSDOM) {
       'The shared clock', 'shared days', 'What this does not say', 'No total is printed on purpose']) {
       assert.ok(text.includes(need), 'missing: ' + need);
     }
-    // both people's charts are drawn, side by side, and neither is tappable
-    const svgs = doc.querySelectorAll('.chart-wrap svg, .card svg');
-    assert.ok(svgs.length >= 2, 'two charts drawn');
+    // both people's charts are drawn — since 1.2.1 as ONE overlay wheel
+    // (native inside, partner outside), and it is not tappable
+    const wheels = doc.querySelectorAll('.chart-wrap svg');
+    assert.ok(wheels.length >= 1, 'overlay wheel drawn');
+    assert.match(text, /One wheel, two skies/, 'wheel stated on the card');
     // the overlay charts must not steal the house-selection interaction
     const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
     assert.equal(selector.length, 0, 'no house taps inside the overlay');
