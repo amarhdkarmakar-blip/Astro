@@ -1801,3 +1801,23 @@ details summary { color: var(--muted); }
 /* ------------------------------------------------- synastry wheel legend */
 .syn-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .syn-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(255,255,255,.35); }
+/* -------------------------------------------------- Sky Dome & Evidence Lab */
+.sky-dome-card { overflow: hidden; }
+.sky-dome-frame {
+  max-width: 380px;
+  margin: 6px auto 0;
+  border-radius: 50%;
+  background: #080C14;
+  box-shadow: 0 0 0 1px rgba(216,179,106,.22), 0 14px 34px -14px #000;
+}
+.sky-dome { display: block; width: 100%; height: auto; }
+.witness-result {
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius-sm);
+  padding: 10px 11px;
+  background: linear-gradient(155deg, rgba(216,179,106,.08), rgba(131,185,164,.05));
+}
+.danger-text { color: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+  .sky-dome { transition: none; }
+}
