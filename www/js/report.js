@@ -93,7 +93,7 @@
    */
   function kundliDocument(opts) {
     const { profile, chart, panchang, yogas, ashtakavarga, vargas, dasha, sensitivity,
-      shadbala, vimshopaka, kp, udu, gochar, yogini } = opts;
+      shadbala, vimshopaka, kp, udu, gochar, yogini, argument } = opts;
     const generated = new Date().toISOString().slice(0, 10);
     const who = `${profile.name} · ${(profile.birthDateTime || '').slice(0, 10)}`;
 
@@ -233,6 +233,36 @@
       + `<br><em>${esc(y.source)}</em></li>`).join('') : '';
     const yogaWindowNote = yogas && yogas.windowed ? `<p class="note">${esc(yogas.lagnaNote)}</p>` : '';
 
+    /* ---------------- The argued reading ---------------- */
+    // A printed reading is the four strongest rules. This page prints the rest
+    // of the ledger, including every rule that argues the other way, and the
+    // measured answer to "would this survive a wrong birth minute?". A document
+    // that only carries the supporting evidence is a brochure, not a receipt.
+    const argItem = r => '<li><strong>' + esc(r.id) + '</strong> ' + esc(r.title)
+      + ' <span class="tag">' + (r.side === 'against' ? '−' : '+') + r.weight + '</span><br>'
+      + esc(r.statement) + '<br><em>' + esc(r.fact) + '</em></li>';
+    const argFor = argument && argument.support.length
+      ? argument.support.map(argItem).join('')
+      : '<li>No rule supports this reading.</li>';
+    const argAgainst = argument && argument.oppose.length
+      ? argument.oppose.map(argItem).join('')
+      : '<li>No rule in the engine argues the other way — a fact about the engine’s coverage, not proof that the chart agrees.</li>';
+    const argumentBody = argument && !argument.empty ? `
+    <h2>दोनों पक्ष · The argued reading — ${esc(argument.topicLabel)}</h2>
+    <table class="tight">
+      <tbody>
+        <tr><th>Verdict as printed</th><td>${esc(argument.verdict)} · confidence ${esc(argument.confidence)}</td></tr>
+        <tr><th>Weighed ledger</th><td>${esc(argument.ledgerVerdict)} — ${argument.support.length} rule${argument.support.length === 1 ? '' : 's'} for (${argument.forWeight}), ${argument.oppose.length} against (${argument.againstWeight})${argument.tension ? ', which disagrees with the printed verdict above' : ''}</td></tr>
+        <tr><th>Survives the birth minute?</th><td>${esc(argument.fragility.line)}</td></tr>
+        <tr><th>Ledger hash</th><td><code>${esc(argument.determinismHash)}</code></td></tr>
+      </tbody>
+    </table>
+    <h3>For</h3>
+    <ul>${argFor}</ul>
+    <h3>Against</h3>
+    <ul>${argAgainst}</ul>
+    <p class="note">${esc(argument.note)}${argument.context.length ? ' ' + esc(argument.contextLine) : ''}</p>` : '';
+
     /* ---------------- Transits ---------------- */
     const gocharBody = gochar ? `
     <h2>गोचर · Transits today</h2>
@@ -290,6 +320,7 @@
       { title: 'KP · sub-lords and cusps', body: kpBody },
       { title: 'Dashas · दशा', body: dashaBody },
       { title: 'Yogas & doshas · योग एवं दोष', body: yogaItems ? `<h2>योग एवं दोष · Yogas &amp; doshas</h2>${yogaWindowNote}<ul>${yogaItems}</ul>` : '' },
+      { title: 'The argued reading · दोनों पक्ष', body: argumentBody },
       { title: 'Transits · गोचर', body: gocharBody },
       { title: 'Birth-time sensitivity', body: sensBody },
       { title: 'Provenance', body: provenanceBody }

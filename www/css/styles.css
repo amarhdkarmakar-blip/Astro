@@ -1756,3 +1756,60 @@ details summary { color: var(--muted); }
   .moon-phase { width: 96px; height: 96px; }
   .sky-illumination { font-size: 24px; }
 }
+
+/* ------------------------------------------------- दोनों पक्ष · argument
+   A reading prints the rules that support it. This ledger prints the ones that
+   do not, so the bar is deliberately two-sided: one amber fill would read as
+   "mostly supportive" and quietly hide that anything disagreed at all.
+   Red here is not fear — it is an objection, which is the one thing this app
+   would rather show than sell its way around. */
+.balance {
+  display: flex;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, .42);
+  border: 1px solid rgba(216, 179, 106, .22);
+}
+.balance-for { display: block; height: 100%; background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright)); }
+.balance-against { display: block; height: 100%; background: linear-gradient(90deg, rgba(226, 139, 123, .7), var(--danger)); }
+
+.arg {
+  margin-top: 10px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .028);
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-left: 3px solid rgba(216, 179, 106, .38);
+}
+.arg.for { border-left-color: var(--tulsi); }
+.arg.against { border-left-color: var(--danger); background: rgba(226, 139, 123, .055); }
+.arg.context { border-left-color: rgba(216, 179, 106, .32); }
+.arg p { color: var(--text); }
+.arg.dissent { box-shadow: inset 0 0 0 1px rgba(226, 139, 123, .16); }
+.arg .evidence em { color: var(--muted-2); font-style: normal; }
+
+.arg-more { margin-top: 10px; }
+.arg-more > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--gold-bright);
+  background: rgba(0, 0, 0, .22);
+  border: 1px dashed rgba(216, 179, 106, .26);
+}
+.arg-more > summary::-webkit-details-marker { display: none; }
+.arg-more > summary::after { content: "  ▾"; color: var(--gold-deep); }
+.arg-more[open] > summary::after { content: "  ▴"; }
+.arg-more > summary:hover { border-color: rgba(216, 179, 106, .45); }
+.arg-more > summary:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+
+@media (prefers-contrast: more) {
+  .arg { border-color: rgba(244, 239, 230, .35); border-left-width: 4px; }
+  .balance { border-color: rgba(244, 239, 230, .5); height: 12px; }
+  .arg-more > summary { border-style: solid; border-color: rgba(244, 239, 230, .35); }
+}

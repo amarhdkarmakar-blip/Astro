@@ -35,9 +35,25 @@
   const ownsAny = (c, p, houses) => houses.some(h => houseLord(c, h) === p);
   const dignityScore = p => p.dignity === 'Exalted' ? 1.4 : p.dignity === 'Own sign' ? 1.2 : p.dignity === 'Debilitated' ? 0.5 : 1.0;
 
+  /**
+   * The rule set.
+   *
+   * `stance` is the rule's own verdict on the topics it tags, and it exists so
+   * that a rule can be argued AGAINST in public rather than silently dropped
+   * from the top four. argument.js sorts every fired rule into for / against /
+   * context from this field, and a rule that declares 'context' is printed as a
+   * fact worth knowing rather than as evidence either way.
+   *
+   * The field is deliberately the weakest signal in the chain: when a rule's
+   * own evaluation returns `favourable` or `caution`, THAT decides and `stance`
+   * is ignored. So the rules whose direction depends on the placement (7.6,
+   * 6.24, 10.7, 2.8, 6.13, 4.12) declare 'context' — their honest default is
+   * "this fact does not cut either way until you look at which house it landed
+   * in", and the returned flag is what makes them evidence.
+   */
   const RULES = [
     {
-      id: 'BPHS-6.9', title: 'Lagna lord in kendra/trikona', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'],
+      id: 'BPHS-6.9', title: 'Lagna lord in kendra/trikona', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'], stance: 'for',
       eval: c => {
         const p = c.lagnaLord;
         if (!(inKendra(c, p) || inTrikona(c, p))) return null;
@@ -48,7 +64,7 @@
       }
     },
     {
-      id: 'BPHS-6.10', title: 'Lagna lord in dusthana', tags: ['wellbeing', 'general'],
+      id: 'BPHS-6.10', title: 'Lagna lord in dusthana', tags: ['wellbeing', 'general'], stance: 'against',
       eval: c => {
         const p = c.lagnaLord;
         if (!DUSTHANA.includes(houseOf(c, p))) return null;
@@ -59,7 +75,7 @@
       }
     },
     {
-      id: 'BPHS-7.6', title: '7th lord placement', tags: ['marriage'],
+      id: 'BPHS-7.6', title: '7th lord placement', tags: ['marriage'], stance: 'context',
       eval: c => {
         const p = houseLord(c, 7), h = houseOf(c, p);
         const favourable = h === 7 || h === 11 || KENDRA.includes(h) || TRIKONA.includes(h);
@@ -71,7 +87,7 @@
       }
     },
     {
-      id: 'BPHS-7.15', title: 'Venus–Jupiter relationship', tags: ['marriage'],
+      id: 'BPHS-7.15', title: 'Venus–Jupiter relationship', tags: ['marriage'], stance: 'for',
       eval: c => {
         const v = c.byName.Venus.house, j = c.byName.Jupiter.house;
         const link = v === j || E.mod(v - j, 12) === 6 || E.mod(j - v, 12) === 6 || E.mod(v - j, 12) === 3 || E.mod(j - v, 12) === 3;
@@ -81,7 +97,7 @@
       }
     },
     {
-      id: 'BPHS-7.11', title: 'Manglik placement marker', tags: ['marriage'],
+      id: 'BPHS-7.11', title: 'Manglik placement marker', tags: ['marriage'], stance: 'against',
       eval: c => {
         const m = c.byName.Mars;
         const fromLagna = m.house;
@@ -93,7 +109,7 @@
       }
     },
     {
-      id: 'BPHS-6.24', title: 'Navamsa (D9) partnership anchor', tags: ['marriage'],
+      id: 'BPHS-6.24', title: 'Navamsa (D9) partnership anchor', tags: ['marriage'], stance: 'context',
       eval: c => {
         const d9Asc = c.d9AscendantSign;
         const v = c.byName.Venus.d9Sign, j = c.byName.Jupiter.d9Sign;
@@ -106,7 +122,7 @@
       }
     },
     {
-      id: 'BPHS-10.7', title: '10th lord in kendra/trikona', tags: ['career', 'finance'],
+      id: 'BPHS-10.7', title: '10th lord in kendra/trikona', tags: ['career', 'finance'], stance: 'context',
       eval: c => {
         const p = houseLord(c, 10), h = houseOf(c, p);
         const good = KENDRA.includes(h) || TRIKONA.includes(h);
@@ -118,7 +134,7 @@
       }
     },
     {
-      id: 'BPHS-10.13', title: 'Saturn’s career axis', tags: ['career', 'finance'],
+      id: 'BPHS-10.13', title: 'Saturn’s career axis', tags: ['career', 'finance'], stance: 'for',
       eval: c => {
         const s = c.byName.Saturn;
         const relevant = s.house === 10 || s.house === 11 || ownsAny(c, 'Saturn', [10, 11]);
@@ -129,7 +145,7 @@
       }
     },
     {
-      id: 'BPHS-6.35', title: 'Raja Yoga (9th–10th link)', tags: ['career', 'finance'],
+      id: 'BPHS-6.35', title: 'Raja Yoga (9th–10th link)', tags: ['career', 'finance'], stance: 'for',
       eval: c => {
         const n = houseOf(c, houseLord(c, 9)), d = houseOf(c, houseLord(c, 10));
         const raja = (n === 10 && d === 9) || (n === 9 && d === 10) || (n === d && KENDRA.includes(n));
@@ -140,7 +156,7 @@
       }
     },
     {
-      id: 'BPHS-10.8', title: 'Sun in the 10th / solar career lord', tags: ['career'],
+      id: 'BPHS-10.8', title: 'Sun in the 10th / solar career lord', tags: ['career'], stance: 'for',
       eval: c => {
         const s = c.byName.Sun;
         if (s.house !== 10 && houseLord(c, 10) !== 'Sun') return null;
@@ -149,7 +165,7 @@
       }
     },
     {
-      id: 'BPHS-2.8', title: '2nd–11th wealth channel', tags: ['finance', 'career'],
+      id: 'BPHS-2.8', title: '2nd–11th wealth channel', tags: ['finance', 'career'], stance: 'context',
       eval: c => {
         const h2 = houseOf(c, houseLord(c, 2)), h11 = houseOf(c, houseLord(c, 11));
         const good = h2 === 11 || h11 === 2 || KENDRA.includes(h2) || KENDRA.includes(h11);
@@ -161,7 +177,7 @@
       }
     },
     {
-      id: 'BPHS-6.14', title: 'Moon in kendra with benefic', tags: ['wellbeing'],
+      id: 'BPHS-6.14', title: 'Moon in kendra with benefic', tags: ['wellbeing'], stance: 'context',
       eval: c => {
         const m = c.byName.Moon;
         if (!KENDRA.includes(m.house)) return null;
@@ -174,7 +190,7 @@
       }
     },
     {
-      id: 'BPHS-6.13', title: 'Moon’s dignity', tags: ['wellbeing', 'general'],
+      id: 'BPHS-6.13', title: 'Moon’s dignity', tags: ['wellbeing', 'general'], stance: 'context',
       eval: c => {
         const m = c.byName.Moon;
         const good = m.dignity === 'Own sign' || m.dignity === 'Exalted';
@@ -187,7 +203,7 @@
       }
     },
     {
-      id: 'BPHS-4.12', title: '4th-house home axis', tags: ['home'],
+      id: 'BPHS-4.12', title: '4th-house home axis', tags: ['home'], stance: 'context',
       eval: c => {
         const p = houseLord(c, 4), h = houseOf(c, p);
         const good = [4, 9, 11, 1].includes(h) || c.byName.Moon.house === 4;
@@ -199,7 +215,7 @@
       }
     },
     {
-      id: 'BPHS-6.11', title: '6th lord in the 6th', tags: ['wellbeing', 'career'],
+      id: 'BPHS-6.11', title: '6th lord in the 6th', tags: ['wellbeing', 'career'], stance: 'for',
       eval: c => {
         if (houseOf(c, houseLord(c, 6)) !== 6) return null;
         return { strength: 1.15, fact: `6th lord ${houseLord(c, 6)} occupies the 6th house.`,
@@ -207,7 +223,7 @@
       }
     },
     {
-      id: 'BPHS-6.16', title: 'Moon–Saturn contact', tags: ['wellbeing'],
+      id: 'BPHS-6.16', title: 'Moon–Saturn contact', tags: ['wellbeing'], stance: 'against',
       eval: c => {
         const m = c.byName.Moon, s = c.byName.Saturn;
         if (m.house !== s.house) return null;
@@ -217,7 +233,7 @@
       }
     },
     {
-      id: 'BPHS-4.10', title: '12th-house emphasis', tags: ['wellbeing', 'home'],
+      id: 'BPHS-4.10', title: '12th-house emphasis', tags: ['wellbeing', 'home'], stance: 'context',
       eval: c => {
         const occ = c.houses[11].planets;
         if (!occ.length) return null;
@@ -227,7 +243,7 @@
       }
     },
     {
-      id: 'BPHS-11.9', title: 'Rahu in the 11th', tags: ['career', 'finance'],
+      id: 'BPHS-11.9', title: 'Rahu in the 11th', tags: ['career', 'finance'], stance: 'context',
       eval: c => {
         if (c.byName.Rahu.house !== 11) return null;
         return { strength: 1.0, fact: `Rahu in 11th house (${c.byName.Rahu.signName}).`,
@@ -235,7 +251,7 @@
       }
     },
     {
-      id: 'BPHS-5.2', title: 'Mahadasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'],
+      id: 'BPHS-5.2', title: 'Mahadasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'], stance: 'for',
       eval: (c, topic, dasha) => {
         if (!dasha) return null;
         const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
@@ -250,7 +266,7 @@
       }
     },
     {
-      id: 'BPHS-5.4', title: 'Antardasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'],
+      id: 'BPHS-5.4', title: 'Antardasha lord vs. topic house', tags: ['career', 'marriage', 'finance', 'home', 'wellbeing', 'general'], stance: 'for',
       eval: (c, topic, dasha) => {
         if (!dasha) return null;
         const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
@@ -342,7 +358,10 @@
     matches.sort((a, b) => b.strength - a.strength || a.id.localeCompare(b.id));
     const chosen = matches.slice(0, 4);
     const positive = chosen.filter(m => !m.caution && m.favourable !== false).length;
-    const orientation = positive >= 3 ? 'Supportive' : positive >= 1 ? 'Mixed — effort matters' : 'A period to consolidate';
+    // With nothing matched, saying "a period to consolidate" would be a verdict
+    // drawn from no evidence — the exact move this app exists to refuse.
+    const orientation = !chosen.length ? 'No rule matched'
+      : positive >= 3 ? 'Supportive' : positive >= 1 ? 'Mixed — effort matters' : 'A period to consolidate';
     const strengthSum = chosen.reduce((s, m) => s + m.strength, 0);
     const confidence = strengthSum >= 4.5 ? 'Moderate' : strengthSum >= 3 ? 'Low–moderate' : 'Low';
     const window = findWindow(chart, key, at);

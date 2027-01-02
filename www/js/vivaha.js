@@ -211,6 +211,10 @@
 
       // the day passes; now find the windows inside it that also pass the lagna test
       const rahu = parseSpan(p.rahuKaal);
+      // Durmuhurta, Bhadra and Varjyam, measured for this day. A wedding window
+      // that sits inside one of them is not a window, whatever the lagna says.
+      const avoid = (typeof PP.dayWindows === 'function'
+        ? PP.dayWindows(dateStr, lat, lon, off, ay, null, p).avoid : []);
       let runs = [];
       try { runs = lagnaRuns(dateStr, { latitude: lat, longitude: lon, utcOffsetMinutes: off, ayanamsa: ay }); }
       catch (err) { runs = []; }
@@ -222,6 +226,8 @@
         const benefics = inSign[run.sign] || [];
         if (!benefics.length) continue;                       // the lagna test
         if (rahu && !(run.endMin <= rahu.start || run.startMin >= rahu.end)) continue;  // Rahu Kaal overlap
+        const blocked = avoid.filter(w => !(run.endMin <= w.startMin || run.startMin >= w.endMin));
+        if (blocked.length) { record.blockedBy = (record.blockedBy || []).concat(blocked.map(w => w.name)); continue; }
         found.push({
           from: hhmm(run.startMin), to: hhmm(run.endMin),
           startMin: run.startMin, endMin: run.endMin,
@@ -258,6 +264,9 @@
         { name: 'Vara', rule: 'Monday, Wednesday, Thursday or Friday.', source: 'Muhurta Chintamani' },
         { name: 'Lagna', rule: 'At the moment of the ceremony the rising sign must hold a benefic (Jupiter, Venus or Mercury). Computed minute by minute for your latitude, not read from a table.', source: 'computed here' },
         { name: 'Rahu Kaal', rule: 'No part of the window may fall inside Rahu Kaal.', source: 'computed from sunrise and the weekday' },
+        { name: 'Durmuhurta', rule: 'No part of the window may fall inside a Durmuhurta slot.', source: 'Muhurta Chintamani, vivaha-prakarana 52' },
+        { name: 'Bhadra', rule: 'No part of the window may fall inside the Vishti karana.', source: 'computed from the Sun-Moon elongation' },
+        { name: 'Varjyam', rule: "No part of the window may fall inside the nakshatra's four visha ghatikas.", source: 'visha-ghatika table; Mula and Uttara Bhadrapada differ between editions' },
         { name: 'Daylight', rule: 'Windows are searched from sunrise to half an hour after sunset — the hours a ceremony is actually held. Night muhurtas are not searched and the card says so.', source: 'stated limit' }
       ],
       notes: [

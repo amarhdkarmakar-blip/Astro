@@ -3,6 +3,8 @@
   'use strict';
   const E = window.SatyaEphemeris;
   const V = window.SatyaVedic;
+  const ARG = window.SatyaArgument;  // दोनों पक्ष — every rule that matched, for and against
+  const QN = window.SatyaQuestion;   // प्रश्न मार्ग — what the app understood from your words
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
   const MATCH = window.SatyaMatch;   // ashtakoota
@@ -102,6 +104,10 @@
     topic: 'career',
     question: '',
     reading: null,
+    readingAt: null,     // the instant the reading was generated for (the argument must match it)
+    argument: null,      // the full evidence ledger behind state.reading
+    routing: null,       // how the typed question was read, and which words did it
+    topicLocked: false,  // true once you tap a topic: your explicit choice outranks a guess
     auditText: '',
     auditResult: null,
     determinismOk: null,
@@ -327,6 +333,45 @@
     return state.panchang.data;
   }
 
+  /**
+   * Today's Durmuhurta, Bhadra, Varjyam and Amrit Kaal, cached per day and place.
+   * Separate from `panchangToday` on purpose: these windows cost about a dozen
+   * ephemeris bisections, so they are computed once for the one day on screen
+   * and never inside a calendar loop.
+   */
+  function dayWindowsToday() {
+    const key = [todayLocal(), state.profile.latitude, state.profile.longitude,
+      state.profile.utcOffsetMinutes, state.profile.ayanamsa].join('|');
+    if (!state.dayWins || state.dayWins.key !== key) {
+      let data = null;
+      try {
+        data = PAN.dayWindows(todayLocal(), state.profile.latitude, state.profile.longitude,
+          state.profile.utcOffsetMinutes, state.profile.ayanamsa, Date.now(), panchangToday());
+      } catch (err) { data = null; }
+      state.dayWins = { key, data };
+    }
+    return state.dayWins.data;
+  }
+
+  /**
+   * One window, as plain text. A window is printed against the day it mostly
+   * occupies, so one that opened yesterday reads "until 01:14 (began 23:31
+   * yesterday)" and one that runs past midnight gets a +1 — a panchang that
+   * prints "23:31–01:14" without saying which day it started misleads.
+   */
+  function describeWindow(w) {
+    let t;
+    if (w.fromPreviousDay) t = 'until ' + w.end + ' (began ' + w.start + ' yesterday)';
+    else t = w.start + '\u2013' + w.end + (w.intoNextDay || w.crossesMidnight ? ' +1' : '');
+    if (w.kind === 'durmuhurta') return t + ' \u00b7 ' + (w.night ? 'night ' : '') + w.slot + '/15 ' + w.deity;
+    if (w.kind === 'bhadra') return t + ' \u00b7 Vishti';
+    return t + ' \u00b7 ' + w.nakshatra;
+  }
+  function windowsText(list, empty) {
+    if (!list || !list.length) return empty || 'none today';
+    return list.map(describeWindow).join('  \u00b7  ');
+  }
+
   /** Transits for the current chart, cached per day. */
   function gocharNow(c) {
     const key = profileKey(state.profile) + '|' + Math.floor(Date.now() / 86400000);
@@ -458,6 +503,9 @@
    */
   function invalidateChartDerived() {
     state.reading = null;
+    state.argument = null;
+    state.readingAt = null;
+    state.routing = null;
     state.determinismOk = null;
     state.auditResult = null;
     state.matchResult = null;   // ashtakoota of the OLD chart × partner
@@ -1184,6 +1232,20 @@
         <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(selDay.nakshatra || '\u2014')}</span></div>
         <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${selDay.sunrise ? esc(selDay.sunrise) + ' / ' + esc(selDay.sunset) : 'polar day or night'}</span></div>
         <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(selDay.rahuKaal || '\u2014')}</span></div>
+
+        ${(() => {
+          // The selected day, not today: computed on tap, never inside the grid loop.
+          let w = null;
+          try {
+            const co = todayCoords();
+            w = PAN.dayWindows(selDay.date, co.latitude, co.longitude, co.utcOffsetMinutes, state.profile.ayanamsa, null);
+          } catch (err) { w = null; }
+          if (!w) return '';
+          return `<div class="kv"><span class="k">Durmuhurta</span><span class="v tiny num">${esc(windowsText(w.durmuhurta, selDay.sunrise ? 'none that day' : 'no sunrise that day'))}</span></div>
+          <div class="kv"><span class="k">Bhadra</span><span class="v tiny num">${esc(windowsText(w.bhadra))}</span></div>
+          <div class="kv"><span class="k">Varjyam</span><span class="v tiny num">${esc(windowsText(w.varjyam))}</span></div>
+          <div class="kv"><span class="k">Amrit Kaal</span><span class="v tiny num">${esc(windowsText(w.amrit))}</span></div>`;
+        })()}
         ${selDay.festivals.map(f => `<p class="tiny" style="margin-top:7px"><strong>${esc(f.name)}</strong> <span class="deva">${esc(f.deva || '')}</span><br><span class="muted">${esc(f.rule || '')} \u2014 ${esc(f.note || '')}</span></p>`).join('')}
       </div>` : '';
     return `<div class="card jump-target" id="today-calendar">
@@ -1508,6 +1570,7 @@
     const next = nextDates(c);
     const d = dailyData(c);
     const p = t.panchang;
+    const dw = dayWindowsToday();   // Durmuhurta / Bhadra / Varjyam / Amrit Kaal, one memo
     const profile = state.profile;
     // The Moon's house (m) is a fact about the sky; the Lagna's (l) is a fact
     // about the birth *time*. When the time is not settled, mark the l numbers
@@ -1568,6 +1631,11 @@
           ${hora ? `<div class="kv"><span class="k">Hora (planetary hour)</span><span class="v tiny">${esc(DEVA[hora.lord || hora.name] || '')} ${esc(hora.lord || hora.name)} · ${esc(hora.start)}–${esc(hora.end)}</span></div>` : ''}
           ${chog ? `<div class="kv"><span class="k">Choghadiya (${esc(live.choghadiyaPeriod || '')})</span><span class="v tiny">${esc(chog.deva || '')} ${esc(chog.name)} · ${esc(chog.quality || '')} · lord ${esc(chog.lord || '—')} · ${esc(chog.start)}–${esc(chog.end)}</span></div>` : ''}
           <div class="kv"><span class="k">Rahu Kaal</span><span class="v tiny ${live.rahuKaalActive ? 'gold-text' : ''}">${live.rahuKaalActive ? 'Active now' : 'Not now'} · ${esc(live.rahuKaal || p.rahuKaal || '—')}</span></div>
+          <div class="kv"><span class="k">Avoid window now</span><span class="v tiny ${dw && dw.avoidNow.length ? 'gold-text' : 'muted'}">${dw
+            ? (dw.avoidNow.length
+              ? esc(dw.avoidNow.map(w => w.name + ' \u2014 until ' + w.end).join('  \u00b7  '))
+              : 'None of Durmuhurta, Bhadra or Varjyam is running')
+            : 'not computable at this latitude and date'}</span></div>
           ${maha ? `<div class="kv" style="border-bottom:0;padding-bottom:2px"><span class="k">Vimshottari now</span><span class="v tiny">${chain.slice(0, 3).map(x => esc(x.lord)).join(' › ')}</span></div>
           <div class="tiny muted row between"><span>${esc(maha.lord)} mahadasha · ${esc(mahaProg.percent)}% elapsed</span><span class="num">ends ${esc(fmtDateMs(maha.end))}</span></div>
           <div class="bar live-bar slim" role="img" aria-label="${esc(maha.lord)} mahadasha is ${esc(mahaProg.percent)} percent elapsed"><span style="width:${mahaProg.percent}%"></span></div>
@@ -1730,6 +1798,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${p.karana && p.karana.name ? panchangRow('Karana', p.karana.name) : ''}
         ${panchangRow('Sunrise / Sunset', p.sunrise ? p.sunrise + ' / ' + p.sunset : 'polar day or night')}
         ${panchangRow('Rahu Kaal', p.rahuKaal || (p.polar ? 'no sunrise, so no Rahu Kaal' : '\u2014'))}
+        ${panchangRow('Durmuhurta', dw ? windowsText(dw.durmuhurta, p.polar ? 'no sunrise, so no muhurtas' : 'none today') : '\u2014')}
+        ${panchangRow('Bhadra (Vishti)', dw ? windowsText(dw.bhadra, 'none today') : '\u2014')}
+        ${panchangRow('Varjyam', dw ? windowsText(dw.varjyam, 'none today') : '\u2014')}
+        ${panchangRow('Amrit Kaal', dw ? windowsText(dw.amrit, 'none today') : '\u2014')}
+        <p class="tiny muted" style="margin-top:7px">${dw
+          ? esc('Durmuhurta slots are Muhurta Chintamani, vivaha-prakarana 52 (the Narada Purana recension is printed in More \u2192 Avoid / prefer). Bhadra is the Vishti karana, computed from the Sun-Moon elongation. Varjyam and Amrit Kaal are four ghatikas of the running nakshatra, where a ghatika is a sixtieth of that nakshatra\'s own transit — so the civil duration moves with the Moon, usually between 78 and 110 minutes.')
+          : 'The window maths needs a sunrise; at this latitude and date there is none.'}</p>
       </div>
 
       <div class="card jump-target" id="today-sky">
@@ -2221,6 +2296,89 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  /**
+   * दोनों पक्ष · The whole argument.
+   *
+   * The reading above prints the four strongest rules that support it. This card
+   * prints every rule that fired — including the ones that argue the other way —
+   * with the strongest objection quoted in full, an honest note when the wider
+   * ledger disagrees with the verdict, and a measured answer to "does this
+   * survive my birth minute?" Nothing here is generated prose: every line comes
+   * from SatyaArgument, which re-runs the real rule evaluator.
+   */
+  function argumentCard(a) {
+    if (!a || a.empty) return '';
+    const tone = side => side === 'for' ? 'teal' : side === 'against' ? 'danger' : '';
+    const sign = side => side === 'for' ? '+' : side === 'against' ? '−' : '·';
+    const row = r => `<div class="arg ${esc(r.side)}">
+      <div class="row between"><code class="tiny">${esc(r.id)}</code><span class="pill ${tone(r.side)}">${r.side === 'context' ? 'context' : sign(r.side) + r.weight}</span></div>
+      <p style="margin-top:6px;font-size:12.5px">${esc(r.statement)}</p>
+      <div class="evidence">${esc(r.fact)}${r.scope === 'general' ? ' <em>· general rule, not specific to this topic</em>' : ''}</div>
+    </div>`;
+    const f = a.fragility;
+    const frailPill = !f.checked ? 'not testable'
+      : f.lost.length ? f.lost.length + ' at risk'
+        : f.appears.length ? 'holds, but could differ' : 'holds';
+    return `
+      <div class="section-title">दोनों पक्ष · The whole argument</div>
+      <div class="card jump-target" id="ask-argument" tabindex="-1">
+        <div class="card-head"><h2>Every rule that matched</h2><span class="pill">${a.support.length} for · ${a.oppose.length} against${a.context.length ? ' · ' + a.context.length + ' context' : ''}</span></div>
+        <div class="balance" role="img" aria-label="${a.balance} per cent of the weighed evidence supports this reading">
+          <span class="balance-for" style="width:${a.balance}%"></span>
+          <span class="balance-against" style="width:${100 - a.balance}%"></span>
+        </div>
+        <div class="row between tiny muted" style="margin-top:5px"><span>supports ${a.forWeight}</span><span>opposes ${a.againstWeight}</span></div>
+
+        ${a.tension ? `<div class="notice" style="margin-top:10px"><strong>The weighed ledger disagrees with the verdict above.</strong> That verdict is quoted from the four strongest rules; weighing every rule that fired gives “${esc(a.ledgerVerdict)}”. Both are printed because they answer different questions — which rules shout loudest, and which way the whole chart leans.</div>` : ''}
+
+        ${a.oppose.length
+          ? `<div class="arg against dissent">
+              <div class="row between"><span class="pill danger">strongest case against</span><code class="tiny">${esc(a.dissent.id)}</code></div>
+              <p style="margin-top:6px;font-size:12.5px">${esc(a.dissent.statement)}</p>
+              <div class="evidence">${esc(a.dissent.fact)}</div>
+            </div>`
+          : `<p class="small" style="margin-top:10px">${esc(a.dissentLine)}</p>`}
+
+        <details class="arg-more">
+          <summary>All ${a.rows.length} rule${a.rows.length === 1 ? '' : 's'}, strongest first</summary>
+          ${a.rows.map(row).join('')}
+        </details>
+        ${a.contextLine ? `<p class="tiny muted">${esc(a.contextLine)}</p>` : ''}
+
+        <div class="card-head" style="margin-top:12px"><h2>Does it survive your birth minute?</h2><span class="pill ${f.checked ? (f.lost.length ? 'danger' : 'teal') : ''}">${frailPill}</span></div>
+        <p class="small">${esc(f.line)}</p>
+        ${f.checked && f.lost.length ? `<div class="row wrap">${f.lost.map(r => `<span class="pill danger">${esc(r.id)}</span>`).join('')}</div>` : ''}
+        ${f.checked && f.appears.length ? `<details class="arg-more">
+          <summary>${f.appears.length} rule${f.appears.length === 1 ? '' : 's'} that would apply on another ascendant</summary>
+          ${f.appears.map(x => `<div class="kv"><span class="k"><code class="tiny">${esc(x.id)}</code> <span class="pill ${tone(x.side)}">${esc(x.side)}</span></span><span class="v tiny">${esc(x.title)} · fires for ${x.firesIn} of ${x.of} admitted ascendants</span></div>`).join('')}
+        </details>` : ''}
+        <p class="tiny muted" style="margin-top:8px">${esc(a.note)} Ledger hash <code>${esc(a.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  /**
+   * प्रश्न मार्ग · how the question was read.
+   *
+   * Printed before the reading, because the first thing a person needs to know
+   * is whether the app heard the question they asked. When the words point at a
+   * topic the person did not pick, the conflict is shown instead of resolved
+   * silently — the buttons are an explicit choice and an explicit choice wins.
+   */
+  function routingCard(r) {
+    if (!r) return '';
+    const moved = r.understood && r.topic !== state.topic;
+    return `<div class="notice" style="margin-top:10px">
+      <strong>How the question was read.</strong> ${esc(r.reason)}
+      ${moved ? `<br><strong>Your words point at ${esc(r.topicLabel)}, but the topic above says ${esc(V.TOPICS[state.topic] ? V.TOPICS[state.topic].label : state.topic)} — the reading follows your selection. Tap ${esc(r.topicLabel)} to follow the words instead.</strong>` : ''}
+      ${r.notes.map(n => `<br>${esc(n)}`).join('')}
+      ${r.pointers.length ? `<div class="row wrap" style="margin-top:8px">${r.pointers.map(p => `<button class="btn sm ghost" type="button" data-action="goto" data-tab="${esc(p.tab)}">${esc(p.label)} →</button>`).join('')}</div>` : ''}
+      <p class="tiny muted" style="margin-top:7px">Route hash <code>${esc(r.determinismHash)}</code> · ${
+        r.terms.length ? 'matched ' + r.terms.map(x => esc(x.word)).join(', ')
+          : r.pointers.length ? 'matched a technique name, not a topic word'
+            : 'matched nothing in the vocabulary'} · no model reads this; the word list is the whole of it.</p>
+    </div>`;
+  }
+
   const QUICK_ASK = {
     career: ['When is my next career shift?', 'Should I change jobs this year?', 'What does my 10th house say?'],
     marriage: ['When might marriage happen?', 'What does my 7th house say?', 'Is my chart Manglik?'],
@@ -2238,12 +2396,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const readingHtml = r ? `
       <div class="section-title">फलादेश · Your evidence-backed reading</div>
       <div class="card teal">
-        <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
+        <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span>${state.routing && state.routing.understood ? `<span class="pill">read as ${esc(r.topicLabel)}</span>` : ''}</div>
         <p class="small" style="margin-top:10px">${esc(r.summary)}</p>
         <div class="row wrap small muted" style="margin-top:9px">
           <span>Current dasha: <strong>${r.dasha ? esc(r.dasha.maha) + '–' + esc(r.dasha.antara) : 'not available for this instant'}</strong></span>
           <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
         </div>
+        ${state.argument && !state.argument.empty ? `<button class="btn sm ghost" type="button" data-action="jump-argument" style="margin-top:9px">Read the case against it ↓</button>` : ''}
       </div>
       ${r.claims.map((cl, i) => `
         <div class="claim split">
@@ -2261,6 +2420,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
         : '✗ Determinism check failed — please report this.'}</p>` : ''}
       <p class="tiny muted" style="margin-top:8px">Reading hash <code>${r.determinismHash}</code> · ${r.claims.length} rule-cited claims · 0 remedies sold · 0 minutes metered.</p>
+      ${argumentCard(state.argument)}
     ` : `<div class="empty">${emptyArt('ask')}<div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
 
     return `
@@ -2273,6 +2433,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <label class="field" style="margin-top:12px"><span>What is on your mind? (optional — labels the ledger entry)</span>
           <textarea id="questionInput" placeholder="${esc(V.TOPICS[state.topic].question)}">${esc(state.question)}</textarea></label>
         <button class="btn primary block" data-action="generate">Generate evidence-backed reading</button>
+        ${routingCard(state.routing)}
         <div class="row wrap" style="margin-top:9px">
           <button class="btn grow" data-action="cast-prashna">No known birth time? Cast a Prashna</button>
         </div>
@@ -2448,6 +2609,26 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <div class="kv"><span class="k">Gulika Kaal</span><span class="v num">${esc(p.kaal.gulika.start)} – ${esc(p.kaal.gulika.end)}</span></div>
         <div class="kv"><span class="k">Yamaganda</span><span class="v num">${esc(p.kaal.yamaganda.start)} – ${esc(p.kaal.yamaganda.end)}</span></div>
         <div class="kv"><span class="k">Abhijit (auspicious)</span><span class="v num">${esc(p.kaal.abhijit.start)} – ${esc(p.kaal.abhijit.end)}</span></div>
+        ${(() => {
+          if (typeof dayWindowsToday !== 'function') return '';
+          const dw = dayWindowsToday();
+          if (!dw) return '';
+          const noonUtc = E.toUtcMs(todayLocal() + 'T12:00', state.profile.utcOffsetMinutes);
+          const wd = new Date(noonUtc + state.profile.utcOffsetMinutes * 60000).getUTCDay();
+          const alt = PAN.durmuhurtaWindows(wd, p.sunriseMin, p.sunsetMin, 'narada');
+          const week = table => table.map((rows, i) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i] + ' ' + rows.map(r => (Array.isArray(r) ? r[0] : r)).join(', ')).join(' · ');
+          const mineWeek = week(PAN.DURMUHURTA_MC), altWeek = week(PAN.DURMUHURTA_NP);
+          return `<div class="kv"><span class="k">Durmuhurta</span><span class="v tiny num">${esc(windowsText(dw.durmuhurta, 'none today'))}</span></div>
+        <div class="kv"><span class="k">Bhadra (Vishti)</span><span class="v tiny num">${esc(windowsText(dw.bhadra))}</span></div>
+        <div class="kv"><span class="k">Varjyam (visha ghati)</span><span class="v tiny num">${esc(windowsText(dw.varjyam))}</span></div>
+        <div class="kv"><span class="k">Amrit Kaal</span><span class="v tiny num">${esc(windowsText(dw.amrit))}</span></div>
+        <details style="margin-top:7px"><summary class="small">Where these windows come from, and where the sources disagree</summary>
+          <p class="tiny muted" style="margin-top:6px">Durmuhurta above is <strong>${esc(dw.recension.durmuhurta)}</strong> — fifteen muhurtas counted from this place's sunrise, forbidden slots taken by weekday. The other published table is the <strong>Narada Purana</strong> recension, as slots of fifteen: ${esc(altWeek)}. The table applied above reads ${esc(mineWeek)}${alt.length && dw.durmuhurta.filter(w => !w.night).map(w => w.slot).join() !== alt.map(w => w.slot).join() ? ' — so today the two disagree, and today\'s card follows the first' : ' — today the two happen to agree, which is not always true'}. A third table circulates widely on astrology sites (Sunday 6; Monday 7 and 15; Tuesday 7; Wednesday 7 and 15; Thursday 7; Friday 10; Saturday 8 and 9); it contradicts the Sanskrit verse quoted by all of them, so it is named here and not applied.</p>
+          <p class="tiny muted">Bhadra is the Vishti karana, the eighth of the seven movable karanas: its window is the half-tithi during which the Sun-Moon elongation sits inside that sixth-degree segment, computed to the second here. Some traditions grade Bhadra by the lagna rising inside it — that layer is not applied.</p>
+          <p class="tiny muted">Varjyam and Amrit Kaal use the visha and amrita ghatika tables printed by Drik Panchang. The editions genuinely differ: Mula is 56 here (the window then closes exactly with the nakshatra) against 20 or 57 elsewhere, and Uttara Bhadrapada is 24 here against 30 in the south. A ghatika is a sixtieth of the running nakshatra's own transit, so the civil length moves with the Moon — usually 78 to 110 minutes, never a fixed 96.</p>
+          <p class="tiny muted">All three are avoided for <em>beginnings</em>. Classical practice exempts work already under way: a task begun before the window is not stopped by it.</p>
+        </details>`;
+        })()}
         <p class="tiny muted" style="margin-top:8px">${esc(p.note)}</p>
       </div>`;
   }
@@ -3472,7 +3653,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       yogas: yogaData(c), ashtakavarga: balaData(c), vargas: G,
       dasha: dashaData().vimsottari, sensitivity: sensitivityData(),
       shadbala: shadbalaData(c), vimshopaka: vimshopakaData(c),
-      kp: kpData(c), udu: uduData(c), gochar: gocharNow(c), yogini: dashaData().yogini
+      kp: kpData(c), udu: uduData(c), gochar: gocharNow(c), yogini: dashaData().yogini,
+      // The report carries the full evidence ledger for the topic on screen, so
+      // the printed page shows the objections as well as the support.
+      argument: ARG ? ARG.analyse(c, state.topic, state.readingAt == null ? Date.now() : state.readingAt, c.profile || state.profile) : null
     });
   }
   function kundliSlug() {
@@ -3710,7 +3894,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Daily briefing — tara bala, numbers & check-in', hint: 'Today · daily computed brief', tab: 'today', target: 'today-daily-glance', q: 'daily briefing tara bala numbers check in journal moon phase next contacts' },
     { title: 'Right now — hora, choghadiya & kaal windows', hint: 'Today · this minute at your place', tab: 'today', target: 'today-live', q: 'right now hora choghadiya rahu kaal abhijit yamaganda gulika this minute windows next good time shubh amrit' },
     { title: 'Share card — kundli card image', hint: 'Chart · designed card to download', action: 'share-card', q: 'share card kundli card image png download picture send whatsapp status' },
-    { title: "Today's panchang & Rahu Kaal", hint: 'Today', tab: 'today', target: 'today-panchang', q: 'panchang rahu kaal tithi sunrise sunset daily today' },
+    { title: "Today's panchang & Rahu Kaal", hint: 'Today', tab: 'today', target: 'today-panchang', q: 'panchang rahu kaal tithi sunrise sunset daily today durmuhurta bhadra varjyam amrit' },
+    { title: 'Durmuhurta, Bhadra & Varjyam — what to avoid today', hint: 'Today · computed from this sunrise', tab: 'today', target: 'today-panchang', q: 'durmuhurta bhadra vishti varjyam varjya amrit kaal avoid inauspicious window beginning muhurta today thyajyam' },
+    { title: 'Where the muhurta tables disagree', hint: 'More · avoid / prefer, with both recensions', tab: 'more', target: 'more-panchang', q: 'durmuhurta recension muhurta chintamani narada purana disagreement table source vishti bhadra varjyam ghatika mula uttara bhadrapada' },
     { title: 'The sky right now', hint: 'Today · live transit positions', tab: 'today', target: 'today-sky', q: 'sky now transit graha gochar live positions planets' },
     { title: 'What changed since yesterday', hint: 'Today', tab: 'today', target: 'today-changed', q: 'changed yesterday sign retrograde flip news' },
     { title: 'Transit flags (Sade Sati & co.)', hint: 'Today · rule-named', tab: 'today', target: 'today-flags', q: 'sade sati flags transit classical kantaka jupiter gochar rules' },
@@ -3732,6 +3918,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Marriage muhurta', hint: 'Match · real windows', tab: 'match', target: 'match-vivaha', q: 'marriage muhurta wedding shubh vivaha dates lagna benefic' },
     { title: 'Relationship overlay & composite', hint: 'Match · synastry', tab: 'match', q: 'synastry overlay composite davison relationship two charts cross aspects' },
     { title: 'Ask your chart (reading)', hint: 'Ask · evidence-backed', tab: 'ask', q: 'ask reading career marriage finance home mind question prediction' },
+    { title: 'The case against a reading', hint: 'Ask · dissent, weights & fragility', tab: 'ask', q: 'dissent argument against counter evidence objection balance disagree falsify survives birth minute weakest' },
+    { title: 'How a question is read (no model)', hint: 'Ask · the printed vocabulary', tab: 'ask', q: 'question routing words understood topic language vocabulary how read why ignored' },
     { title: 'Prashna — chart of this moment', hint: 'Ask · no birth time needed', tab: 'ask', q: 'prashna horary question moment unknown birth time cast now' },
     { title: 'Prediction Ledger & your accuracy', hint: 'Ledger', tab: 'ledger', q: 'ledger predictions accuracy scorecard track record claims happened outcome' },
     { title: 'Reading Audit — check another app’s reading', hint: 'Audit', tab: 'audit', q: 'audit check other app reading fake manipulation fear remedy astrologer genuine' },
@@ -4028,7 +4216,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'listen-reading': {
         const r = state.reading;
         if (!r) break;
-        speakText(r.summary + ' ' + r.claims.map((cl, i) => 'Claim ' + (i + 1) + '. ' + cl.statement + ' Checkable window: ' + cl.window.start + ' to ' + cl.window.end + '.').join(' '));
+        // The spoken reading carries its objection too: a voice that only reads
+        // out the supporting half is the same half-truth in a friendlier medium.
+        const dissent = state.argument && !state.argument.empty ? ' The case against it: ' + state.argument.dissentLine : '';
+        speakText(r.summary + dissent + ' ' + r.claims.map((cl, i) => 'Claim ' + (i + 1) + '. ' + cl.statement + ' Checkable window: ' + cl.window.start + ' to ' + cl.window.end + '.').join(' '));
         break;
       }
       case 'open-search': searchSheet(); break;
@@ -4039,7 +4230,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         if (el.dataset.filter) state.ledgerFilter = el.dataset.filter;
         if (el.dataset.varga) { state.varga = el.dataset.varga; state.rotate = 1; state.selectedHouse = 1; }
         if (el.dataset.style) state.chartStyle = el.dataset.style;
-        if (el.dataset.topic) { state.topic = el.dataset.topic; state.reading = null; }
+        if (el.dataset.topic) { state.topic = el.dataset.topic; state.reading = null; state.argument = null; }
         render();
         const targetId = el.dataset.target || el.dataset.focus || '';
         const target = targetId ? document.getElementById(targetId) : null;
@@ -4226,7 +4417,26 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'share-chart-card': downloadShareCard(); break;
       case 'share-briefing': shareBriefing(); break;
       case 'rel-type': state.relType = el.dataset.value || 'marriage'; render(); break;
-      case 'quick-ask': state.question = el.dataset.value || ''; render(); break;
+      case 'quick-ask': {
+        state.question = el.dataset.value || '';
+        state.topicLocked = false;
+        if (QN && state.question) {
+          const routed = QN.route(state.question, state.topic);
+          state.routing = routed;
+          if (routed.understood) state.topic = routed.topic;
+        }
+        render();
+        if (state.routing && state.routing.understood) toast('Reading set to ' + state.routing.topicLabel);
+        break;
+      }
+      case 'jump-argument': {
+        const target = document.getElementById('ask-argument');
+        if (target) {
+          if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+          if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+        }
+        break;
+      }
       case 'checkin-mood': {
         const noteEl = document.getElementById('checkinNote');
         if (noteEl) state.checkinNote = noteEl.value;
@@ -4289,7 +4499,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       case 'topic':
         state.topic = el.dataset.value;
-        state.reading = null; state.determinismOk = null;
+        state.topicLocked = true;   // an explicit choice beats a guessed one
+        state.reading = null; state.argument = null; state.readingAt = null; state.determinismOk = null;
         render();
         break;
       case 'muhurat-purpose':
@@ -4354,9 +4565,26 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'generate': {
         const inp = document.getElementById('questionInput');
         state.question = inp ? inp.value : '';
+        // Read the question before computing anything: the topic the reading
+        // uses has to be the topic the person actually asked about, and the
+        // card has to be able to say which words moved it.
+        state.routing = null;
+        if (QN && state.question.trim()) {
+          const routed = QN.route(state.question, state.topic);
+          state.routing = routed;
+          if (!state.topicLocked && routed.understood) state.topic = routed.topic;
+        }
+        const at = Date.now();
         try {
-          state.reading = V.interpret(safeChart(), state.topic, state.question, Date.now());
+          const c = safeChart();
+          state.readingAt = at;
+          state.reading = V.interpret(c, state.topic, state.question, at);
+          // The ledger is built for the same instant and the same chart, so its
+          // verdict line and the reading's can never describe different skies.
+          state.argument = ARG ? ARG.analyse(c, state.topic, at, c.profile || state.profile) : null;
         } catch (err) {
+          state.readingAt = null;
+          state.argument = null;
           toast('Could not compute: ' + err.message);
           break;
         }
@@ -4366,7 +4594,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = V.interpret(safeChart(), state.topic, state.question, Date.now());
+        const again = V.interpret(safeChart(), state.topic, state.question, state.readingAt == null ? Date.now() : state.readingAt);
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
         break;
@@ -4727,7 +4955,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         }
       }
     }
-    if (ev.target.id === 'questionInput') state.question = ev.target.value;
+    if (ev.target.id === 'questionInput') { state.question = ev.target.value; state.topicLocked = false; state.routing = null; }
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
     if (ev.target.id === 'checkinNote') state.checkinNote = ev.target.value;

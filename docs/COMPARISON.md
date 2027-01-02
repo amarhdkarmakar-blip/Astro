@@ -23,6 +23,7 @@ Two different products solving the same job. This document compares **your app (
 | **Marriage muhurta** | A paid report: a list of "shubh muhurat" dates for the year, usually without saying which rule each date satisfies | **The screens and the windows**: vivaha nakshatra, non-Riktā tithi, Monday/Wednesday/Thursday/Friday, then a **benefic rising in the lagna** computed minute by minute for your latitude, and no overlap with Rahu Kaal. Every rule is printed with its source, every disputed rule with its reason, and rejected days are counted rather than ignored | **Satya on the lagna layer** — a date list cannot know your latitude; this window does |
 | **Numerology** | Name/birth/destiny numbers plus a paragraph of character reading, a lucky number, and a gemstone to buy | **The arithmetic, printed**: janma, bhagya and name numbers with every reduction step, **both** the Pythagorean and Chaldean tables (and an explicit note when they disagree), soul urge/personality from vowels and consonants — then the number's classical graha is looked up **in your real chart**, so it says where that graha actually sits. Says plainly that this is arithmetic, not astronomy | **Satya** — checkable by hand, and connected to the chart the rest of the app computes |
 | **Panchang calendar** | A month calendar, usually a digitised printed almanac whose place is unstated | A **computed month grid** for your coordinates: tithi at sunrise, nakshatra, festival dots, month paging, and any day openable for tithi/nakshatra/sunrise/sunset/Rahu Kaal. Says plainly why it can differ from a printed panchang by a day — a tithi can span two sunrises | **Satya** — the same facts, with the reason for disagreements stated |
+| **Durmuhurta · Bhadra · Varjyam** | A panchang tab that prints these windows, digitised from a printed almanac whose **place and recension are unstated** — two apps routinely differ by minutes and neither says why | **Computed from your own sunrise and the Moon's live position, with the recension named on the card**: Durmuhurta from Muhurta Chintamani vivaha-prakarana 52 (the Narada Purana variant printed beside it, the widely-copied web table named and refused), Bhadra as the Vishti karana solved to the second, Varjyam and Amrit Kaal as four ghatikas of the running nakshatra with the disputed Mula / Uttara Bhadrapada ghatikas flagged. The same windows are excluded from every muhurta and marriage window the app suggests, and printed by `node tools/kundli.js` for offline re-derivation | **Satya on provenance** — they print a table; this prints the table's name, its variant, and the arithmetic |
 | **Rashifal (daily, all 12 signs)** | A paragraph per sign, plus lucky number/colour, identical for a twelfth of the country and written in advance | **The classical table itself**: each graha's transit house from that sign, whether Phaladeepika 26 calls it favourable, a printed count, and the Sade Sati phase. Every classification names its source, Rahu/Ketu are marked **disputed**, and the card states it is a classification, not a forecast | **Satya on verifiability** — their paragraph cannot be checked; this table can be argued with line by line |
 | **Daily screen / rashifal** | A daily horoscope per Moon sign: a paragraph of prose, the same for everyone born under that sign, plus "lucky number/colour" | **Today**: the panchang at your own place (tithi, nakshatra, yoga, karana, sunrise, sunset, Rahu Kaal), the live sky with each graha's house from your Moon **and** from your Lagna, a **Right now** strip (this minute inside your day arc, running hora/choghadiya, Rahu Kaal in force, Moon phase, Vimshottari elapsed bars, expired ledger windows), what actually changed in the last 24 hours, the classical transit flags with their rules, and the next exact dated contacts — all computed for your coordinates and time zone. **No daily prediction**, because the tradition has no agreed rule for one | **Satya on facts, incumbent on volume** — they will always ship more prose; none of it is checkable |
 | **Daily briefing & life timeline** | A generic daily paragraph, often with a lucky colour/number and a paid unlock | **Measured Tara Bala, Moon phase and next phases, date arithmetic with working, current dasha and an exact 120-year timeline**; shareable text/PNG receipts, never a forecast | **Satya on verifiability** |
@@ -33,6 +34,9 @@ Two different products solving the same job. This document compares **your app (
 | **Astronomical precision** | Swiss Ephemeris + JPL files, DST auto-correction, thousands of city coordinates | VSOP87D + ELP-2000/82 + IAU nutation: Sun < 0.001°, Moon ~0.003°, planets < 0.05″, correct latitude-aware Lagna (SE's JPL mode is still finer) | **Close — AstroSage slightly ahead** |
 | **Interpretation transparency** | AI persona answers; rule text not shown, no citation, answer varies per chat | Every claim carries a `BPHS-*` rule ID + the exact chart fact + a hash you can re-verify | **Satya** |
 | **Repeatability** | Same question twice → different wording, sometimes different verdict | Same birth data + topic + date → **identical output**, verified in-app by re-running and comparing hashes | **Satya** |
+| **Evidence against the reading** | None is ever shown: the consultation prints the placements that support the answer | **दोनों पक्ष**: every rule the engine matched is printed, weighed on a two-sided bar, with the strongest objection quoted in full and by citation; when the weighed ledger disagrees with the verdict the card says so. A no-opposition reading states that rather than inventing a "however" | **Satya only** |
+| **Reading-level fragility** | Birth-time caveats are a disclaimer line | Each rule behind the reading is re-evaluated at **every ascendant the declared accuracy admits**, and the card reports which hold, which are lost, and which would have applied instead — measured, not asserted | **Satya only** |
+| **Understanding the question** | A chat box: interpretation happens in the model, unverifiable | A printed vocabulary routes the question (six languages, named houses and techniques) and shows the words it matched; unknown words keep your topic and say so | **Satya on verifiability**, incumbent on flexibility |
 | **Falsifiability** | Predictions are prose; nothing is tracked afterwards | Prediction Ledger: timestamped claims, checkable window (≤3 years), you confirm/refute, accuracy computed openly | **Satya** |
 | **Pricing** | ₹50–₹59,000 in-app items, per-minute consultations, wallet top-ups, minimum balance complaints | **No billing code at all.** No meter, no wallet, no minimum balance, no remedy shop, no ads | **Satya** |
 | **Fear / remedy selling** | Dosha + remedy funnels ("Kaal Sarp", gemstones, pujas) | Structurally impossible: no product to sell, and the Reading Audit *flags* fear framing | **Satya** |
@@ -88,6 +92,25 @@ Unfalsifiable · no citation · fear + upsell · the clock is the product.
 
 Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · chart drawing: [`docs/samples/satya-chart-north.svg`](samples/satya-chart-north.svg)
 
+**And the same tool prints where that reading is weak.** This is the marriage reading for the same profile, declared at ±1 hour:
+
+```
+दोनों पक्ष · THE WHOLE ARGUMENT — 2 for (2.5) · 3 against (1.95) · 0 context
+  +1.25  BPHS-5.2   Mahadasha lord vs. topic house
+  +1.25  BPHS-7.15  Venus–Jupiter relationship
+  −0.70  BPHS-7.6   7th lord placement
+  −0.65  BPHS-6.24  Navamsa (D9) partnership anchor
+  −0.60  BPHS-7.11  Manglik placement marker
+strongest case against: BPHS-7.6 — The 7th lord Mars sits in the 12th house; classical
+  readings treat partnership as something that develops with deliberate effort…
+verdict printed: Mixed — effort matters · weighed ledger: Supportive   ← these disagree, and both are printed
+birth minute: Within ±60 min, 2 of 5 rules are not guaranteed (BPHS-7.6, BPHS-7.11),
+  and 1 rule that does not fire now would come into play.
+ledger hash 8faf358a
+```
+
+No incumbent can print that paragraph, because a chat persona has no ledger to print — and a human astrologer is not usually asked to argue against their own reading. Full output: [`docs/samples/argument-marriage.txt`](samples/argument-marriage.txt).
+
 ---
 
 ## 4. Where AstroSage is genuinely better (do not pretend otherwise)
@@ -138,6 +161,8 @@ Shipped since this table was written: **Ashtakoota matching**, **birth-time sens
 npm test                     # all engine, feature, experience and UI click-through tests
 npm start                    # live app on http://localhost:8080
 node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
+node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 \
+  --topic marriage --certainty "±1 hour" --at 2027-01-02   # the ledger above, reproducible
 cd android && ./gradlew assembleDebug   # or download the CI artifact
 ```
 

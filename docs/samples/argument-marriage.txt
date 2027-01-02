@@ -1,0 +1,99 @@
+
+────────────────────────────────────────────────────────────────
+  SATYA · KUNDLI CHECK — You
+  1996-05-14 06:35 · Lahiri ayanamsa · UTC+05:30
+  20.2961, 85.8245 · Bhubaneswar
+────────────────────────────────────────────────────────────────
+
+LAGNA      Taurus 20.48° (lord Venus)
+MOON       Pisces 18°30' · Revati (Mercury) · pada 1
+AYANAMSA   23.802°
+
+DASHA NOW  Venus / Rahu · antardasha ends 2028-03-12 · mahadasha ends 2038-01-10
+
+GRAHAS
+  Graha     Sign          Deg       H    Nakshatra         Dignity     R
+  Sun       Aries         29°43'    12   Krittika p1       Exalted      
+  Moon      Pisces        18°30'    11   Revati p1         Neutral      
+  Mars      Aries         14°38'    12   Bharani p1        Own sign     
+  Mercury   Taurus        01°17'    1    Krittika p2       Neutral     R
+  Jupiter   Sagittarius   23°42'    8    Purva Ashadha p4  Own sign    R
+  Venus     Gemini        03°46'    2    Mrigashira p4     Neutral      
+  Saturn    Pisces        10°12'    11   Uttara Bhadrapada p3 Neutral      
+  Rahu      Virgo         21°32'    5    Hasta p4          Neutral     R
+  Ketu      Pisces        21°32'    11   Revati p2         Neutral     R
+
+HOUSES (Whole Sign, from Taurus)
+  H1  Taurus        lord Venus    Mercury
+  H2  Gemini        lord Mercury  Venus
+  H3  Cancer        lord Moon     —
+  H4  Leo           lord Sun      —
+  H5  Virgo         lord Mercury  Rahu
+  H6  Libra         lord Venus    —
+  H7  Scorpio       lord Mars     —
+  H8  Sagittarius   lord Jupiter  Jupiter
+  H9  Capricorn     lord Saturn   —
+  H10 Aquarius      lord Saturn   —
+  H11 Pisces        lord Jupiter  Moon, Saturn, Ketu
+  H12 Aries         lord Mars     Sun, Mars
+
+PANCHANG ON BIRTH DATE
+  Tuesday · tithi Krishna Dwadashi · nakshatra Revati · sunrise 05:10 · sunset 18:16 · Rahu Kaal 14:59 – 16:37
+
+WINDOWS ON THAT DATE (sunrise 05:10, this place)
+  Durmuhurta  07:47–08:40 · 4/15 Pitru  ·  01:32–02:16 +1 · night 11/15 Vahni
+  Bhadra      none on this date
+  Varjyam     15:23–17:00 · Revati, ghatika 30
+  Amrit Kaal  until 00:05 (began 22:30 yesterday) · Uttara Bhadrapada, ghatika 48
+  source      Muhurta Chintamani, vivaha-prakarana 52; visha-ghatika table as printed by Drik Panchang; Mula and Uttara Bhadrapada differ between editions
+
+────────────────────────────────────────────────────────────────
+  READINGS · every line cites a chart fact + rule ID
+────────────────────────────────────────────────────────────────
+
+MARRIAGE & PARTNERSHIPS · Low–moderate confidence · dasha Venus/Rahu
+  Based on 4 chart rules (BPHS-5.2, BPHS-7.15, BPHS-7.6, BPHS-6.24), the classical indicators read as "Mixed — effort matters". Confidence is low–moderate — astrology is interpretive, not predictive certainty. No remedies are recommended or sold.
+
+  1. Your current Venus mahadasha directly touches the houses for marriage & partnerships, so this period is classically treated as an active window for that area.
+     window 2027-01-02 → 2028-03-12 · confidence Low–moderate
+     ↳ BPHS-5.2 Mahadasha lord vs. topic house — Venus mahadasha; Venus in 2nd house and influences a kendra.
+
+  2. Venus and Jupiter share a kendra or trinal link, a classical indicator of mutual goodwill and compatibility in partnerships.
+     window 2027-01-02 → 2028-03-12 · confidence Low–moderate
+     ↳ BPHS-7.15 Venus–Jupiter relationship — Venus in 2nd, Jupiter in 8th house.
+
+  3. The 7th lord Mars sits in the 12th house; classical readings treat partnership as something that develops with deliberate effort and clear communication rather than on a fixed timetable.
+     window 2027-01-02 → 2028-03-12 · confidence Low–moderate
+     ↳ BPHS-7.6 7th lord placement — 7th lord Mars is in 12th house (Aries).
+
+  4. The D9 placements of Venus and Jupiter are less directly anchored to the Navamsa lagna; classical practice treats this as a call for patience and clear expectations rather than a verdict.
+     window 2027-01-02 → 2028-03-12 · confidence Low–moderate
+     ↳ BPHS-6.24 Navamsa (D9) partnership anchor — D9 Lagna: Cancer; Venus in D9 Scorpio; Jupiter in D9 Scorpio.
+
+  5. The Venus–Rahu dasha window (2027-01-02 to 2028-03-12) is running now and classically emphasises marriage & partnerships. Write down one concrete, observable goal for this period so the reading becomes checkable.
+     window 2027-01-02 → 2028-03-12 · confidence Low–moderate
+     ↳ BPHS-5.2 Dasha timing — Current maha: Venus, antara: Rahu; relevant window now 2027-01-02 → 2028-03-12.
+  determinism hash a8aa6a46
+
+  दोनों पक्ष · THE WHOLE ARGUMENT — 2 for (2.5) · 3 against (1.95) · 0 context
+    +1.25  BPHS-5.2   Mahadasha lord vs. topic house
+             Venus mahadasha; Venus in 2nd house and influences a kendra.
+    +1.25  BPHS-7.15  Venus–Jupiter relationship
+             Venus in 2nd, Jupiter in 8th house.
+    -0.70  BPHS-7.6   7th lord placement
+             7th lord Mars is in 12th house (Aries).
+    -0.65  BPHS-6.24  Navamsa (D9) partnership anchor
+             D9 Lagna: Cancer; Venus in D9 Scorpio; Jupiter in D9 Scorpio.
+    -0.60  BPHS-7.11  Manglik placement marker
+             Mars in 12th from Lagna and 2nd from Moon (Aries 14°38').
+  strongest case against: BPHS-7.6 — The 7th lord Mars sits in the 12th house; classical readings treat partnership as something that develops with deliberate effort and clear communication rather than on a fixed timetable.
+  verdict printed: Mixed — effort matters · weighed ledger: Supportive  ← these disagree, and both are printed
+  birth minute: Within ±60 min, 2 of 5 rules are not guaranteed (BPHS-7.6, BPHS-7.11), and 1 rule that does not fire now would come into play.
+  ledger hash 8faf358a
+
+────────────────────────────────────────────────────────────────
+  Precision: VSOP87D planets + ELP-2000/82 Moon + IAU nutation (apparent
+  positions better than 0.003°), Lahiri ayanamsa, Whole Sign houses.
+  Astrology is interpretive, not science. No medical, legal or financial advice.
+────────────────────────────────────────────────────────────────
+

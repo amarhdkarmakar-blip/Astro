@@ -4,6 +4,56 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.3.0 — the three windows every printed panchang has
+
+Open any Indian almanac and three windows sit beside Rahu Kaal: **दुर्मुहूर्त Durmuhurta**,
+**भद्रा Bhadra** and **वर्ज्यम् Varjyam** (with its mirror, **अमृत काल Amrit Kaal**). Satya
+computed Rahu, Yamaganda, Gulika, Abhijit and Choghadiya, and none of these. 1.3.0 adds
+them — and does the thing a table cannot do: it says *which table*.
+
+| What the apps do | Satya 1.3.0 |
+|---|---|
+| Print a Durmuhurta slot copied from a chart | **Muhurta Chintamani, vivaha-prakarana 52**, applied by slot *and* deity (Sunday 14 Aryama; Monday 9 Brahma, 12 Rakshasa; Tuesday 4 Pitru plus night 11 Vahni; Wednesday 8 Abhijit; Thursday 6 Jala, 12 Rakshasa; Friday 4 Pitru, 9 Brahma; Saturday 1 Isha, 2 Sarpa). The **Narada Purana** recension is printed beside it with both weekly tables on the card, and the popular web table (Sunday 6, Monday 7 & 15, Friday 10 …) is **named and refused** — it contradicts the Sanskrit verse the sites themselves quote |
+| Hide the recensions' disagreement | On a **Wednesday the Durmuhurta is the Abhijit** — the same window this app calls auspicious elsewhere. Both statements are in the texts; the card prints both instead of quietly dropping one |
+| A Bhadra table with fixed clock times | **Bhadra needs no table.** Vishti is the eighth of the seven movable karanas, so its window is the half-tithi in which the Sun–Moon elongation sits inside the eighth sixth-degree segment — solved to the second, so it follows this place's sky and this Moon's speed (10–13 h, not a fixed number) |
+| Varjyam as "96 minutes" | **Four ghatikas of the running nakshatra**, where a ghatika is a sixtieth of that nakshatra's own transit: ~78–110 minutes, moving with the Moon. The visha/amrita ghatika tables are the ones Drik Panchang prints, and the editions that disagree — **Mula 56 vs 20 vs 57, Uttara Bhadrapada 24 vs 30** — are flagged on the window itself |
+| A separate "panchang" tab you must remember to open | The windows appear **where the decision is made**: rows on Today's panchang, an **Avoid window now** line in the Right-now strip ("Bhadra — until 14:25"), the day detail of the calendar, a More-tab panel carrying the whole recension argument, **every muhurta slot and every marriage window** the app suggests is now excluded from all three, and `node tools/kundli.js` prints them so a sceptic can re-derive them offline |
+
+The new `js/` surface is a section of `panchang-plus.js` (no new file, no new network, no
+new cache entry), tested by `tests/kaal.test.js`: the Durmuhurta tables are pinned slot by
+slot, the **Bhadra windows are checked against an independent minute-by-minute karana
+derivation** so a wrong window cannot hide behind a plausible clock time, Varjyam is
+checked back against the nakshatra span the module itself measured, a polar day is proved
+to have no daylight muhurtas rather than invented ones, and thirty days of windows must
+compute in well under a second.
+
+---
+
+## New in 1.2.0 — the reading shows the case against itself
+
+Every astrology product, human or machine, answers with the evidence that supports
+the answer. That is how a reading has always been told — and it leaves the person
+on the other side of the table unable to tell four placements pointing one way
+from three pointing one way and one pointing the other. 1.2.0 changes the shape of
+the answer rather than adding another table:
+
+| What every app does | Satya 1.2.0 |
+|---|---|
+| Prints the four strongest reasons the reading is right | **दोनों पक्ष · The whole argument** (`js/argument.js`): every rule the engine matched, sorted into **for / against / context**, weighed on a two-sided bar, with the strongest objection quoted in full and by citation — under a heading that says *strongest case against* | 
+| Lets the verdict hide the dissent | The verdict is still the reading's own (the four strongest rules), and when **the weighed ledger disagrees with it, the card says so** — both numbers printed, because "which rules shout loudest" and "which way the whole chart leans" are different questions |
+| Claims the reading is stable, or says nothing | **"Does it survive your birth minute?"** — every matched rule is re-evaluated at **every ascendant your declared birth-time accuracy admits**; the card reports which rules hold, which are lost, and which would have applied on another ascendant instead. Measured by re-running the rule evaluator, never asserted |
+| A reading with no objection sounds balanced by accident | If nothing opposes the reading, the card says *that* — "a fact about the engine's coverage, not proof that the chart agrees" — instead of inventing a "however" to look fair |
+| Listens to the reading's supporting half only | **🔊 Listen** now speaks the objection too, and the **free printable report** gains a page carrying the whole ledger, so the PDF cannot be read as a brochure |
+| A question box that changes nothing | **प्रश्न मार्ग** (`js/question.js`): the typed or tapped question is actually read — topic words in **all six interface languages**, named houses ("my 7th house"), and named techniques ("is my chart manglik" → the Match analysis) — and the app prints **which words it matched**. Words it does not know keep the topic you chose and say so; an explicit topic tap outranks a guess, and the conflict is shown rather than resolved silently. No model: the word list is the whole of what it understands |
+
+Both are pure, testable modules with their own hashes, and both are pinned by the
+suite — including that a rule counted as supporting is never one whose own
+evaluation cautions, that a rule reported as surviving the birth-time window really
+does fire at every admitted ascendant, and that an unopposed reading never invents
+an objection.
+
+---
+
 ## New in 1.1.0 — closing the last gaps the incumbents actually win on
 
 The engine already out-computed the big apps; what they still won on was the **first sixty seconds** and **shareability**. 1.1.0 closes those — merging the parallel family-kundlis / Find-anything work that landed on `main` (PR #13) with the glance, windows, timeline and share-card work from this branch — still with no ads, no meter and no invented predictions:
@@ -17,7 +67,7 @@ The engine already out-computed the big apps; what they still won on was the **f
 | Dozens of menu items, buried tools | **⌕ Find anything** (top bar, `/` or Ctrl+K): one indexed box over every tool, chart style and report — type `dasha`, `sade sati`, `muhurat` and land on the real, focused section. This release adds the glance, right-now windows, dasha timeline and share card to that index. The profile sheet's city atlas (446 cities after main's expansion) is likewise filterable by typing |
 | Reading a report on a bus | **🔊 Listen**: the Today brief and Ask readings can be spoken aloud by the device (in the UI language's voice) |
 
-All of it is covered by 315 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, and a jsdom click-through of search → timeline, share-card preview, city filtering and Listen.
+All of it is covered by **473 tests** (`npm test`), including suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, a jsdom click-through of search → timeline, share-card preview, city filtering and Listen, the argument/question suites, and the 1.3.0 panchang-window suite (`tests/kaal.test.js`) whose Bhadra windows are cross-checked against an independent minute-by-minute karana derivation.
 
 ---
 
@@ -60,7 +110,7 @@ The engine was never the bottleneck — finding and reading its output was. Four
 2. **Deterministic birth chart (D1) in four regional layouts** — **North Indian** (houses fixed, house 1 top centre, tap any house to rotate it into Lagna), **South Indian** (signs fixed, Pisces top-left, the order running clockwise — the convention, not an approximation of it), **East Indian** (the Bengali and Odia frame: a 3&times;3 grid whose four corner cells split diagonally, Aries at the top centre, anticlockwise) and a **sidereal wheel** with the ascendant on the left and the major aspects drawn as chords inside it. All four carry the same twelve houses, the same nine grahas and the same degrees, because they are drawn from one geometry module — the tests check that the cells tile the page without overlap and that every graha lands in the cell of its own sign in every sign-fixed style. Toggle degrees, full graha table with nakshatra, dignity, retrogrades, ayanamsa (Lahiri / KP / Raman / Sayan), and Whole Sign houses.
 3. **Derived charts — one sky, five ways of looking at it** — the birth chart plus the four classical derivations, each shown as a formula on the card rather than a mood: **the 9th harmonic** (every longitude × 9 — which *is* the navamsa, and the test proves it against the varga engine, two different roads to the same sign), **draconic** (measured from the true node, so Rahu sits exactly on 0° Aries and every separation is preserved), **secondary progressions** (a day for a year — the chart cast for birth + one day per year lived, ascendant included instead of frozen) and **solar arc** (the progressed Sun's actual advance applied to every graha, not a flat 1°/year guess). Each view recomputes dignity, houses, nakshatras and retrogrades from the transformed longitudes and prints its own hash, so a derived chart can never quietly pretend to be the natal one.
 
-4. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
+4. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes. The question box is read rather than decorated: **प्रश्न मार्ग** routes your words (six languages, named houses, named techniques) to the topic and prints the words it matched, and **दोनों पक्ष** prints the whole argument behind the answer — every supporting rule, **every rule against it**, the strongest objection quoted in full, an explicit flag when the wider ledger disagrees with the verdict, and a measured answer to whether any of it survives your birth minute.
 5. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall, per-topic **and per-rule** accuracy (the rule-level track record shows which cited classical rule is actually holding up), add notes, export/import JSON, or wipe everything.
 6. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, urgency pressure, karmic blame, unsupported certainty and vagueness, and cross-checks named planets — in **any of the six interface languages** — against your real chart placements, with its own determinism hash.
 7. **Full panchang & muhurta** — the five limbs (tithi with %, vara, nakshatra + pada, nitya yoga, karana) at local sunrise, then the day's usable timing: **Choghadiya day and night** with the current slot highlighted, **planetary Hora** (24), **Rahu Kaal / Gulika / Yamaganda** and **Abhijit** — all derived from *this place's* sunrise and sunset, all free.

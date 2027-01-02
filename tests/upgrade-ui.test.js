@@ -134,4 +134,95 @@ if (JSDOM) {
     click(listen); // jsdom has no speechSynthesis → a toast, never a throw
     assert.deepEqual(errors, []);
   });
+
+  test('upgrade UI: the reading prints the whole argument, including its dissent', () => {
+    const { doc, click, errors, screen } = boot({ tab: 'ask' });
+    click('[data-action="generate"]');
+    const text = screen();
+    assert.match(text, /दोनों पक्ष · The whole argument/, 'the ledger card is on the page');
+    assert.match(text, /Every rule that matched/, 'it names what it lists');
+    assert.match(text, /Does it survive your birth minute\?/, 'and asks the question that matters');
+    // the two-sided bar: both halves exist and together describe 100%
+    const forBar = doc.querySelector('.balance-for');
+    const againstBar = doc.querySelector('.balance-against');
+    assert.ok(forBar && againstBar, 'the balance is drawn as two sides, not one fill');
+    const width = el => Number((el.getAttribute('style') || '').replace(/[^0-9.]/g, ''));
+    assert.ok(width(forBar) + width(againstBar) > 99.5 && width(forBar) + width(againstBar) < 100.5,
+      'the two halves add up to the whole');
+    // the default career reading for the sample chart has an objection; it must
+    // be quoted with its citation rather than softened into "however"
+    assert.match(text, /strongest case against/, 'dissent is labelled as dissent');
+    const dissent = doc.querySelector('.arg.dissent');
+    assert.ok(dissent, 'and rendered as its own block');
+    assert.match(dissent.textContent, /BPHS-/, 'carrying the rule id');
+    // every rule is in the collapsed list, so nothing can be hidden behind the summary
+    assert.match(text, /All \d+ rules?, strongest first/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('upgrade UI: the argument is regenerated with the reading, not left stale', () => {
+    const { doc, click, errors } = boot({ tab: 'ask' });
+    const card = () => doc.getElementById('ask-argument');
+    assert.equal(card(), null, 'no ledger before a reading exists');
+    click('[data-action="generate"]');
+    const hashOf = () => (card().textContent.match(/Ledger hash ([0-9a-f]{8})/) || [])[1];
+    const first = hashOf();
+    assert.ok(first, 'the card carries its own hash');
+    // changing the topic discards the reading — and the ledger with it
+    click('[data-action="topic"][data-value="finance"]');
+    assert.equal(card(), null, 'the old ledger cannot survive a topic change');
+    click('[data-action="generate"]');
+    assert.notEqual(hashOf(), first, 'a different topic is a different argument');
+    assert.deepEqual(errors, []);
+  });
+
+  test('upgrade UI: the words in the question box actually route the reading', () => {
+    const { doc, click, typeIn, errors, screen } = boot({ tab: 'ask' });
+    typeIn('#questionInput', 'When will I get married?');
+    click('[data-action="generate"]');
+    const text = screen();
+    assert.match(text, /How the question was read/, 'the app says how it read the words');
+    assert.match(text, /Read as Marriage & partnerships/, 'and routes to the topic asked about');
+    assert.match(text, /read as Marriage & partnerships/, 'the answer names the topic it came from');
+    // the ledger was built for that topic too, not the one that was selected
+    assert.ok(doc.getElementById('ask-argument'), 'the argument follows the routed topic');
+    assert.deepEqual(errors, []);
+  });
+
+  test('upgrade UI: an explicit topic wins over a guessed one, out loud', () => {
+    const { doc, click, typeIn, errors, screen } = boot({ tab: 'ask' });
+    typeIn('#questionInput', 'when will I marry');
+    click('[data-action="topic"][data-value="career"]');   // a deliberate choice
+    click('[data-action="generate"]');
+    const text = screen();
+    assert.match(text, /Your words point at Marriage & partnerships/, 'the conflict is printed');
+    assert.match(text, /the reading follows your selection/, 'and the choice is honoured');
+    assert.deepEqual(errors, []);
+  });
+
+  test('upgrade UI: a quick question is read through the same router as typing', () => {
+    const { doc, click, errors, screen } = boot({ tab: 'ask' });
+    assert.equal(doc.querySelector('[data-action="topic"].primary').dataset.value, 'career', 'starts on career');
+    click('[data-action="quick-ask"][data-value="What does my 10th house say?"]');
+    // the quick question is not a label any more: it is read, and the reading
+    // of it is on screen before anything is generated
+    assert.equal(doc.getElementById('questionInput').value, 'What does my 10th house say?');
+    assert.match(screen(), /How the question was read/);
+    assert.match(screen(), /10th house/, 'the house it named is the reason given');
+    assert.equal(doc.querySelector('[data-action="topic"].primary').dataset.value, 'career',
+      'and it agrees with the topic it belongs to');
+    click('[data-action="generate"]');
+    assert.match(screen(), /read as Career & vocation/);
+    assert.deepEqual(errors, []);
+  });
+
+  test('upgrade UI: "Read the case against it" jumps to the ledger', () => {
+    const { doc, click, errors } = boot({ tab: 'ask' });
+    click('[data-action="generate"]');
+    const jump = doc.querySelector('[data-action="jump-argument"]');
+    assert.ok(jump, 'the summary card links to its own counter-evidence');
+    click(jump); // jsdom has no scrollIntoView — must not throw
+    assert.equal(doc.activeElement.id, 'ask-argument', 'focus lands on the ledger for keyboard users');
+    assert.deepEqual(errors, []);
+  });
 }
