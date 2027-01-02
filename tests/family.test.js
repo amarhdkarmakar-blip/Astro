@@ -176,6 +176,26 @@ if (JSDOM) {
     assert.deepEqual(b.errors, []);
   });
 
+  test('profile: a generated atlas place stays selected while the picker is searched', () => {
+    const ziro = Object.assign({}, PROFILE, {
+      place: 'Ziro', latitude: 27.595, longitude: 93.8385,
+      utcOffsetMinutes: 330, zoneId: 'Asia/Kolkata'
+    });
+    const b = boot({ storedProfile: ziro });
+    b.click('[data-action="edit-profile"]');
+    const select = b.doc.getElementById('placeSelect');
+    const filter = b.doc.getElementById('placeFilter');
+    assert.equal(select.value, 'Ziro', 'an on-demand gazetteer row is present in the initial picker');
+    filter.value = 'zir';
+    filter.dispatchEvent(new b.window.Event('input', { bubbles: true }));
+    assert.equal(select.value, 'Ziro', 'searching does not discard the selected generated place');
+    assert.ok([...select.options].some(o => o.value === 'Ziro' && !o.hidden));
+    filter.value = '';
+    filter.dispatchEvent(new b.window.Event('input', { bubbles: true }));
+    assert.equal(select.value, 'Ziro', 'clearing the search restores the same place');
+    assert.deepEqual(b.errors, []);
+  });
+
   test('ask: Listen reads the generated reading’s facts; saved claims record their kundli', () => {
     const b = boot({ tab: 'ask', storedProfile: PROFILE });
     b.click('[data-action="generate"]');
