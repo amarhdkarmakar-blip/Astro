@@ -1481,4 +1481,32 @@ test('ui: device location fills coordinates without inheriting an old time zone'
   assert.equal(doc.getElementById('placeSelect').value, '__custom');
   assert.deepEqual(errors, []);
 });
+
+test('ui: Today carries the daily companion — Big Three, day plan and Moon contacts', () => {
+  const { doc, window, click, screen, errors } = boot({ tab: 'today' });
+  const text = screen();
+  // Big Three: both zodiacs printed for the sample chart (Taurus lagna, Pisces Moon)
+  assert.match(text, /My Big Three/);
+  assert.match(text, /✓|☉/, 'Sun tile renders');
+  assert.ok(text.includes('Taurus'), 'sidereal Lagna sign');
+  assert.match(text, /tropical/, 'the tropical sign is printed next to the sidereal one');
+  assert.match(text, /ayanamsa/, 'the gap between the zodiacs is named, with its size');
+  assert.ok(doc.querySelectorAll('.big3-tile').length === 3, 'three Big Three tiles');
+  assert.ok(doc.querySelector('[data-action="share-bigthree"]'), 'Big Three copy action exists');
+  // Day plan: timeline bar, verdicts, Rahu Kaal downgrade, calendar export
+  assert.match(text, /Your day, planned/);
+  assert.ok(doc.querySelector('.plan-bar'), 'the day is drawn as one timeline');
+  assert.ok(doc.querySelectorAll('.plan-seg').length >= 8, 'day slots are drawn');
+  assert.match(text, /Begin|Routine only/, 'slots carry verdicts');
+  assert.ok(doc.querySelector('[data-action="plan-ics"]'), 'calendar export action exists');
+  // Moon today: path through the zodiac with any ingress, hash-stamped
+  assert.match(text, /Moon today, meeting your chart/);
+  assert.match(text, /The Moon travels/);
+  assert.match(text, /Hash [0-9a-f]{8}/);
+  assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+  // the copy action must not throw (clipboard is stubbed by jsdom absence — the app toasts either way)
+  click('[data-action="share-bigthree"]');
+  assert.deepEqual(errors, []);
+  void window;
+});
 }
