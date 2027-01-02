@@ -4,6 +4,30 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.2.1 — synastry wheels
+
+1.2.1 draws what 1.2.0 computed: the Match tab's overlay, composite and Davison charts are now real sidereal wheels (see the last row of the 1.2.0 table below), with cross-aspect chords graded by orb.
+
+---
+
+## New in 1.2.0 — better than every astrology app, on the things users actually do daily
+
+The engine already out-computed the incumbents; 1.1.0 fixed the first sixty seconds. 1.2.0 attacks the three things people do every day — *open it, ask it something, share it* — without surrendering a single principle (no meter, no invented prose, no fear):
+
+| Incumbent habit | Satya 1.2.0 answer |
+|---|---|
+| Chat personas bill by the minute and answer differently every time | **Ask in your own words** (`js/askguide.js`): type “Should I change jobs this year?”, “Kab milega paisa?”, “मुझे नौकरी कब मिलेगी?” and Satya routes it to the right houses with a deterministic, hash-pinned classifier — then *shows its working* (“Read as Career — you said “change jobs”; this is a timing question”) before the same rule engine as tapping the topic by hand answers. Unclear questions route nowhere instead of guessing; a manual topic tap always overrides, and says so. Same words → same reading, every time |
+| A daily paragraph, identical for a twelfth of the country | **आज का क्रम · Today, in order**: one measured checklist at the top of Today — check-in/streak, due ledger claims, the next good choghadiya window (or Rahu Kaal actually running), the next exact dated contact, the running dasha — each row opening the card that proves it. Plus a **live sky pill in the top bar** (☾ Moon sign · tithi · Rahu-Kaal-now) refreshed on every render from the same cache as Today |
+| Compatibility locked behind a paywall screenshot | **Compatibility share card** (`matchCardSvg` in `js/sharecard.js`): the exact Match result — total/36, verdict, all eight kootas with points, both Moons, both Manglik labels *verbatim* (including “undetermined”) — as a 1080×1350 picture carrying the match receipt hash, with a copy-as-text receipt beside it. No unlock step |
+| Two mini-charts side by side, contacts as text | **Synastry wheels** (`synastryWheel` in `js/charts.js`): the overlay is now one sidereal wheel — native grahas on the inner ring, partner's outside, both counted from the native lagna on the left — with the tightest cross-aspects drawn as chords whose strength encodes the orb (every orb still printed in the list below). Composite and Davison draw as full sidereal wheels too, aspects computed from their own longitudes. Still no invented score |
+| A long birth form, and “unknown time” buried in help text | **One-tap birthplaces** (Cuttack, Bhubaneswar, Kolkata, …) fill place, coordinates and time zone in the profile sheet, and an explicit **“I don't know my birth time”** toggle disables the time field and sets certainty to Unknown — the uncertainty stays visible everywhere, as always |
+
+All of it is covered by new suites in `tests/leapfrog.test.js` (routing determinism, boundary matching, router ≡ hand-picked topic, card escaping, and jsdom click-throughs of Today-in-order, the ask flow with override, popular-place chips and the match share sheet). The full suite is green (`npm test`), and `tests/sky.test.js` now skips its one independent-library check cleanly on a bare clone instead of failing the suite.
+
+---
+
+---
+
 ## New in 1.2.0 — a self-verifying engine and a real sky dome
 
 The two things no astrology app does: **grade its own accuracy honestly**, and **independently check dated astronomical claims**. Both ship offline, on device, with no meter, no account and no network.
@@ -14,7 +38,9 @@ The two things no astrology app does: **grade its own accuracy honestly**, and *
 | Dated claims ("Saturn conjunct your Moon on 14 July 2027") are prose to be believed | **आकाश साक्षी · Sky Witness**: paste any dated contact or ingress — from Satya or a printed almanac — and a **second, independently written solver** (6-hour scan, 250 ms bisection) re-derives the exact instant, the offset in days and the separation in degrees, stamped with its own hash. "Audit all 12 months" cross-checks every Year Ahead date against the first solver (1-day scan, 500 ms bisection); all agree within 82 ms. Interpretive claims are **never** auto-confirmed — outcomes remain a human decision in the ledger |
 | Decorative star backgrounds | **खगोल गुम्बद · Sky Dome**: a horizon-accurate azimuthal-equidistant planetarium drawn from the same topocentric VSOP87/ELP-2000 coordinates as Sky Lab — Sun, Moon with its measured phase, naked-eye planets, the ecliptic above and below the horizon, daylight/twilight/night sky, 3-hour scrub, and **your natal house cusps plotted on tonight's ecliptic** (new `js/skydome.js`) |
 
-Checked by 451 tests (`npm test`), including new arithmetic, projection, astronomy-agreement and jsdom click-through suites.
+Checked by its own arithmetic, projection, astronomy-agreement and jsdom click-through suites, all green under `npm test` alongside the rest of the app.
+
+---
 
 ---
 
@@ -210,7 +236,8 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/report.js           # Self-contained printable kundli document
   js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
   js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
-  js/sharecard.js        # designed 1080x1350 kundli share card (SVG -> PNG)
+  js/sharecard.js        # designed 1080x1350 kundli + compatibility share cards (SVG -> PNG)
+  js/askguide.js         # ask in your own words: deterministic question router (pure)
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
                          # Reading Audit heuristics + determinism hash
   js/ledger.js           # Local-first prediction ledger & scorecard
