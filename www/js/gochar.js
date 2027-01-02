@@ -47,8 +47,8 @@
     if (fromMoon === 12) labels.push({ id: 'sade-sati-rising', name: 'Sade Sati — rising (12th from Moon)', tone: 'watch' });
     if (fromMoon === 1) labels.push({ id: 'sade-sati-peak', name: 'Sade Sati — peak (over the Moon)', tone: 'watch' });
     if (fromMoon === 2) labels.push({ id: 'sade-sati-setting', name: 'Sade Sati — setting (2nd from Moon)', tone: 'watch' });
-    if (fromMoon === 4 || fromMoon === 8) labels.push({ id: 'kantaka-shani', name: `Kantaka Shani (${fromMoon}th from Moon)`, tone: 'watch' });
-    if (fromMoon === 7) labels.push({ id: 'ashtama-shani', name: 'Ashtama Shani (8th from Moon)', tone: 'watch' });
+    if (fromMoon === 4 || fromMoon === 7 || fromMoon === 8) labels.push({ id: 'kantaka-shani', name: `Kantaka Shani (${fromMoon}th from Moon)`, tone: 'watch' });
+    if (fromMoon === 8) labels.push({ id: 'ashtama-shani', name: 'Ashtama Shani (8th from Moon)', tone: 'watch' });
     if (saturnRetro) labels.push({ id: 'saturn-retro', name: 'Saturn retrograde', tone: 'info' });
     const jupMoon = houseFrom(jupiterSign, natalMoonSign);
     if (jupMoon === 2 || jupMoon === 5 || jupMoon === 7 || jupMoon === 9 || jupMoon === 11) {

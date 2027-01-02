@@ -10,6 +10,7 @@
  */
 const E = require('../www/js/ephemeris.js');
 const V = require('../www/js/vedic.js');
+const Q = require('../www/js/question.js');
 
 function parseArgs(argv) {
   const out = {};
@@ -43,10 +44,14 @@ if (args.help || !args.date || !args.time || args.lat === undefined || args.lon 
 
   node tools/kundli.js --date 1996-05-14 --time 06:35 \\
     --lat 20.2961 --lon 85.8245 --tz +05:30 [--ayanamsa Lahiri] \\
-    [--topic career|marriage|finance|home|wellbeing] [--certainty "Exact"] \\
+    [--topic career|marriage|finance|home|wellbeing|travel|education|children|general] \\
+    [--question "career growth in August 2027"] [--certainty "Exact"] \\
     [--name "Your name"] [--json]
 
 --tz is the UTC offset of the birth place at birth time, e.g. +05:30 for India.
+--question is parsed on device like the Ask tab: topic, named house and the date
+you meant are printed, then dated dasha and slow-graha evidence is computed for
+that window. Questions a chart cannot answer are refused.
 `);
   process.exit(args.help ? 0 : 1);
 }
@@ -101,19 +106,44 @@ const pan = E.panchangForDate(args.date, profile.latitude, profile.longitude, tz
 console.log(`\nPANCHANG ON BIRTH DATE`);
 console.log(`  ${pan.weekday} · tithi ${pan.tithi} · nakshatra ${pan.nakshatra} · sunrise ${pan.sunrise} · sunset ${pan.sunset} · Rahu Kaal ${pan.rahuKaal}`);
 
-const topics = args.topic ? [args.topic] : ['career', 'marriage', 'finance', 'home', 'wellbeing'];
+const topics = args.topic ? [args.topic] : ['career', 'marriage', 'finance', 'home', 'wellbeing', 'travel', 'education', 'children', 'general'];
 console.log(`\n${line}\n  READINGS · every line cites a chart fact + rule ID\n${line}`);
-for (const topic of topics) {
-  if (!V.TOPICS[topic]) { console.error(`Unknown topic "${topic}"`); process.exit(1); }
-  const r = V.interpret(chart, topic, '', now);
+
+function printReading(r) {
+  if (r.questionPlan) {
+    const p = r.questionPlan;
+    console.log(`\nQUESTION  "${p.raw}"`);
+    console.log(`  parsed as: ${r.topicLabel}${p.window ? ` · window ${p.window.label} (${p.window.start} → ${p.window.end})` : ' · no date, engine-chosen window'}`);
+    for (const c of p.caveats) console.log(`  note: ${c}`);
+  }
   console.log(`\n${r.topicLabel.toUpperCase()} · ${r.confidence} confidence · dasha ${r.dasha.maha}/${r.dasha.antara}`);
   console.log(`  ${r.summary}`);
   r.claims.forEach((c, i) => {
     console.log(`\n  ${i + 1}. ${c.statement}`);
-    console.log(`     window ${fmtDate(c.window.start)} → ${fmtDate(c.window.end)} · confidence ${c.confidence}`);
+    console.log(`     window ${c.window.start} → ${c.window.end} · confidence ${c.confidence}`);
     for (const ev of c.evidence) console.log(`     ↳ ${ev.ruleId} ${ev.title} — ${ev.fact}`);
   });
   console.log(`  determinism hash ${r.determinismHash}`);
+}
+
+if (args.question) {
+  const plan = Q.parse(String(args.question), { nowMs: now, utcOffsetMinutes: tz, defaultTopic: args.topic || 'career' });
+  if (plan.refusal) {
+    console.log(`\nREFUSED · ${plan.refusal.headline}`);
+    console.log(`  ${plan.refusal.reason}`);
+    console.log(`  ${plan.refusal.suggestion}`);
+  } else if (plan.invalidDate) {
+    console.log(`\nNOT A REAL DATE · “${plan.invalidDate}” — no window was cast.`);
+    console.log(`  ${plan.caveats.join(' ')}`);
+  } else {
+    printReading(V.interpret(chart, plan.topic, String(args.question), now,
+      { questionPlan: plan, datedEvidence: Q.datedEvidence(chart, plan) }));
+  }
+} else {
+  for (const topic of topics) {
+    if (!V.TOPICS[topic]) { console.error(`Unknown topic "${topic}"`); process.exit(1); }
+    printReading(V.interpret(chart, topic, '', now));
+  }
 }
 
 console.log(`\n${line}`);

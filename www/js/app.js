@@ -13,6 +13,7 @@
   const REP = window.SatyaReport;     // printable kundli document
   const PAN = window.SatyaPanchang;   // full panchang + choghadiya/hora/muhurta
   const GOCH = window.SatyaGochar;    // transits, Sade Sati, Varshphal
+  const Q = window.SatyaQuestion;     // deterministic question parsing + dated evidence
   const PRE = window.SatyaPrashna;    // horary chart for "I don't know my birth time"
   const MUM = window.SatyaMuhurat;    // muhurta search
   const FEST = window.SatyaFestival;  // festival calendar (computed from tithi)
@@ -101,6 +102,7 @@
     showDegrees: false,
     topic: 'career',
     question: '',
+    questionPlan: null,
     reading: null,
     auditText: '',
     auditResult: null,
@@ -2221,22 +2223,100 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  // Quick questions are built from the current date, so the app never ships a
+  // stale "August 2027" example that has already passed.
+  const ASK_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  const ASK_TODAY = new Date();
+  const ASK_YEAR = ASK_TODAY.getFullYear();
+  const ASK_NEXT_MONTH_DATE = new Date(ASK_TODAY.getFullYear(), ASK_TODAY.getMonth() + 1, 1);
+  const ASK_NEXT_MONTH = `${ASK_MONTHS[ASK_NEXT_MONTH_DATE.getMonth()]} ${ASK_NEXT_MONTH_DATE.getFullYear()}`;
+
   const QUICK_ASK = {
-    career: ['When is my next career shift?', 'Should I change jobs this year?', 'What does my 10th house say?'],
-    marriage: ['When might marriage happen?', 'What does my 7th house say?', 'Is my chart Manglik?'],
-    finance: ['Will my income grow?', 'What does my 2nd house say?', 'Is this a good time to invest?'],
-    home: ['Will I own a home?', 'What does my 4th house say?', 'When should I move?'],
-    wellbeing: ['How is my mind right now?', 'What does my 1st house say?', 'What helps my sleep?']
+    career: [`What does my chart say about career growth in ${ASK_NEXT_MONTH}?`, 'When is my next career shift?', 'Should I change jobs this year?'],
+    marriage: [`What does my chart say about marriage in ${ASK_YEAR + 1}?`, 'When might marriage happen?', 'Is my chart Manglik?'],
+    finance: ['What does my chart say about income in the next 6 months?', 'Will my income grow?', 'What does my 2nd house say?'],
+    home: ['Is next month a good time to move house?', 'Will I own a home?', 'What does my 4th house say?'],
+    wellbeing: ['How is my mind right now?', 'What does my 1st house say?', 'What helps my sleep?'],
+    travel: [`What does my chart say about moving abroad in ${ASK_YEAR + 1}?`, 'Is next year a good time to travel?'],
+    education: ['What do my 5th and 9th houses say about exams this year?', `How will my studies go in ${ASK_YEAR}?`],
+    children: ['What does my chart say about children in the next 3 years?'],
+    general: ['What does my chart say about the year ahead?']
   };
+
+  function questionOpts() {
+    return {
+      nowMs: Date.now(),
+      refDate: new Date(Date.now() + (state.profile.utcOffsetMinutes || 0) * 60000),
+      utcOffsetMinutes: state.profile.utcOffsetMinutes,
+      defaultTopic: state.topic
+    };
+  }
+
+  /* One path for both the Generate button and the quick-question chips: parse
+   * the words, refuse what a chart cannot answer, then compute. */
+  function generateReading(explicitQuestion) {
+    const inp = document.getElementById('questionInput');
+    if (typeof explicitQuestion === 'string') {
+      // A quick-question chip supplies its own words; mirror them into the
+      // field so the reader sees exactly what was asked.
+      state.question = explicitQuestion;
+      if (inp) inp.value = explicitQuestion;
+    } else if (inp) {
+      state.question = inp.value;
+    }
+    const plan = Q.parse(state.question, questionOpts());
+    state.questionPlan = plan;
+    state.reading = null;
+    state.determinismOk = null;
+    // A refusal or a date that does not exist stops here: Satya will not answer
+    // a different question than the one that was asked.
+    if (plan.refusal || plan.invalidDate) { render(); return; }
+    try {
+      const chart = safeChart();
+      const now = Date.now();
+      const dated = Q.datedEvidence(chart, plan);
+      state.topic = plan.topic;
+      state.reading = V.interpret(chart, plan.topic, state.question, now, { questionPlan: plan, datedEvidence: dated });
+    } catch (err) {
+      toast('Could not compute: ' + err.message);
+      return;
+    }
+    render();
+  }
+
+  function planPreviewCard(plan) {
+    if (!plan || !plan.raw) return '';
+    if (plan.refusal) {
+      return `<div class="card" style="border-color:var(--gold)" role="status">
+        <div class="row between wrap"><span class="pill gold">Honest refusal</span><span class="tiny muted">Parse hash <code>${esc(plan.hash)}</code></span></div>
+        <p style="margin-top:9px;font-size:13.5px"><strong>${esc(plan.refusal.headline)}</strong></p>
+        <p class="small muted" style="margin-top:5px">${esc(plan.refusal.reason)}</p>
+        <p class="small" style="margin-top:7px">${esc(plan.refusal.suggestion)}</p>
+      </div>`;
+    }
+    const w = plan.window;
+    return `<div class="card" role="status">
+      <div class="row between wrap"><span class="pill ${plan.invalidDate ? 'gold' : 'teal'}">${plan.invalidDate ? 'Check the date' : 'How I read your question'}</span><span class="tiny muted num">${esc(plan.hash)}</span></div>
+      ${plan.invalidDate ? `<p class="small" style="margin-top:8px"><strong>${esc(plan.invalidDate)}</strong> is not a real date. Satya will not guess a different window — write a valid date and generate again.</p>` : ''}
+      <div class="kv" style="margin-top:8px"><span class="k">Topic</span><span class="v">${esc(V.TOPICS[plan.topic] ? V.TOPICS[plan.topic].label : plan.topic)}</span></div>
+      <div class="kv"><span class="k">Window</span><span class="v num">${w ? esc(w.label) + ' · ' + esc(w.start) + ' → ' + esc(w.end) : 'engine-chosen dasha window'}</span></div>
+      ${plan.person ? `<div class="kv"><span class="k">Person</span><span class="v">${esc(plan.person.label)} (active kundli)</span></div>` : ''}
+      ${plan.caveats.map(c => `<p class="tiny muted" style="margin-top:6px">${esc(c)}</p>`).join('')}
+      <p class="tiny muted" style="margin-top:6px">Deterministic parse — the same words at the same date always resolve to the same topic and window.</p>
+    </div>`;
+  }
 
   function viewAsk() {
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
     const quick = (QUICK_ASK[state.topic] || []).map(q =>
       `<button class="btn sm ghost" type="button" data-action="quick-ask" data-value="${esc(q)}">${esc(q)}</button>`).join('');
+    const livePlan = state.questionPlan || (state.question && state.question.trim() ? Q.parse(state.question, questionOpts()) : null);
     const r = state.reading;
     const readingHtml = r ? `
       <div class="section-title">फलादेश · Your evidence-backed reading</div>
+      ${planPreviewCard(r.questionPlan || livePlan)}
       <div class="card teal">
         <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
         <p class="small" style="margin-top:10px">${esc(r.summary)}</p>
@@ -2244,6 +2324,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <span>Current dasha: <strong>${r.dasha ? esc(r.dasha.maha) + '–' + esc(r.dasha.antara) : 'not available for this instant'}</strong></span>
           <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
         </div>
+        ${r.dated ? '<p class="tiny" style="margin-top:7px">Dated measurements below are computed from the sky and dasha table for the window you asked about — not prose generated for a sign.</p>' : ''}
       </div>
       ${r.claims.map((cl, i) => `
         <div class="claim split">
@@ -2261,16 +2342,18 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
         : '✗ Determinism check failed — please report this.'}</p>` : ''}
       <p class="tiny muted" style="margin-top:8px">Reading hash <code>${r.determinismHash}</code> · ${r.claims.length} rule-cited claims · 0 remedies sold · 0 minutes metered.</p>
-    ` : `<div class="empty">${emptyArt('ask')}<div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
+    ` : (livePlan && (livePlan.refusal || livePlan.invalidDate)
+      ? planPreviewCard(livePlan)
+      : `<div class="empty">${emptyArt('ask')}<div>Ask a real question, with a date if you have one.<br>Every claim cites the exact chart rule behind it.</div></div>`);
 
     return `
       <div class="section-title">प्रश्न · Ask your chart</div>
       <div class="card gold jump-target" id="ask-top" tabindex="-1">
         <h1>Ask, but show your working.</h1>
-        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. A deterministic rule engine reads your chart and prints its evidence.</p>
+        <p class="small muted" style="margin-top:5px">Type a real question — “career growth in ${ASK_NEXT_MONTH}”, “moving abroad in ${ASK_YEAR + 1}”. Satya reads your words, computes the dasha and sky for that window, and prints its evidence. No AI persona, no per-minute timer, no guaranteed event.</p>
         <div class="row wrap" style="margin-top:12px">${topics}</div>
         <div class="row wrap" style="margin-top:8px">${quick}</div>
-        <label class="field" style="margin-top:12px"><span>What is on your mind? (optional — labels the ledger entry)</span>
+        <label class="field" style="margin-top:12px"><span>What is on your mind? (English, हिन्दी or ଓଡ଼ିଆ — a date is optional)</span>
           <textarea id="questionInput" placeholder="${esc(V.TOPICS[state.topic].question)}">${esc(state.question)}</textarea></label>
         <button class="btn primary block" data-action="generate">Generate evidence-backed reading</button>
         <div class="row wrap" style="margin-top:9px">
@@ -2278,9 +2361,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
         <p class="tiny muted" style="margin-top:6px">Prashna reads the chart of the moment you ask, at your place — the classical answer when the birth time is unknown. It is a different tradition from the natal reading, and it says so.</p>
       </div>
+      <div id="askPlanPreview">${livePlan && !r ? planPreviewCard(livePlan) : ''}</div>
       ${prashnaCard(state.prashna)}
       ${readingHtml}
-      <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Nothing here predicts a guaranteed event or recommends paid remedies.</div>
+      <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Medical, legal and guaranteed-investment questions are refused rather than answered from a chart. Nothing here predicts a guaranteed event or recommends paid remedies.</div>
     `;
   }
 
@@ -3733,6 +3817,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Relationship overlay & composite', hint: 'Match · synastry', tab: 'match', q: 'synastry overlay composite davison relationship two charts cross aspects' },
     { title: 'Ask your chart (reading)', hint: 'Ask · evidence-backed', tab: 'ask', q: 'ask reading career marriage finance home mind question prediction' },
     { title: 'Prashna — chart of this moment', hint: 'Ask · no birth time needed', tab: 'ask', q: 'prashna horary question moment unknown birth time cast now' },
+    { title: 'Ask with a date — “career growth in August 2027”', hint: 'Ask · your words, computed', tab: 'ask', q: 'ask question typed date window month year parse career marriage finance travel relocation education studies children house tenth 10th seventh 7th house dated evidence' },
+    { title: 'Honest refusals — medical, legal, guaranteed returns', hint: 'Ask · what a chart cannot answer', tab: 'ask', q: 'refuse refusal medical cancer diagnosis doctor death legal court lawsuit lawyer lottery investment stock guaranteed returns' },
     { title: 'Prediction Ledger & your accuracy', hint: 'Ledger', tab: 'ledger', q: 'ledger predictions accuracy scorecard track record claims happened outcome' },
     { title: 'Reading Audit — check another app’s reading', hint: 'Audit', tab: 'audit', q: 'audit check other app reading fake manipulation fear remedy astrologer genuine' },
     { title: 'Dasha — five levels, Yogini, KP chain', hint: 'More · timing', tab: 'more', target: 'more-dasha', q: 'dasha vimshottari five levels mahadasha antardasha yogini timing period when lords timeline drawn life' },
@@ -4226,7 +4312,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'share-chart-card': downloadShareCard(); break;
       case 'share-briefing': shareBriefing(); break;
       case 'rel-type': state.relType = el.dataset.value || 'marriage'; render(); break;
-      case 'quick-ask': state.question = el.dataset.value || ''; render(); break;
+      case 'quick-ask':
+        generateReading(el.dataset.value || '');
+        break;
       case 'checkin-mood': {
         const noteEl = document.getElementById('checkinNote');
         if (noteEl) state.checkinNote = noteEl.value;
@@ -4289,7 +4377,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       case 'topic':
         state.topic = el.dataset.value;
-        state.reading = null; state.determinismOk = null;
+        state.reading = null; state.determinismOk = null; state.questionPlan = null;
         render();
         break;
       case 'muhurat-purpose':
@@ -4351,22 +4439,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       }
       case 'clear-prashna': state.prashna = null; render(); break;
-      case 'generate': {
-        const inp = document.getElementById('questionInput');
-        state.question = inp ? inp.value : '';
-        try {
-          state.reading = V.interpret(safeChart(), state.topic, state.question, Date.now());
-        } catch (err) {
-          toast('Could not compute: ' + err.message);
-          break;
-        }
-        state.determinismOk = null;
-        render();
+      case 'generate':
+        generateReading();
         break;
-      }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = V.interpret(safeChart(), state.topic, state.question, Date.now());
+        const plan = state.questionPlan;
+        const again = V.interpret(safeChart(), state.topic, state.question, Date.now(),
+          plan ? { questionPlan: plan, datedEvidence: Q.datedEvidence(safeChart(), plan) } : undefined);
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
         break;
@@ -4727,7 +4807,20 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         }
       }
     }
-    if (ev.target.id === 'questionInput') state.question = ev.target.value;
+    if (ev.target.id === 'questionInput') {
+      state.question = ev.target.value;
+      // Live parse preview: update only the preview host so the caret stays in
+      // the textarea. A reading already on screen is left untouched until the
+      // reader presses Generate again.
+      if (!state.reading) {
+        state.questionPlan = null;
+        const host = document.getElementById('askPlanPreview');
+        if (host) {
+          const plan = state.question.trim() ? Q.parse(state.question, questionOpts()) : null;
+          host.innerHTML = plan ? planPreviewCard(plan) : '';
+        }
+      }
+    }
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
     if (ev.target.id === 'checkinNote') state.checkinNote = ev.target.value;

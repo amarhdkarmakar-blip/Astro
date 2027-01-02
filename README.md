@@ -2,6 +2,8 @@
 
 An open-source **Android app** that rebuilds the Vedic-astrology experience around *evidence, determinism, and accountability* instead of per-minute meters, wallets, fear-based remedies, and ads.
 
+> **New in 1.2.0 — your words now mean something.** The Ask tab no longer ignores the question you type. Satya parses it on device (topic, named house, and the date you meant), shows you exactly how it read the question before it answers, and computes **dated, rule-cited evidence for that window** — the dasha in force, any real dasha boundary inside it, and Jupiter/Saturn/Rahu/Ketu transits at that moment. New topics: travel & relocation, study & exams, children, and overall. Medical, legal, guaranteed-return and off-topic questions are **refused in plain words** instead of being answered with invented prose. See feature 44 below and `tests/question.test.js`.
+
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
 ## New in 1.1.0 — closing the last gaps the incumbents actually win on
@@ -101,6 +103,8 @@ The engine was never the bottleneck — finding and reading its output was. Four
 42. **The receipt, with its hash on it** — every claim Satya makes can leave the device as *evidence*, not as a screenshot of prose: **↗ Share this receipt** on Today and on every ledger entry draws a 1080×1350 temple-styled card on a canvas, on device — the mandala, the double temple rule, the eight-pointed **yantra brand mark drawn as vectors** (never a font glyph, so it cannot render as tofu on a share target), the panchang rows or the sealed claim, and the one thing no screenshot has: the **determinism hash** (Today) or the **ledger reference** (a claim), so anyone holding the image can recompute and check it. Sharing goes through the system share sheet with the PNG attached, falling back to a PNG download, then to the plain-text rendering — never a hard failure. And one human moment for the two events that earn it: a brief scatter of **marigold petals** when birth details are saved (the sample chart stops being Aarav's) and when a prediction is confirmed — silent under reduced motion, always.
 43. **Grahan: every eclipse for two years, computed for your own coordinates** — a printed panchang gives one city's eclipse timings for the whole country, but a solar eclipse's contacts shift by minutes from town to town, and whether a lunar eclipse can be seen at all depends on your own horizon. `js/grahan.js` computes both from the same VSOP87 Sun and ELP-2000 Moon as the rest of the app. Lunar eclipses come from the Moon's distance to the Earth's shadow, enlarged for the atmosphere by Danjon's rule (the convention of NASA's Five Millennium Canon). Solar eclipses come from the shadow axis: γ and the Besselian cone radii decide **partial / annular / total / hybrid**, including the non-central cases. Your **local contacts** (sparsha, greatest, moksha, and totality or the ring of fire) come from the Moon's position as seen from your latitude and longitude, with the share of the Sun covered, the Sun's altitude, and whether it rises or sets already eclipsed. **Sutak** is printed as what it is, a ritual convention (Dharmasindhu / Nirnayasindhu: 12 h before a solar, 9 h before a lunar grahan), kept only where the grahan is visible and never for a penumbral one. It comes with **no health claim and nothing to buy**. Each eclipse also shows its sidereal sign and nakshatra and the house it falls in from your Moon and your Lagna, with a **?** when the birth time is not settled. The rashi-wise "grahan phal" tables are left out because publishers disagree, and the card says so. The accuracy is measured, not asserted. Against the independent astronomy-engine library the module finds **the same 230 eclipses from 2000 to 2050**, with greatest eclipse within **21 s**. Local solar contacts at 20 cities agree within **5 s** typically, and "visible here?" gets the same answer in all 540 city–eclipse pairs checked. The 7 September 2025 total lunar eclipse lands within **16 s** of NASA's published contacts. Today shows the next eclipse and the next one *visible from where you are* (the 📍 current place when you have set one, otherwise the birth place); More lists every eclipse for two years in that place's clock time, with daylight saving applied on each eclipse date when the zone is known.
 
+44. **Ask means what you typed — a deterministic question layer (`js/question.js`)** — previously the question box only *labelled* a ledger entry: the engine ignored your words and always printed the same five topics. Now Satya reads the question itself, on device, with no model and no network. It extracts the **topic** from a multilingual keyword table (English, हिन्दी, ଓଡ଼ିଆ, தமிழ், తెలుగు, বাংলা) across nine subjects — career, marriage, money, home, mind, **travel & relocation, study & exams, children**, and overall — and routes a question that names a **house** ("my 10th house") by that house's classical meaning instead of guessing. It parses the **date you asked about**: `2027-08-15`, `15 August 2027`, `August 15, 2027`, `15/08/2027`, a bare month, a year, `next 6 months`, `next month` (the calendar month, not 30 rolling days), `today`/`tomorrow` in *your* civil time zone — and prints the window as civil dates where you live. It then computes **dated, cited evidence for that exact window**: the dasha in force at its start, any real mahadasha/antardasha boundary *inside* it (found in the dasha table, never guessed), and the slow-graha transits (Jupiter, Saturn, Rahu, Ketu) at that moment with their houses from your Lagna and Moon. Every line carries a `BPHS-*` rule id and a fact you can check against the sky, the windows stay inside the ledger's 3-year checkable limit, and the reading hash covers the parsed window so a different month gives a different, verifiable reading. A question about somebody else says whose kundli is being read. An impossible date (`2027-02-30`, `31/04/2027`) is named as not real and **stops the reading** rather than silently answering a different question or falling back to a year. And the questions a chart cannot answer are **refused in plain words**: medical (diagnosis, cure, "when will I die"), legal outcomes, guaranteed investment returns and off-topic questions get a short honest refusal and a pointer to a real professional — no prose, no claims, nothing logged. Undated questions produce byte-identical output to the old engine, so nothing existing changes.
+
 ---
 
 ## Bug-hunt log (full app audit)
@@ -197,8 +201,10 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
   js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
   js/sharecard.js        # designed 1080x1350 kundli share card (SVG -> PNG)
-  js/vedic.js            # 18 explicit, rule-cited interpretation rules +
-                         # Reading Audit heuristics + determinism hash
+  js/question.js         # deterministic question parsing: topic, house routing,
+                         # dated windows, honest refusals + dated sky evidence
+  js/vedic.js            # rule-cited interpretation rules (incl. travel,
+                         # education, children) + Reading Audit + determinism hash
   js/ledger.js           # Local-first prediction ledger & scorecard
   js/profiles.js         # Family kundlis: the saved-chart collection behind the active-profile mirror
   js/app.js              # UI controller (8 tabs, profile editor, native bridge)
@@ -207,6 +213,8 @@ android/                 # Native Android WebView host (Gradle project, Java 17)
   app/src/main/java/.../MainActivity.java
 .github/workflows/android.yml   # CI: runs tests, builds & uploads app-debug.apk
 tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, validation
+  tests/question.test.js   # question parsing: topics, houses, dates, refusals, dated evidence
+  tests/ask-question.test.js # UI: typed question -> parse -> dated reading, refusals
   tests/features.test.js   # vargas, ashtakavarga, matching, yogas, dasha depth, KP, sensitivity
   tests/panchang.test.js   # panchang limbs, weekday tables, choghadiya, hora, transits, varshphal
   tests/places.test.js     # city atlas + daylight-saving rules (incl. 1968–71 British BST)
@@ -317,6 +325,7 @@ npm test           # node --test tests/*.test.js
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
 - [x] Read readings aloud on-device (system speech in the UI language) — voice *input* still open
 - [x] The homecoming experience — native Android 12+ splash, in-app fade splash, first-run welcome with the three vows, Today hero (greeting, long date, CSS diya), shareable receipt images carrying the determinism hash / ledger reference, marigold celebration
+- [x] Ask what you actually typed: deterministic question parsing (nine topics across six scripts, house routing), dated windows in your civil time zone, dated dasha + slow-graha evidence with citations, and plain-language refusals for medical, legal, guaranteed-return and off-topic questions
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers
 
 ## License
@@ -334,4 +343,16 @@ node tools/kundli.js --name "You" --date 1990-08-17 --time 14:20 \
   --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
 ```
 
-Add `--topic marriage|finance|home|wellbeing`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).
+Add `--topic marriage|finance|home|wellbeing|travel|education|children|general`, `--ayanamsa KP|Raman|Sayan`, `--certainty "±15 min"`, or `--json` for machine-readable output. `--tz` is the UTC offset of the **birth place at birth time** (`+05:30` for India).
+
+Ask it a real question instead of picking a topic — the same parser the Ask tab uses runs here:
+
+```bash
+node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 \
+  --question "career growth in August 2027?"
+# QUESTION "career growth in August 2027?" · parsed as Career & vocation
+#   · window August 2027 (2027-08-01 → 2027-08-31)
+#   … dated dasha and slow-graha evidence, each with its BPHS rule id
+```
+
+Medical, legal, guaranteed-return and off-topic questions are refused, and an impossible date is named rather than cast. Full example: [`docs/samples/reading-question.txt`](docs/samples/reading-question.txt).
