@@ -1,0 +1,87 @@
+
+────────────────────────────────────────────────────────────────
+  SATYA · KUNDLI CHECK — Aarav
+  1996-05-14 06:35 · Lahiri ayanamsa · UTC+05:30
+  20.2961, 85.8245 · Bhubaneswar
+────────────────────────────────────────────────────────────────
+
+LAGNA      Taurus 20.48° (lord Venus)
+MOON       Pisces 18°30' · Revati (Mercury) · pada 1
+AYANAMSA   23.802°
+
+DASHA NOW  Venus / Rahu · antardasha ends 2028-03-12 · mahadasha ends 2038-01-10
+
+GRAHAS
+  Graha     Sign          Deg       H    Nakshatra         Dignity     R
+  Sun       Aries         29°43'    12   Krittika p1       Exalted      
+  Moon      Pisces        18°30'    11   Revati p1         Neutral      
+  Mars      Aries         14°38'    12   Bharani p1        Own sign     
+  Mercury   Taurus        01°17'    1    Krittika p2       Neutral     R
+  Jupiter   Sagittarius   23°42'    8    Purva Ashadha p4  Own sign    R
+  Venus     Gemini        03°46'    2    Mrigashira p4     Neutral      
+  Saturn    Pisces        10°12'    11   Uttara Bhadrapada p3 Neutral      
+  Rahu      Virgo         21°32'    5    Hasta p4          Neutral     R
+  Ketu      Pisces        21°32'    11   Revati p2         Neutral     R
+
+HOUSES (Whole Sign, from Taurus)
+  H1  Taurus        lord Venus    Mercury
+  H2  Gemini        lord Mercury  Venus
+  H3  Cancer        lord Moon     —
+  H4  Leo           lord Sun      —
+  H5  Virgo         lord Mercury  Rahu
+  H6  Libra         lord Venus    —
+  H7  Scorpio       lord Mars     —
+  H8  Sagittarius   lord Jupiter  Jupiter
+  H9  Capricorn     lord Saturn   —
+  H10 Aquarius      lord Saturn   —
+  H11 Pisces        lord Jupiter  Moon, Saturn, Ketu
+  H12 Aries         lord Mars     Sun, Mars
+
+PANCHANG ON BIRTH DATE
+  Tuesday · tithi Krishna Dwadashi · nakshatra Revati · sunrise 05:10 · sunset 18:16 · Rahu Kaal 14:59 – 16:37
+
+────────────────────────────────────────────────────────────────
+  READINGS · every line cites a chart fact + rule ID
+────────────────────────────────────────────────────────────────
+
+QUESTION  "career growth in August 2027?"
+  parsed as: Career & vocation · window August 2027 (2027-08-01 → 2027-08-31)
+
+CAREER & VOCATION · Moderate confidence · dasha Venus/Rahu
+  Based on 4 chart rules (BPHS-2.8, BPHS-5.2, BPHS-10.13, BPHS-10.7), the classical indicators read as "Supportive". Confidence is moderate — astrology is interpretive, not predictive certainty. No remedies are recommended or sold. The dated measurements below describe August 2027 (2027-08-01 → 2027-08-31).
+
+  1. A strong 2nd–11th connection is the classical signature of income that compounds through recurring work and networks rather than one-off gains.
+     window 2027-08-01 → 2027-08-31 · confidence Moderate
+     ↳ BPHS-2.8 2nd–11th wealth channel — 2nd lord in 1st, 11th lord in 8th house.
+
+  2. The Venus mahadasha in this period directly touches the houses for career & vocation, so classical timing treats it as an active window for that area.
+     window 2027-08-01 → 2027-08-31 · confidence Low–moderate
+     ↳ BPHS-5.2 Mahadasha lord vs. topic house — Venus mahadasha; Venus in 2nd house and owns 6.
+
+  3. Saturn touches the 10th/11th axis: classical interpretation favours slow-building, durable achievement over sudden jumps, with rewards arriving after sustained effort.
+     window 2027-08-01 → 2027-08-31 · confidence Low–moderate
+     ↳ BPHS-10.13 Saturn’s career axis — Saturn in 11th house (Pisces), lord of houses 9, 10.
+
+  4. The 10th lord Saturn sits in the 11th house, which classical texts read as a career shaped through adaptation, lateral moves or specialised skill.
+     window 2027-08-01 → 2027-08-31 · confidence Low–moderate
+     ↳ BPHS-10.7 10th lord in kendra/trikona — 10th lord Saturn is in 11th house (Pisces).
+
+  5. The Venus–Rahu dasha covers part or all of the period you asked about (2027-08-01 to 2027-08-31), and classical timing treats this dasha as relevant to career & vocation. Write down one concrete, observable goal for this period so the reading becomes checkable.
+     window 2027-08-01 → 2027-08-31 · confidence Low–moderate
+     ↳ BPHS-5.2 Dasha timing — Dasha at the start of the asked window: maha Venus, antara Rahu. The period asked about is 2027-08-01 → 2027-08-31.
+
+  6. The Venus–Rahu dasha is in force at the beginning of August 2027. Classical timing reads the dasha lords' relationship to your natal houses; that is a lens, not a promise.
+     window 2027-08-01 → 2027-08-31 · confidence Low–moderate
+     ↳ BPHS-5.2 Dasha governing the asked window — At the start of August 2027: Venus mahadasha / Rahu antardasha (ends 2038-01-11 / 2028-03-12).
+
+  7. Saturn is in the setting (2nd from Moon) phase of Sade Sati on 2027-08-01 (Saturn in the 2nd sign from your natal Moon). This is a named classical transit condition, not a mood or a verdict; none of the four slow grahas occupies the houses behind this question from Lagna.
+     window 2027-08-01 → 2027-08-31 · confidence Low–moderate
+     ↳ BPHS-3.3 Slow-graha transits at the asked time — On 2027-08-01: Jupiter in Leo (4th from Lagna, 6th from Moon); Saturn in Aries (12th from Lagna, 2nd from Moon).
+  determinism hash 899188fa
+
+────────────────────────────────────────────────────────────────
+  Precision: VSOP87D planets + ELP-2000/82 Moon + IAU nutation (apparent
+  positions better than 0.003°), Lahiri ayanamsa, Whole Sign houses.
+  Astrology is interpretive, not science. No medical, legal or financial advice.
+────────────────────────────────────────────────────────────────
+

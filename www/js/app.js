@@ -4,9 +4,8 @@
   const E = window.SatyaEphemeris;
   const PR = window.SatyaPrecision;   // measured cross-check against a second ephemeris
   const V = window.SatyaVedic;
-  const QA = window.SatyaQA;      // question understanding: the words pick the reading
-  const ASK = window.SatyaAsk;      // deterministic question understanding ("ask anything")
-  const Q = window.SatyaQuestion;   // six-script parser with a printable receipt
+  const QA = window.SatyaQA;      // question focus and transparent chart findings
+  const ASK = window.SatyaAsk;      // deterministic 12-topic question router
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
   const MATCH = window.SatyaMatch;   // ashtakoota
@@ -17,6 +16,7 @@
   const REP = window.SatyaReport;     // printable kundli document
   const PAN = window.SatyaPanchang;   // full panchang + choghadiya/hora/muhurta
   const GOCH = window.SatyaGochar;    // transits, Sade Sati, Varshphal
+  const Q = window.SatyaQuestion;     // deterministic question parsing + dated evidence
   const PRE = window.SatyaPrashna;    // horary chart for "I don't know my birth time"
   const MUM = window.SatyaMuhurat;    // muhurta search
   const FEST = window.SatyaFestival;  // festival calendar (computed from tithi)
@@ -26,7 +26,7 @@
   const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
   const JAI = window.SatyaJaimini;
   const CDASHA = window.SatyaCharaDasha; // Jaimini Chara Dasha (sign-based timing)
-  const SUD = window.SatyaSudarshana;     // Sudarshana Chakra (three-ring house reading)     // Jaimini Chara Karakas + Karakamsa (the other classical school)
+  const SUD = window.SatyaSudarshana;     // Sudarshana Chakra (three-ring house reading)
   const RECT = window.SatyaRectify;    // birth-time rectification from dated life events
   const YEAR = window.SatyaYearAhead;
   const RET = window.SatyaReturns;   // life returns: Saturn / Jupiter / Rahu exact-degree returns
@@ -92,7 +92,6 @@
   const DEVA = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
   const DEVA_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
   const devaNum = n => String(n).split('').map(d => DEVA_DIGITS[Number(d)] || d).join('');
-  /** 1 -> "1st", 7 -> "7th", 11 -> "11th" — for the question-focus cards. */
   const ordWord = n => {
     const v = Number(n), s = ['th', 'st', 'nd', 'rd'], k = v % 100;
     return v + (s[(k - 20) % 10] || s[k] || s[0]);
@@ -153,9 +152,9 @@
     topicOverride: null,
     routing: null,
     question: '',
+    questionPlan: null,
     questionParse: null,
     reading: null,
-    readingAt: null,         // the instant a reading was computed at, reused by the determinism check
     auditText: '',
     auditResult: null,
     determinismOk: null,
@@ -2883,6 +2882,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <div class="card-head"><h2>Two charts, read against each other</h2>
           <span class="pill gold">${s.cross.total} cross-contacts</span></div>
         <div class="chart-wrap">${wheel.svg}</div>
+        <details class="syn-side-by-side">
+          <summary>side by side charts</summary>
+          <div class="grid2" style="gap:10px;margin-top:8px">
+            <div><div class="tiny muted" style="margin-bottom:4px">${esc(state.profile.name || 'You')} — ${esc(c.ascendantSignName)} lagna</div>${chartSvg(c, { style: 'north', rotate: 1, interactive: false })}</div>
+            <div><div class="tiny muted" style="margin-bottom:4px">${esc((state.partner && state.partner.name) || 'Partner')} — ${esc(E.SIGNS[b.ascendantSign].name)} lagna</div>${chartSvg(b, { style: 'north', rotate: 1, interactive: false })}</div>
+          </div>
+        </details>
         <div class="syn-legend" aria-label="Wheel legend">
           <span><span class="syn-dot" style="background:${SYN_RING_A}"></span>${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna (inner)</span>
           <span><span class="syn-dot" style="background:${SYN_RING_B}"></span>${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna (outer)</span>
@@ -3192,44 +3198,260 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  // Quick questions are built from the current date, so the app never ships a
+  // stale "August 2027" example that has already passed. The dated career
+  // question is deliberately first: it is also a useful one-tap demonstration
+  // of the civil-date and dated-evidence path.
+  const ASK_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  const ASK_TODAY = new Date();
+  const ASK_YEAR = ASK_TODAY.getFullYear();
+  const ASK_NEXT_MONTH_DATE = new Date(ASK_TODAY.getFullYear(), ASK_TODAY.getMonth() + 1, 1);
+  const ASK_NEXT_MONTH = `${ASK_MONTHS[ASK_NEXT_MONTH_DATE.getMonth()]} ${ASK_NEXT_MONTH_DATE.getFullYear()}`;
+
   const QUICK_ASK = {
-    career: ['When is my next career shift?', 'Should I change jobs this year?', 'What does my 10th house say?'],
-    marriage: ['When might marriage happen?', 'What does my 7th house say?', 'Is my chart Manglik?'],
-    finance: ['Will my income grow?', 'What does my 2nd house say?', 'Is this a good time to invest?'],
-    home: ['Will I own a home?', 'What does my 4th house say?', 'When should I move?'],
+    career: [`What does my chart say about career growth in ${ASK_NEXT_MONTH}?`, 'When is my next career shift?', 'Should I change jobs this year?', 'What does my 10th house say?'],
+    marriage: [`What does my chart say about marriage in ${ASK_YEAR + 1}?`, 'When might marriage happen?', 'What does my 7th house say?', 'Is my chart Manglik?'],
+    finance: ['What does my chart say about income in the next 6 months?', 'Will my income grow?', 'What does my 2nd house say?', 'Is this a good time to invest?'],
+    home: ['Is next month a good time to move house?', 'Will I own a home?', 'What does my 4th house say?', 'When should I move?'],
     wellbeing: ['How is my mind right now?', 'What does my 1st house say?', 'What helps my sleep?'],
-    education: ['Will I pass my exams?', 'Is this a good time for higher study?', 'What does my 5th house say?'],
-    children: ['When might I have a child?', 'What does my 5th house say about progeny?', 'Is my chart favourable for children?'],
-    travel: ['Will I get a visa this year?', 'Is this a good time to move abroad?', 'What does my 9th house say?'],
+    education: ['What do my 5th and 9th houses say about exams this year?', `How will my studies go in ${ASK_YEAR}?`, 'Will I pass my exams?', 'What does my 5th house say?'],
+    children: ['What does my chart say about children in the next 3 years?', 'When might I have a child?', 'What does my 5th house say about progeny?'],
+    travel: [`What does my chart say about moving abroad in ${ASK_YEAR + 1}?`, 'Will I get a visa this year?', 'Is this a good time to move abroad?', 'What does my 9th house say?'],
     spirituality: ['Is my practice deepening?', 'What does my chart say about purpose?', 'Which house governs my spiritual life?'],
     legal: ['Will the dispute resolve in my favour?', 'Is this a good time for a court case?', 'What does my 6th house say?'],
     siblings: ['Will my sibling support me?', 'What does my 3rd house say?', 'How are my friendships right now?'],
-    general: ['What does my future hold?', 'Which period should I watch?', 'What does my chart say overall?']
+    general: ['What does my chart say about the year ahead?', 'What does my future hold?', 'Which period should I watch?']
   };
 
-  /** Chips describing how the question was read: area, houses, grahas, time. */
   function qaChips(p) {
     if (!p) return '';
-    const chips = [`<span class="pill">${esc(V.TOPICS[p.topic] ? V.TOPICS[p.topic].label : p.topic)}</span>`];
-    p.houses.forEach(h => chips.push(`<span class="pill">${ordWord(h)} house</span>`));
-    p.planets.forEach(g => chips.push(`<span class="pill">${esc(g)}</span>`));
+    const chips = [`<span class="pill">${esc(topicLabel(p.topic))}</span>`];
+    (p.houses || []).forEach(h => chips.push(`<span class="pill">${ordWord(h)} house</span>`));
+    (p.planets || []).forEach(g => chips.push(`<span class="pill">${esc(g)}</span>`));
     if (p.time && p.time.label) chips.push(`<span class="pill">${esc(p.time.label)}</span>`);
     return chips.join('');
   }
 
-  /** The exact placements the question named — evidence, not extra predictions. */
+  function qaParsedCard(p) {
+    if (!p) return '';
+    const tone = p.confidence === 'high' ? 'teal' : p.confidence === 'medium' ? 'gold' : '';
+    return `<div class="card"><div class="card-head"><h2>How we read your question</h2><span class="pill ${tone}">${esc(p.confidence)} confidence</span></div>
+      <p class="small">${esc(p.summary)}</p><div class="row wrap" style="margin-top:8px">${qaChips(p)}</div>
+      <p class="tiny muted" style="margin-top:8px">The focus is visible; dated evidence and safety refusals still come from the shared question parser.</p></div>`;
+  }
+
   function qaFocusCard(focus, parsed) {
     if (!focus || (!focus.houses.length && !focus.planets.length)) return '';
     const rows = [];
-    for (const h of focus.houses) {
-      rows.push(`<div class="kv"><span class="k">${ordWord(h.house)} house · ${esc(h.signName)}</span><span class="v small">${esc(h.statement)}</span></div>`);
-    }
-    for (const g of focus.planets) {
-      rows.push(`<div class="kv"><span class="k">${esc(g.planet)}</span><span class="v small">${esc(g.statement)}</span></div>`);
-    }
+    for (const h of focus.houses) rows.push(`<div class="kv"><span class="k">${ordWord(h.house)} house · ${esc(h.signName)}</span><span class="v small">${esc(h.statement)}</span></div>`);
+    for (const g of focus.planets) rows.push(`<div class="kv"><span class="k">${esc(g.planet)}</span><span class="v small">${esc(g.statement)}</span></div>`);
     return `<div class="card"><div class="card-head"><h2>What we looked at</h2><span class="pill">chart facts</span></div>
       ${parsed ? `<div class="row wrap" style="margin-bottom:8px">${qaChips(parsed)}</div>` : ''}${rows.join('')}
-      <p class="tiny muted" style="margin-top:8px">These are the exact placements the question named — the evidence the reading above is built on, not additional predictions.</p></div>`;
+      <p class="tiny muted" style="margin-top:8px">These are the exact placements the question named — evidence, not additional predictions.</p></div>`;
+  }
+
+  function addQuestionFocus(reading, chart, question, topic) {
+    if (!reading || !QA) return reading;
+    const parsed = QA.parse(question, { topic, topicLocked: true, nowMs: Date.now() });
+    reading.parsed = parsed;
+    reading.focus = {
+      houses: parsed.houses.map(h => QA.houseFinding(chart, h)),
+      planets: parsed.planets.map(g => QA.planetFinding(chart, g)).filter(Boolean)
+    };
+    return reading;
+  }
+
+  function topicLabel(topic) {
+    return V.TOPICS[topic] ? V.TOPICS[topic].label : topic;
+  }
+
+  function currentAskRoute(text) {
+    if (ASK && typeof ASK.route === 'function') return ASK.route(text || '');
+    return { topic: state.topic, fallback: true, matched: [], confidence: 'Unclear' };
+  }
+
+  function questionOpts(routedTopic) {
+    const nowMs = Date.now();
+    const offset = state.profile.utcOffsetMinutes || 0;
+    const opts = {
+      nowMs,
+      refDate: new Date(nowMs + offset * 60000),
+      utcOffsetMinutes: offset,
+      defaultTopic: state.topic
+    };
+    // A matched free-text area is a fallback for the dated parser, not a
+    // replacement for its date, house, person, or refusal checks.
+    if (routedTopic && V.TOPICS[routedTopic]) opts.routedTopic = routedTopic;
+    return opts;
+  }
+
+  function withPlanTopic(plan, topic, score) {
+    const next = Object.assign({}, plan, { topic, topicScore: score || 0 });
+    next.hash = Q.shortHash(JSON.stringify([
+      String(plan.raw || '').trim().toLowerCase(), topic,
+      plan.window ? [plan.window.start, plan.window.end] : null,
+      plan.person && plan.person.role
+    ]));
+    return next;
+  }
+
+  function guideFromRoute(text, route) {
+    let g = GUIDE ? GUIDE.classify(text, { birthTimeCertainty: state.profile.birthTimeCertainty }) : null;
+    if ((!g || !g.topic) && route && !route.fallback && V.TOPICS[route.topic]) {
+      const year = /\b(20\d\d)\b/.exec(text);
+      g = {
+        topic: route.topic,
+        topicLabel: topicLabel(route.topic),
+        confidence: String(route.confidence || 'unclear').toLowerCase(),
+        timing: /\bwhen\b|\bnext\b|\bthis year\b|\bby\b|20\d\d/.test(text),
+        decision: /\bshould i\b|\bshall i\b|\bis it\b/.test(text),
+        moment: /\bright now\b|\btoday\b|\bthis moment\b/.test(text),
+        year: year ? Number(year[1]) : null,
+        matchedTerms: route.matched || [],
+        alternatives: [],
+        suggestPrashna: false,
+        hash: ''
+      };
+    }
+    return g;
+  }
+
+  /* One path for both the Generate button and the quick-question chips: parse
+   * the words, refuse what a chart cannot answer, then compute. The 12-area
+   * router supplies a topic fallback; question.js remains the authority for
+   * civil dates, named houses, the active kundli, and honest refusals. */
+  function generateReading(explicitQuestion) {
+    const inp = document.getElementById('questionInput');
+    if (typeof explicitQuestion === 'string') {
+      state.question = explicitQuestion;
+      state.topicOverride = null;
+      state.topicManual = false;
+      state.topicLocked = false;
+      if (inp) inp.value = explicitQuestion;
+    } else if (inp) {
+      state.question = inp.value;
+    }
+
+    const route = currentAskRoute(state.question);
+    const manual = !!(state.topicManual || state.topicLocked);
+    const guide = GUIDE && state.question.trim()
+      ? GUIDE.classify(state.question, { birthTimeCertainty: state.profile.birthTimeCertainty }) : null;
+    const receipt = Q.parse(state.question, Object.keys(V.TOPICS), state.topic);
+    const legacyTopic = receipt.matched.length && V.TOPICS[receipt.topic] ? receipt.topic : null;
+    const routedTopic = route && !route.fallback && V.TOPICS[route.topic]
+      ? route.topic : legacyTopic;
+    const qaParsed = QA ? QA.parse(state.question, { topic: state.topic, nowMs: Date.now() }) : null;
+    const qaTopic = !manual && qaParsed && V.TOPICS[qaParsed.topic]
+      && (qaParsed.detectedTopic || qaParsed.inferred || qaParsed.houses.length || qaParsed.planets.length)
+      ? qaParsed.topic : null;
+    const guideTopic = !manual && !routedTopic && !qaTopic && guide && guide.topic && V.TOPICS[guide.topic]
+      ? guide.topic : null;
+    const fallbackTopic = routedTopic || qaTopic || guideTopic || (manual && V.TOPICS[state.topic] ? state.topic : null);
+    let plan = Q.parse(state.question, questionOpts(fallbackTopic));
+
+    if (!plan.refusal && !plan.invalidDate) {
+      if (manual && V.TOPICS[state.topic]) {
+        // A deliberate topic tap wins over both routers, while the parsed date
+        // and all other safety checks remain attached to the reading.
+        plan = withPlanTopic(plan, state.topic, 0);
+      } else if (!plan.house && routedTopic && plan.topic !== routedTopic) {
+        plan = withPlanTopic(plan, routedTopic, route.score || 0);
+      } else if (!plan.house && qaTopic && plan.topic !== qaTopic) {
+        // QA understands Indic house numbers and other focus vocabulary that
+        // the dated lexicon does not; it supplies only the topic fallback.
+        plan = withPlanTopic(plan, qaTopic, 0);
+      } else if (!plan.house && guideTopic && plan.topic !== guideTopic) {
+        // The guide covers transliterated vocabulary missing from the other
+        // routers; it only supplies a topic, never a chart claim.
+        plan = withPlanTopic(plan, guideTopic, 0);
+      } else if (route.fallback && !qaTopic && !guideTopic && !plan.topicScore && !plan.house && V.TOPICS[state.topic] && plan.topic !== state.topic) {
+        plan = withPlanTopic(plan, state.topic, 0);
+      }
+    }
+
+    state.questionPlan = plan;
+    state.questionParse = parseQuestion(state.question);
+    if (state.questionParse) {
+      state.questionParse.topic = plan.topic;
+      state.questionParse.overridden = manual;
+      if (!manual && guideTopic && !routedTopic && !state.questionParse.matched.length && guide) {
+        state.questionParse.matched = (guide.matchedTerms || []).slice();
+      }
+    }
+    state.reading = null;
+    state.determinismOk = null;
+    state.routing = null;
+
+    // A refusal or a date that does not exist stops here: Satya will not answer
+    // a different question than the one that was asked.
+    if (plan.refusal || plan.invalidDate) {
+      state.askGuide = null;
+      state.askGuideText = '';
+      render();
+      return;
+    }
+
+    const textTopic = routedTopic || qaTopic || guideTopic || (plan.topicScore > 0 ? plan.topic : null);
+    const matched = route && route.matched && route.matched.length
+      ? route.matched : (guideTopic && guide ? guide.matchedTerms || [] : receipt.matched || []);
+    state.routing = Object.assign({}, route, {
+      topic: plan.topic,
+      routedTopic: textTopic || plan.topic,
+      manual: manual && !!textTopic && plan.topic !== textTopic,
+      fallback: route ? (route.fallback && !qaTopic && !guideTopic) : true,
+      matched,
+      confidence: route && route.confidence !== 'Unclear' ? route.confidence : (guide ? guide.confidence : 'Unclear')
+    });
+
+    // Keep an explanation explicitly requested with "Understand my question".
+    // Otherwise show the same router's explanation on Generate as well. An
+    // empty question is a prompt, not a routing result.
+    if (!state.question.trim()) {
+      state.askGuide = null;
+      state.askGuideText = '';
+    } else if (!state.askGuide || state.askGuideText !== state.question) {
+      state.askGuide = guideFromRoute(state.question, state.routing);
+      state.askGuideText = state.question;
+    }
+
+    try {
+      const chart = safeChart();
+      const now = Date.now();
+      const dated = Q.datedEvidence(chart, plan);
+      state.topic = plan.topic;
+      state.reading = V.interpret(chart, plan.topic, state.question, now,
+        { questionPlan: plan, datedEvidence: dated });
+      addQuestionFocus(state.reading, chart, state.question, plan.topic);
+      state.savedIntentionId = null;
+      state.intentionDraft = defaultIntentionDraft(state.reading);
+    } catch (err) {
+      toast('Could not compute: ' + err.message);
+      return;
+    }
+    render();
+  }
+
+  function planPreviewCard(plan) {
+    if (!plan || !plan.raw) return '';
+    if (plan.refusal) {
+      return `<div class="card" style="border-color:var(--gold)" role="status">
+        <div class="row between wrap"><span class="pill gold">Honest refusal</span><span class="tiny muted">Parse hash <code>${esc(plan.hash)}</code></span></div>
+        <p style="margin-top:9px;font-size:13.5px"><strong>${esc(plan.refusal.headline)}</strong></p>
+        <p class="small muted" style="margin-top:5px">${esc(plan.refusal.reason)}</p>
+        <p class="small" style="margin-top:7px">${esc(plan.refusal.suggestion)}</p>
+      </div>`;
+    }
+    const w = plan.window;
+    return `<div class="card" role="status">
+      <div class="row between wrap"><span class="pill ${plan.invalidDate ? 'gold' : 'teal'}">${plan.invalidDate ? 'Check the date' : 'How I read your question'}</span><span class="tiny muted num">${esc(plan.hash)}</span></div>
+      ${plan.invalidDate ? `<p class="small" style="margin-top:8px"><strong>${esc(plan.invalidDate)}</strong> is not a real date. Satya will not guess a different window — write a valid date and generate again.</p>` : ''}
+      <div class="kv" style="margin-top:8px"><span class="k">Topic</span><span class="v">${esc(topicLabel(plan.topic))}</span></div>
+      <div class="kv"><span class="k">Window</span><span class="v num">${w ? esc(w.label) + ' · ' + esc(w.start) + ' → ' + esc(w.end) : 'engine-chosen dasha window'}</span></div>
+      ${plan.person ? `<div class="kv"><span class="k">Person</span><span class="v">${esc(plan.person.label)} (active kundli)</span></div>` : ''}
+      ${plan.caveats.map(c => `<p class="tiny muted" style="margin-top:6px">${esc(c)}</p>`).join('')}
+      <p class="tiny muted" style="margin-top:6px">Deterministic parse — the same words at the same date always resolve to the same topic and window.</p>
+    </div>`;
   }
 
   /** Parse with the six-script receipt, while the 12-topic router covers
@@ -3244,7 +3466,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       p.matched = ask.matched.slice();
       p.askRoute = ask;
     }
-    if (state.topicLocked && state.topicManual && V.TOPICS[state.topic]) {
+    if (state.topicLocked || state.topicManual && V.TOPICS[state.topic]) {
       p.topic = state.topic;
       p.overridden = true;
       p.explanation = 'Manual topic override — keywords did not choose this topic.';
@@ -3305,17 +3527,17 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     </div>`;
   }
 
-  /** The "understood as" line under the question box. */
+  /** The live "understood as" line under the question box. */
   function askRouteHtml(route) {
     if (!route) return '';
-    const label = V.TOPICS[route.topic] ? V.TOPICS[route.topic].label : route.topic;
+    const label = topicLabel(route.topic);
     const words = (route.matched || []).slice(0, 4).join(', ');
     if (route.fallback) {
-      const chosen = V.TOPICS[state.topic] ? V.TOPICS[state.topic].label : state.topic;
+      const chosen = topicLabel(state.topic);
       return `<span class="tiny muted">No topic words matched yet — Generate will use the selected area (${esc(chosen)}). Tap a topic to change it.</span>`;
     }
-    if (state.topicLocked && state.topic !== route.topic) {
-      const chosen = V.TOPICS[state.topic] ? V.TOPICS[state.topic].label : state.topic;
+    if ((state.topicLocked || state.topicManual) && state.topic !== route.topic) {
+      const chosen = topicLabel(state.topic);
       return `<span class="pill teal">Chosen area: ${esc(chosen)}</span> <span class="tiny muted">your tapped topic will be used · text matches ${esc(label)} (${esc(words)})</span>`;
     }
     return `<span class="pill teal">Understood as: ${esc(label)}</span> <span class="tiny muted">matched ${esc(words)} · confidence ${esc(route.confidence)}</span>`;
@@ -3324,13 +3546,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   /** The routing receipt shown on a generated reading. */
   function routingLineHtml(route) {
     if (!route) return '';
-    const label = V.TOPICS[route.topic] ? V.TOPICS[route.topic].label : route.topic;
+    const label = topicLabel(route.topic);
     const words = (route.matched || []).slice(0, 4).join(', ');
     if (route.fallback) {
       return `<p class="tiny muted" style="margin-top:7px"><strong>Chosen area:</strong> ${esc(label)} · no topic words matched · routing confidence ${esc(route.confidence)}</p>`;
     }
     if (route.manual) {
-      const routedLabel = V.TOPICS[route.routedTopic] ? V.TOPICS[route.routedTopic].label : route.routedTopic;
+      const routedLabel = topicLabel(route.routedTopic);
       return `<p class="tiny muted" style="margin-top:7px"><strong>Chosen area:</strong> ${esc(label)} · your tapped topic overrides the text match (${esc(routedLabel)}) · matched ${esc(words || '—')} · routing confidence ${esc(route.confidence)}</p>`;
     }
     return `<p class="tiny muted" style="margin-top:7px"><strong>Understood as:</strong> ${esc(label)} · matched ${esc(words || '—')} · routing confidence ${esc(route.confidence)}</p>`;
@@ -3340,22 +3562,18 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   function syncAskTopic(topic) {
     document.querySelectorAll('#screen [data-action="topic"]').forEach(b => {
       b.classList.toggle('primary', b.dataset.value === topic);
+      b.setAttribute('aria-pressed', b.dataset.value === topic ? 'true' : 'false');
     });
   }
 
-  /**
-   * Decide which classical area a question will be read under.
-   * A matched question routes itself; tapping a topic afterwards locks that
-   * choice until the question text changes again. An unmatched question uses
-   * the currently selected area and says so in the receipt.
-   */
+  /** Decide the area for Prashna without changing the natal Generate path. */
   function effectiveAskTopic(text) {
-    const route = ASK ? ASK.route(text || '') : { topic: state.topic, fallback: true, matched: [] };
+    const route = currentAskRoute(text || '');
     let routedTopic = route.topic;
     let matched = route.matched || [];
     let fallback = route.fallback;
-    // The newer router owns the expanded twelve areas. The six-script parser
-    // remains a fallback for vocabulary it does not recognise.
+    // The twelve-area router is primary; the six-script receipt is a fallback
+    // for its vocabulary. Neither can bypass the dated parser's safeguards.
     if (Q && fallback) {
       const parsed = Q.parse(text, Object.keys(V.TOPICS), state.topic);
       if (parsed.matched.length) {
@@ -3364,8 +3582,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         fallback = false;
       }
     }
-    const manual = !!(state.topicLocked && state.topicManual);
-    const topic = manual ? state.topic : (fallback ? state.topic : routedTopic);
+    const locked = !!(state.topicLocked || state.topicManual);
+    const topic = locked ? state.topic : (fallback ? state.topic : routedTopic);
     const receipt = Object.assign({}, route, {
       topic,
       routedTopic,
@@ -3378,25 +3596,23 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   }
 
   function viewAsk() {
-    const liveRoute = ASK.route(state.question || '');
+    const liveRoute = currentAskRoute(state.question || '');
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
       `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}" aria-pressed="${state.topic === k ? 'true' : 'false'}">${esc(t.label)}</button>`).join('');
-    // Follow-ups come from the router module when present (same strings the
-    // quick-ask chips always carried), so Ask has one source of truth.
-    const followUps = QUICK_ASK[state.topic] || (GUIDE && GUIDE.followUps(state.topic)) || [];
+    const followUps = QUICK_ASK[state.topic] || (GUIDE && GUIDE.followUps(state.topic)) || QUICK_ASK.career;
     const quick = followUps.map(q =>
       `<button class="btn sm ghost" type="button" data-action="quick-ask" data-value="${esc(q)}">${esc(q)}</button>`).join('');
-    // "Understand my question" box: shown after routing, or after the user
-    // overrode the routed topic by hand. It only ever reports the router's
-    // own classification — the reading engine is untouched by it.
+    const liveRouteTopic = liveRoute && !liveRoute.fallback ? liveRoute.topic : null;
+    const livePlan = state.questionPlan || (state.question && state.question.trim()
+      ? Q.parse(state.question, questionOpts(liveRouteTopic)) : null);
     const g = state.askGuide;
-    const guideStale = g && g.topic && state.topicManual && state.topic !== g.topic;
+    const guideStale = g && g.topic && (state.topicManual || state.topicLocked) && state.topic !== g.topic;
     const guideHtml = g ? `<div class="evidence ask-guide" role="status" style="margin-top:10px">
         <strong>${guideStale ? 'You overrode the routed topic.' : 'How Satya understood you:'}</strong>
         ${esc(GUIDE ? GUIDE.explain(g) : '')}
-        ${guideStale ? ` Routed topic was <strong>${esc(g.topicLabel)}</strong>; generating will use <strong>${esc(V.TOPICS[state.topic] ? V.TOPICS[state.topic].label : state.topic)}</strong>.` : ''}
+        ${guideStale ? ` Routed topic was <strong>${esc(g.topicLabel || topicLabel(g.topic))}</strong>; generating will use <strong>${esc(topicLabel(state.topic))}</strong>.` : ''}
         ${g.timing ? ` <span class="pill gold num">${g.year ? 'timing · ' + esc(g.year) : 'timing question'}</span>` : ''}
-        ${g.alternatives && g.alternatives.length ? `<div class="tiny" style="margin-top:3px">Also possible: ${g.alternatives.map(a => esc(GUIDE.TOPIC_LABELS[a] || a)).join(' · ')}</div>` : ''}
+        ${g.alternatives && g.alternatives.length ? `<div class="tiny" style="margin-top:3px">Also possible: ${g.alternatives.map(a => esc((GUIDE && GUIDE.TOPIC_LABELS[a]) || topicLabel(a))).join(' · ')}</div>` : ''}
       </div>` : '';
     const r = state.reading;
     const parse = state.questionParse || parseQuestion('');
@@ -3407,6 +3623,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       : r.claims) : [];
     const readingHtml = r ? `
       <div class="section-title">फलादेश · Your evidence-backed reading</div>
+      ${planPreviewCard(r.questionPlan || livePlan)}
       <div class="card teal">
         <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
         ${parse ? `<p class="tiny muted" style="margin-top:7px">Question routed to <strong>${esc(V.TOPICS[r.topic] ? V.TOPICS[r.topic].label : r.topic)}</strong>${parse.focus && parse.focus.id === 'timing' ? ' · timing claim shown first' : ''}</p>` : ''}
@@ -3416,8 +3633,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
         </div>
         ${routingLineHtml(state.routing)}
+        ${r.dated ? '<p class="tiny" style="margin-top:7px">Dated measurements below are computed from the sky and dasha table for the window you asked about — not prose generated for a sign.</p>' : ''}
       </div>
-      ${qaFocusCard(r.focus, r.parsed)}
+      ${qaParsedCard(r.parsed)}${qaFocusCard(r.focus, r.parsed)}
       ${claims.map((cl, i) => `
         <div class="claim split">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
@@ -3437,14 +3655,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
         : '✗ Determinism check failed — please report this.'}</p>` : ''}
       <p class="tiny muted" style="margin-top:8px">Reading hash <code>${r.determinismHash}</code> · ${r.claims.length} rule-cited claims · 0 remedies sold · 0 minutes metered.</p>
-    ` : `<div class="empty">${emptyArt('ask')}<div>Choose a topic and generate a reading.<br>Every claim cites the exact chart rule behind it.</div></div>`;
+    ` : (livePlan && (livePlan.refusal || livePlan.invalidDate)
+      ? planPreviewCard(livePlan)
+      : `<div class="empty">${emptyArt('ask')}<div>Choose a topic and generate a reading.<br>Ask a real question, with a date if you have one.<br>Every claim cites the exact chart rule behind it.</div></div>`);
 
     return `
       <div class="section-title">प्रश्न · Ask your chart</div>
       <div class="card gold jump-target" id="ask-top" tabindex="-1">
         <h1>Ask anything. Show your working.</h1>
-        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. Type your question as you would say it — a job, a visa, a baby, a court case — Satya routes it to the classical area it belongs to, shows you how it understood you, then a deterministic rule engine reads your chart and prints the evidence.</p>
-        <label class="field" style="margin-top:12px"><span>Ask in your own words</span>
+        <p class="small muted" style="margin-top:5px">Type a real question as you would say it — a job, a visa, a baby, a court case. A date is optional: Satya shows how it understood your words, then computes the dasha and sky for that window and prints its evidence. No AI persona, no per-minute timer, no guaranteed event.</p>
+        <label class="field" style="margin-top:12px"><span>Ask in your own words (English, हिन्दी or ଓଡ଼ିଆ — a date is optional)</span>
           <textarea id="questionInput" placeholder="e.g. “Should I change jobs this year?”, “Will I get a visa?”, “Kab milega paisa?”">${esc(state.question)}</textarea></label>
         ${VOICE && VOICE.supported(window)
           ? `<div class="row wrap" style="margin-top:8px"><button class="btn sm ghost" type="button" data-action="voice-input" aria-pressed="${!!state.listening}">${state.listening ? '⏹ Listening… tap to stop' : '🎤 Ask by voice'}</button><span class="tiny muted">Your browser's speech service may process the audio — Satya itself sends and stores nothing beyond the transcript in this box.</span></div>`
@@ -3465,10 +3685,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
         <p class="tiny muted" style="margin-top:6px">Prashna reads the chart of the moment you ask, at your place — the classical answer when the birth time is unknown. It is a different tradition from the natal reading, and it says so.</p>
       </div>
+      <div id="askPlanPreview">${livePlan && !r ? planPreviewCard(livePlan) : ''}</div>
       ${parseReceiptHtml(parse)}
       ${prashnaCard(state.prashna)}
       ${readingHtml}
-      <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Nothing here predicts a guaranteed event or recommends paid remedies.</div>
+      <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Medical, legal and guaranteed-investment questions are refused rather than answered from a chart. Nothing here predicts a guaranteed event or recommends paid remedies.</div>
     `;
   }
 
@@ -3626,7 +3847,6 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <div class="entry ${esc(e.status)}">
           <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
           <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
-          ${e.question ? `<div class="tiny muted" style="margin-top:5px">Asked: ${esc(e.question)}</div>` : ''}
           <div class="evidence"><code>${esc(e.evidence && e.evidence[0] ? e.evidence[0].ruleId : 'rule')}</code> · ${esc(e.evidence && e.evidence[0] ? e.evidence[0].fact : '')}</div>
           <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}${e.checkDate ? ' · Check by <strong>' + esc(e.checkDate) + '</strong>' : ''}</div>
           ${e.criterion ? `<div class="evidence" style="margin-top:6px"><strong>Test you defined:</strong> ${esc(e.criterion)}</div>` : ''}
@@ -4802,6 +5022,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   function clearReadingState() {
     state.reading = null;
     state.determinismOk = null;
+    state.questionPlan = null;
+    state.routing = null;
+    state.askGuide = null;
+    state.askGuideText = '';
     state.savedIntentionId = null;
     state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
     state.matchResult = null;
@@ -5231,6 +5455,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Relationship overlay & composite', hint: 'Match · synastry', tab: 'match', q: 'synastry overlay composite davison relationship two charts cross aspects' },
     { title: 'Ask your chart (reading)', hint: 'Ask · evidence-backed', tab: 'ask', q: 'ask anything question reading career marriage finance home mind education exam children baby travel visa abroad purpose meditation legal court dispute siblings brother sister future prediction' },
     { title: 'Prashna — chart of this moment', hint: 'Ask · no birth time needed', tab: 'ask', q: 'prashna horary question moment unknown birth time cast now' },
+    { title: 'Ask with a date — “career growth in August 2027”', hint: 'Ask · your words, computed', tab: 'ask', q: 'ask question typed date window month year parse career marriage finance travel relocation education studies children house tenth 10th seventh 7th house dated evidence' },
+    { title: 'Honest refusals — medical, legal, guaranteed returns', hint: 'Ask · what a chart cannot answer', tab: 'ask', q: 'refuse refusal medical cancer diagnosis doctor death legal court lawsuit lawyer lottery investment stock guaranteed returns' },
     { title: 'Prediction Ledger & your accuracy', hint: 'Ledger', tab: 'ledger', q: 'ledger predictions accuracy scorecard track record claims happened outcome' },
     { title: 'Define the test for a claim', hint: 'Ledger · make it falsifiable', tab: 'ledger', target: 'ledger-criteria', q: 'falsifiable test criterion check date observable outcome define proof hindsight' },
     { title: 'Reading Audit — check another app’s reading', hint: 'Audit', tab: 'audit', q: 'audit check other app reading fake manipulation fear remedy astrologer genuine' },
@@ -6010,27 +6236,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'share-chart-card': downloadShareCard(); break;
       case 'share-briefing': shareBriefing(); break;
       case 'rel-type': state.relType = el.dataset.value || 'marriage'; render(); break;
-      case 'quick-ask': {
-        state.question = el.dataset.value || '';
-        state.topicOverride = null;
-        state.topicLocked = false;
-        state.topicManual = false;
-        const quickRoute = ASK ? ASK.route(state.question) : { topic: state.topic, fallback: true };
-        if (!quickRoute.fallback) state.topic = quickRoute.topic;
-        const effective = effectiveAskTopic(state.question);
-        state.topic = effective.topic;
-        state.routing = effective.route;
-        state.questionParse = parseQuestion(state.question);
-        if (state.questionParse) state.questionParse.topic = effective.topic;
-        state.askGuide = GUIDE ? GUIDE.classify(state.question, { birthTimeCertainty: state.profile.birthTimeCertainty }) : null;
-        state.askGuideText = state.question;
-        state.reading = null;
-        state.determinismOk = null;
-        state.savedIntentionId = null;
-        state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
-        render();
+      case 'quick-ask':
+        generateReading(el.dataset.value || '');
         break;
-      }
       case 'new-intention':
         state.savedIntentionId = null;
         state.intentionDraft = defaultIntentionDraft(state.reading);
@@ -6101,8 +6309,12 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         state.topicOverride = state.topic;
         state.topicLocked = true;
         state.topicManual = true;   // an explicit tap outranks both routers until the text changes or "Understand" runs again
+        state.reading = null; state.routing = null; state.determinismOk = null; state.questionPlan = null;
         state.questionParse = parseQuestion(state.question);
-        state.reading = null; state.routing = null; state.determinismOk = null;
+        if (state.questionParse) {
+          state.questionParse.topic = state.topic;
+          state.questionParse.overridden = true;
+        }
         state.savedIntentionId = null;
         state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
         render();
@@ -6294,54 +6506,17 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       }
       case 'clear-prashna': state.prashna = null; render(); break;
-      case 'generate': {
-        const inp = document.getElementById('questionInput');
-        state.question = inp ? inp.value : '';
-        let guide = null;
-        if (GUIDE && state.question.trim()) {
-          guide = GUIDE.classify(state.question, { birthTimeCertainty: state.profile.birthTimeCertainty });
-          // Keep an earlier classification after a manual override so the UI
-          // can disclose which topic the words originally suggested.
-          if (!state.topicManual) {
-            state.askGuide = guide;
-            state.askGuideText = state.question;
-          }
-        } else if (!state.topicManual) {
-          state.askGuide = null;
-          state.askGuideText = '';
-        }
-        const effective = effectiveAskTopic(state.question);
-        // GUIDE fills only the gaps left by the 12-topic/six-script routers;
-        // it never overrides a recognised route or a manual topic button.
-        if (!state.topicManual && effective.route.fallback && guide && guide.topic) {
-          effective.topic = guide.topic;
-          effective.route = Object.assign({}, effective.route, {
-            topic: guide.topic, routedTopic: guide.topic, fallback: false, manual: false
-          });
-        }
-        state.topic = effective.topic;
-        state.routing = effective.route;
-        state.questionParse = parseQuestion(state.question);
-        if (state.questionParse) {
-          state.questionParse.topic = effective.topic;
-          state.questionParse.overridden = !!(state.topicManual && state.topicLocked);
-        }
-        try {
-          state.readingAt = Date.now();
-          state.reading = QA.answer(safeChart(), state.question, { topic: state.topic, topicLocked: true, nowMs: state.readingAt });
-        } catch (err) {
-          toast('Could not compute: ' + err.message);
-          break;
-        }
-        state.determinismOk = null;
-        state.savedIntentionId = null;
-        state.intentionDraft = defaultIntentionDraft(state.reading);
-        render();
+      case 'generate':
+        generateReading();
         break;
-      }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = QA.answer(safeChart(), state.question, { topic: state.reading.topic, topicLocked: true, nowMs: state.readingAt || Date.now() });
+        const plan = state.reading.questionPlan || state.questionPlan;
+        const chart = safeChart();
+        const again = V.interpret(chart, state.reading.topic, state.reading.question, Date.now(),
+          plan ? { questionPlan: plan, datedEvidence: Q.datedEvidence(chart, plan) } : undefined);
+        again.parsed = state.reading.parsed;
+        again.focus = state.reading.focus;
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
         break;
@@ -6817,16 +6992,26 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       state.topicOverride = null;
       state.topicLocked = false;
       state.topicManual = false;
-      state.questionParse = parseQuestion(state.question);
       state.askGuide = null;
       state.askGuideText = '';
+      const route = currentAskRoute(state.question);
       const effective = effectiveAskTopic(state.question);
+      state.questionParse = parseQuestion(state.question);
       if (state.questionParse) state.questionParse.topic = effective.topic;
       const live = document.getElementById('askRouteLive');
       if (live) live.innerHTML = askRouteHtml(effective.route);
       syncAskTopic(effective.route.fallback ? state.topic : effective.topic);
-      const host = document.getElementById('parseReceipt');
-      if (host) host.outerHTML = parseReceiptHtml(state.questionParse);
+      if (!state.reading) {
+        state.questionPlan = null;
+        const host = document.getElementById('askPlanPreview');
+        if (host) {
+          const routedTopic = route && !route.fallback ? route.topic : null;
+          const plan = state.question.trim() ? Q.parse(state.question, questionOpts(routedTopic)) : null;
+          host.innerHTML = plan ? planPreviewCard(plan) : '';
+        }
+      }
+      const receiptHost = document.getElementById('parseReceipt');
+      if (receiptHost) receiptHost.outerHTML = parseReceiptHtml(state.questionParse);
     }
     if (ev.target.id === 'intentionAction' && state.intentionDraft) state.intentionDraft.action = ev.target.value;
     if (ev.target.id === 'intentionEvidence' && state.intentionDraft) state.intentionDraft.evidence = ev.target.value;
