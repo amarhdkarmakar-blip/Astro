@@ -264,15 +264,24 @@
     } catch (err) { /* fall through */ }
     return null;
   }
+  function invalidateTodayViews() {
+    // These cards mix birth-chart facts with the effective place's civil day.
+    // Clear the whole group when either the person or the place changes so a
+    // cached card cannot keep the previous person's name or previous city's
+    // sunrise, offset, or Rahu Kaal.
+    state.today = null; state.calendar = null; state.daily = null;
+    state.panchang = null; state.planner = null; state.outlookCache = null;
+    state.glance = null; state.companion = null;
+  }
   function saveTodayPlace(p) {
     state.todayPlace = p;
     try { localStorage.setItem(TODAY_PLACE_KEY, JSON.stringify(p)); } catch (err) { /* private mode */ }
-    state.today = null; state.calendar = null;   // the sky/card keys include the place, but clear belt-and-braces
+    invalidateTodayViews();
   }
   function clearTodayPlace() {
     state.todayPlace = null;
     try { localStorage.removeItem(TODAY_PLACE_KEY); } catch (err) { /* already gone */ }
-    state.today = null; state.calendar = null;
+    invalidateTodayViews();
   }
   /** Coordinates the Today screen is measured at: current place if set, else the birth place. */
   function todayCoords() {
@@ -286,6 +295,35 @@
     return [c.latitude, c.longitude, c.utcOffsetMinutes].join('|');
   }
   function todayOffset() { return todayCoords().utcOffsetMinutes; }
+
+  /** A natal chart with only its display/profile place re-aimed for Today.
+   * Birth longitudes and houses stay untouched; the civil date, sunrise and
+   * greeting come from the effective place. Current state.profile wins over
+   * chart.profile so a name/place-only edit cannot leave stale metadata in the
+   * memoised chart. */
+  function chartAtTodayPlace(c) {
+    const coords = todayCoords();
+    return Object.assign({}, c, {
+      profile: Object.assign({}, c.profile || {}, state.profile, {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        utcOffsetMinutes: coords.utcOffsetMinutes,
+        place: coords.label,
+        zoneId: coords.fromBirth ? (state.profile.zoneId || '') : '',
+        autoDst: coords.fromBirth ? state.profile.autoDst : false
+      })
+    });
+  }
+
+  /** Cache key for cards whose output includes the effective place's label or
+   * the active profile's display name. Computation caches can still use the
+   * smaller profileKey; these view caches must not reuse stale labels. */
+  function todayViewKey() {
+    return JSON.stringify([
+      profileKey(state.profile), localToday(), todayPlaceKey(),
+      state.profile.name || '', state.profile.place || '', todayCoords().label || ''
+    ]);
+  }
   state.todayPlace = loadTodayPlace();
 
   /** The local civil date at the effective place's offset — the date the sky is computed for. */
@@ -353,12 +391,12 @@
   function grahanData(c) {
     const p = state.profile;
     const w = grahanPlace();
-    const key = [profileKey(p), w.latitude, w.longitude, w.zoneId, todayLocal()].join('|');
+    const key = [profileKey(p), w.latitude, w.longitude, w.zoneId, localToday()].join('|');
     if (!state.grahan || state.grahan.key !== key) {
       let value = null, error = null;
       try {
         // from yesterday, so an eclipse that is under way today stays listed
-        const fromMs = Date.parse(todayLocal() + 'T00:00:00Z') - 86400000;
+        const fromMs = Date.parse(localToday() + 'T00:00:00Z') - 86400000;
         value = GRAHAN.forPlace({ fromMs, months: 24, latitude: w.latitude, longitude: w.longitude, ayanamsa: p.ayanamsa, chart: c });
       } catch (err) { error = err; }
       state.grahan = { key, value, error };
@@ -422,11 +460,14 @@
     return state.udu.data;
   }
 
-  /** Today's full panchang for the profile's place, recomputed when the date changes. */
+  /** Today's full panchang at the effective place (current place when set),
+   * using that place's civil date rather than the device's UTC date. */
   function panchangToday() {
-    const key = [todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa].join('|');
+    const coords = todayCoords();
+    const date = localToday();
+    const key = [date, coords.latitude, coords.longitude, coords.utcOffsetMinutes, state.profile.ayanamsa, coords.label].join('|');
     if (!state.panchang || state.panchang.key !== key) {
-      state.panchang = { key, data: PAN.panchangDay(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa, Date.now()) };
+      state.panchang = { key, data: PAN.panchangDay(date, coords.latitude, coords.longitude, coords.utcOffsetMinutes, state.profile.ayanamsa, Date.now()) };
     }
     return state.panchang.data;
   }
@@ -560,6 +601,13 @@
    * form or a button, so nothing else would notice the chart changing.
    */
   function invalidateChartDerived() {
+    // This is also used by backup import and wipe, which replace the active
+    // profile without going through activateProfile(). Clear the chart and
+    // Today views here as well: profileKey deliberately excludes display
+    // metadata such as name, place and birth-time certainty.
+    invalidateTodayViews();
+    chartCache = null;
+    lastGood = null;
     state.reading = null;
     state.determinismOk = null;
     state.auditResult = null;
@@ -610,11 +658,17 @@
   function displayChart(c) {
     if (!state.varga || state.varga === 'D1') return { view: c, varga: null };
     const v = G.vargaChart(c, state.varga);
+    // The renderer needs the selected division's ascendant as well as its
+    // houses and grahas. Leaving the natal ascendant/longitudes in place made
+    // sign-fixed layouts mark the wrong Lagna and made the wheel emit NaN.
     const view = Object.assign({}, c, {
       houses: v.houses,
+      planets: v.planets,
       byName: v.byName,
+      ascendant: v.ascendant,
+      ascendantSign: v.ascendantSign,
       ascendantSignName: v.ascendantSignName,
-      ascendantDegreeInSign: c.ascendantDegreeInSign
+      ascendantDegreeInSign: v.ascendantDegreeInSign
     });
     return { view, varga: v };
   }
@@ -991,24 +1045,16 @@
   }
 
   function todayData(c) {
-    const coords = todayCoords();
-    const key = [profileKey(state.profile), localToday(), todayPlaceKey()].join('|');
+    const key = todayViewKey();
     if (state.today && state.today.key === key) return state.today.value;
     let value = null, error = null;
     try {
       // A shallow view of the natal chart measured at the *effective* place:
       // houses from Moon/Lagna are birth facts and must not move, but the
       // panchang (sunrise, tithi at sunrise, Rahu Kaal) is a fact about
-      // where today is being lived. brief() reads place/offset/coords from
-      // chart.profile, so the clone carries today's place there only.
-      // The changed-since window is measured from the last visit, not from
-      // yesterday, when one is known.
-      const view = Object.assign({}, c, {
-        profile: Object.assign({}, c.profile || state.profile, {
-          latitude: coords.latitude, longitude: coords.longitude,
-          utcOffsetMinutes: coords.utcOffsetMinutes, place: coords.label
-        })
-      });
+      // where today is being lived. The changed-since window is measured from
+      // the last visit, not from yesterday, when one is known.
+      const view = chartAtTodayPlace(c);
       value = TD.brief(view, Date.now(), state.lastVisitMs);
       value.phase = TD.moonPhaseAt(Date.now(), c.ayanamsaSystem || state.profile.ayanamsa);
       try { value.dashaNow = dashaData().vimsottari.path; } catch (err) { value.dashaNow = null; }
@@ -1018,12 +1064,13 @@
     return value;
   }
 
-  /** Daily briefing (tara bala, moon phase, day numbers, dasha) — cached per day. */
+  /** Daily briefing (tara bala, moon phase, day numbers, dasha) — cached per
+   * effective civil day and place, with the same place-aware profile as Today. */
   function dailyData(c) {
-    const key = [profileKey(state.profile), localToday()].join('|');
+    const key = todayViewKey();
     if (state.daily && state.daily.key === key) return state.daily.value;
     let value = null, error = null;
-    try { value = DAILY.briefing(c, Date.now()); }
+    try { value = DAILY.briefing(chartAtTodayPlace(c), Date.now()); }
     catch (err) { error = err; }
     state.daily = { key, value, error };
     return value;
@@ -1190,10 +1237,11 @@
     const tl = d.timeline.summary;
     const next = nextDates(c)[0];
     const sade = (t.labels || []).find(l => String(l.id || '').startsWith('sade-sati'));
+    const nowMin = GL.localMinutes(Date.now(), todayOffset());
+    const beforeSunrise = day && isFinite(day.sunriseMin) && nowMin < day.sunriseMin;
+    const noCurrentSlot = day && day.polar ? 'polar day/night' : beforeSunrise ? 'before sunrise' : 'not running';
     const rahuNow = (() => {
       if (!day || !day.kaal || !day.kaal.rahu) return '—';
-      const mins = Number(state.profile.utcOffsetMinutes) || 0;
-      const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes() + mins;
       const r = day.kaal.rahu;
       return nowMin >= r.startMin && nowMin < r.endMin ? `now (${r.start}–${r.end})` : `${r.start}–${r.end}`;
     })();
@@ -1202,8 +1250,8 @@
       <div class="glance-grid">
         <div class="glance"><div class="glance-k">Tara Bala</div><div class="glance-v">${esc(tara.deva)} ${esc(tara.name)} <span class="pill ${tara.group === 'favourable' ? 'teal' : tara.group === 'unfavourable' ? 'danger' : 'gold'}">${esc(tara.group)}</span></div><div class="glance-s">${esc(tara.todayNakshatra)} from janma ${esc(tara.janmaNakshatra)}</div></div>
         <div class="glance"><div class="glance-k">Dasha now</div><div class="glance-v">${esc(d.dasha.maha)} › ${esc(d.dasha.antara)}</div><div class="glance-s">antara to ${esc(tl.antaraEndDate || '—')}</div></div>
-        <div class="glance"><div class="glance-k">Choghadiya now</div><div class="glance-v">${chog ? esc(chog.deva) + ' ' + esc(chog.name) : '—'}</div><div class="glance-s">${chog ? esc(chog.start) + '–' + esc(chog.end) : 'polar day/night'}</div></div>
-        <div class="glance"><div class="glance-k">Hora now</div><div class="glance-v">${hora ? esc(hora.lord) : '—'}</div><div class="glance-s">${hora ? esc(hora.start) + '–' + esc(hora.end) : '—'}</div></div>
+        <div class="glance"><div class="glance-k">Choghadiya now</div><div class="glance-v">${chog ? esc(chog.deva) + ' ' + esc(chog.name) : '—'}</div><div class="glance-s">${chog ? esc(chog.start) + '–' + esc(chog.end) : esc(noCurrentSlot)}</div></div>
+        <div class="glance"><div class="glance-k">Hora now</div><div class="glance-v">${hora ? esc(hora.lord) : '—'}</div><div class="glance-s">${hora ? esc(hora.start) + '–' + esc(hora.end) : esc(noCurrentSlot)}</div></div>
         <div class="glance"><div class="glance-k">Rahu Kaal</div><div class="glance-v num">${esc(rahuNow)}</div><div class="glance-s">today, this place</div></div>
         <div class="glance"><div class="glance-k">Next contact</div><div class="glance-v num">${next ? esc(next.date) : '—'}</div><div class="glance-s">${next ? esc(next.text) : 'none in 2 months'}</div></div>
       </div>
@@ -1484,9 +1532,10 @@
 
   /** The full receipt for one window: every factor, and the sky re-read at its edges. */
   function whenReceiptSheet(w, v) {
+    const coords = todayCoords();
     const at = ms => {
       const jd = E.julianDay(ms);
-      const asc = E.ascendantLongitude(jd, state.profile.latitude, state.profile.longitude, state.profile.ayanamsa);
+      const asc = E.ascendantLongitude(jd, coords.latitude, coords.longitude, state.profile.ayanamsa);
       return `${E.SIGNS[Math.floor(asc / 30) % 12].name} ${(asc % 30).toFixed(2)}°`;
     };
     const rows = w.factors.map(f => `<div class="kv"><span class="k">${esc(f.label)}</span>
@@ -1531,13 +1580,14 @@
    */
   function whenDaySheet(w, v) {
     const purpose = WHEN.PURPOSES[v.purpose];
-    const p = PAN.panchangDay(w.date, state.profile.latitude, state.profile.longitude,
-      state.profile.utcOffsetMinutes, state.profile.ayanamsa);
+    const coords = todayCoords();
+    const p = PAN.panchangDay(w.date, coords.latitude, coords.longitude,
+      coords.utcOffsetMinutes, state.profile.ayanamsa);
     const runs = VIV.lagnaRuns(w.date, {
-      latitude: state.profile.latitude, longitude: state.profile.longitude,
-      utcOffsetMinutes: state.profile.utcOffsetMinutes, ayanamsa: state.profile.ayanamsa
+      latitude: coords.latitude, longitude: coords.longitude,
+      utcOffsetMinutes: coords.utcOffsetMinutes, ayanamsa: state.profile.ayanamsa
     });
-    const dayStart = WHEN.midnightUtc(w.date, state.profile.utcOffsetMinutes);
+    const dayStart = WHEN.midnightUtc(w.date, coords.utcOffsetMinutes);
     const ctx = { dayStartMs: dayStart, ayanamsa: state.profile.ayanamsa };
     const kaals = [p.kaal.rahu, p.kaal.gulika, p.kaal.yamaganda].filter(Boolean);
     const chog = [...(p.choghadiya.day || [])];
@@ -1600,7 +1650,7 @@
       </div>`).join('');
     openSheet(`
       <div class="sheet-head"><h2>Why not another minute?</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
-      <p class="small muted">${esc(w.date)} at ${esc(state.profile.place)}. The rising sign changes every couple of hours, the Moon changes nakshatra once a day, the Choghadiya slot changes every eighth of the daylight and Rahu Kaal moves with sunrise — so the same day offers a handful of usable intervals and refuses the rest. Every interval below is constant on all four answers, and the one the desk offered is marked.</p>
+      <p class="small muted">${esc(w.date)} at ${esc(coords.label)}. The rising sign changes every couple of hours, the Moon changes nakshatra once a day, the Choghadiya slot changes every eighth of the daylight and Rahu Kaal moves with sunrise — so the same day offers a handful of usable intervals and refuses the rest. Every interval below is constant on all four answers, and the one the desk offered is marked.</p>
       <div class="card" style="margin-top:10px">${body || '<p class="small muted">No rising-sign run could be computed for this day.</p>'}</div>
       <p class="tiny muted">Sunrise ${esc(p.sunrise || '—')} · sunset ${esc(p.sunset || '—')} · Rahu Kaal ${esc(p.rahuKaal || '—')}. A window ends where a screen stops holding, which is why it can end before the lagna does.</p>
     `);
@@ -2299,7 +2349,7 @@
       if (!day || !day.kaal || !day.kaal.rahu || day.polar) return null;
       const win = day.kaal.rahu;
       const nowMin = GL.localMinutes(Date.now(), todayOffset());
-      const startMs = Date.parse(todayLocal() + 'T00:00:00Z') - todayOffset() * 60000 + win.startMin * 60000;
+      const startMs = Date.parse(localToday() + 'T00:00:00Z') - todayOffset() * 60000 + win.startMin * 60000;
       return { atMs: startMs, endAtMs: startMs + (win.endMin - win.startMin) * 60000,
                start: win.start, end: win.end, running: GL.todayWindows(day, nowMin).inRahuKaal };
     } catch (err) { return null; }
@@ -2661,13 +2711,19 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     } catch (err) { namaPill = ''; }
     const y = yogaData(c);
     const sens = sensitivityData();
-    const sel = c.houses[state.selectedHouse - 1];
+    // The inspector belongs to the chart being drawn, not always to D1.
+    // Varga grahas carry sign/part degrees rather than natal formattedDegree
+    // and dignity fields, so format those two display-only fields here.
+    const chartView = dsp.view;
+    const sel = chartView.houses[state.selectedHouse - 1] || chartView.houses[0];
     const selPlanets = sel.planets.length
       ? sel.planets.map(n => {
-          const pl = c.byName[n];
-          return `<div class="kv"><span class="v"><button class="planet-btn" type="button" data-action="planet" data-value="${esc(n)}" aria-label="Inspect ${esc(n)}">${esc(n)}</button>${pl.retrograde ? ' ℞' : ''} · ${pl.dignity}</span><span class="k num">${pl.signName} ${pl.formattedDegree}</span></div>`;
+          const pl = chartView.byName[n];
+          const degree = pl.formattedDegree || `${Number(pl.degreeInSign || 0).toFixed(2)}°`;
+          const dignity = pl.dignity ? ` · ${pl.dignity}` : '';
+          return `<div class="kv"><span class="v"><button class="planet-btn" type="button" data-action="planet" data-value="${esc(n)}" aria-label="Inspect ${esc(n)}">${esc(n)}</button>${pl.retrograde ? ' ℞' : ''}${esc(dignity)}</span><span class="k num">${esc(pl.signName)} ${esc(degree)}</span></div>`;
         }).join('')
-      : '<p class="small muted">No graha in this house. Its lord is ' + sel.lord + '.</p>';
+      : '<p class="small muted">No graha in this house. Its lord is ' + esc(sel.lord) + '.</p>';
 
     return `
       <div class="section-title">जन्म विवरण · Birth profile</div>
@@ -4036,7 +4092,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${esc(p.sunrise)} / ${esc(p.sunset)}</span></div>
           <div class="kv"><span class="k">Day length</span><span class="v num">${Math.floor(p.dayLengthMinutes / 60)}h ${p.dayLengthMinutes % 60}m</span></div>
         </div>
-        <p class="tiny muted" style="margin-top:8px">Five limbs at local sunrise for ${esc(state.profile.place || 'this place')}. Everything free — no "unlock the muhurat" step.</p>
+        <p class="tiny muted" style="margin-top:8px">Five limbs at local sunrise for ${esc(todayCoords().label || 'this place')}. Everything free — no "unlock the muhurat" step.</p>
       </div>
 
       <div class="card">
@@ -4934,7 +4990,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   }
 
   function viewMore() {
-    const c = safeChart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
+    const c = safeChart();
     const now = Date.now();
     const cur = E.dashaAt(c.dasha, now);
     const dd = dashaData();
@@ -5160,10 +5216,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     state.profileId = id || null;
     state.profileFallback = null;
     L.saveProfile(plainProfile);
-    state.today = null; state.next = null; state.calendar = null; state.numerology = null;
+    state.next = null; state.numerology = null;
     clearReadingState();
     invalidateChartDerived();
-    lastGood = null;
   }
 
   /** The "Your kundlis" manager: list, switch, edit, copy, delete, add. */

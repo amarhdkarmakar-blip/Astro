@@ -19,7 +19,8 @@ try {
 
 const ROOT = path.join(__dirname, '..', 'www');
 
-function boot() {
+function boot(opts) {
+  opts = opts || {};
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const assets = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
   const errors = [];
@@ -28,7 +29,19 @@ function boot() {
   vc.on('error', (...a) => errors.push(a.join(' ')));
   const dom = new JSDOM(html, { url: 'http://localhost:8080/', runScripts: 'outside-only', virtualConsole: vc });
   const { window } = dom;
+  if (opts.now != null) {
+    const NativeDate = window.Date;
+    const fixed = Number(opts.now);
+    window.Date = class extends NativeDate {
+      constructor(...args) { super(...(args.length ? args : [fixed])); }
+      static now() { return fixed; }
+    };
+  }
   window.confirm = () => true;
+  if (opts.storedProfile) window.localStorage.setItem('satya.profile.v1', JSON.stringify(opts.storedProfile));
+  if (opts.storage) for (const [key, value] of Object.entries(opts.storage)) {
+    window.localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+  }
   if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
   if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {};
   for (const f of assets) window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
@@ -97,6 +110,42 @@ if (JSDOM) {
     click('[data-action="close-sheet"]');
     click(doc.querySelector('[data-action="when-maps-date"]'));
     assert.match(doc.getElementById('sheet').textContent, /Why not another minute/, 'the day sheet opens');
+    assert.deepEqual(errors, []);
+  });
+
+  test('when UI: receipts and day sheets use the same current place as the search', () => {
+    const profile = {
+      name: 'Aarav', birthDateTime: '1996-05-14T06:35', place: 'Bhubaneswar',
+      latitude: 20.2961, longitude: 85.8245, utcOffsetMinutes: 330,
+      zoneId: 'Asia/Kolkata', autoDst: true, ayanamsa: 'Lahiri', birthTimeCertainty: 'Exact'
+    };
+    const current = { label: 'New York (current)', latitude: 40.7128, longitude: -74.006, utcOffsetMinutes: -300 };
+    const { window, doc, click, errors } = boot({
+      now: Date.UTC(2027, 0, 2, 11, 30), storedProfile: profile,
+      storage: { 'satya.todayPlace.v1': current }
+    });
+    click('.tab[data-tab="more"]');
+    click([...doc.querySelectorAll('[data-action="when-horizon"]')].find(b => /3 months/.test(b.textContent)));
+    click('[data-action="when-find"]');
+    const receiptButton = doc.querySelector('[data-action="when-receipt"]');
+    assert.ok(receiptButton, 'the fixture has a window to inspect');
+    click(receiptButton);
+    const E = window.SatyaEphemeris;
+    const expectedAsc = (hour, minute) => {
+      const ms = Date.UTC(2027, 0, 4, hour, minute);
+      const asc = E.ascendantLongitude(E.julianDay(ms), current.latitude, current.longitude, 'Lahiri');
+      return `${E.SIGNS[Math.floor(asc / 30) % 12].name} ${(asc % 30).toFixed(2)}°`;
+    };
+    const receipt = doc.getElementById('sheet').textContent;
+    assert.match(receipt, /2027-01-04/);
+    assert.ok(receipt.includes(expectedAsc(12, 21)), 'start ascendant is re-read at New York coordinates');
+    assert.ok(receipt.includes(expectedAsc(13, 4)), 'end ascendant is re-read at New York coordinates');
+    click('[data-action="close-sheet"]');
+    click(doc.querySelector('[data-action="when-maps-date"]'));
+    const day = doc.getElementById('sheet').textContent;
+    assert.match(day, /2027-01-04 at New York \(current\)/);
+    assert.match(day, /Sunrise 07:20 · sunset 16:42 · Rahu Kaal 08:30 – 09:41/);
+    assert.doesNotMatch(day, /NaN|undefined/);
     assert.deepEqual(errors, []);
   });
 
