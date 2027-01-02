@@ -52,6 +52,10 @@
   const DICT = {
     /* ---- section titles */
     'अष्टकवर्ग · Ashtakavarga': { hi: 'अष्टकवर्ग', od: 'ଅଷ୍ଟକବର୍ଗ' },
+    'उपग्रह · Shadow points (upagrahas)': { hi: 'उपग्रह', od: 'ଉପଗ୍ରହ' },
+    'विशेष लग्न · Special lagnas': { hi: 'विशेष लग्न', od: 'ବିଶେଷ ଲଗ୍ନ' },
+    'गोचर बल · Transit bindus (Ashtakavarga gochara)': { hi: 'गोचर बल', od: 'ଗୋଚର ବଳ' },
+    'चन्द्र लग्न · Chandra Lagna — the Moon as first house': { hi: 'चन्द्र लग्न', od: 'ଚନ୍ଦ୍ର ଲଗ୍ନ' },
     'आपका डेटा · Your data': { hi: 'आपका डेटा', od: 'ଆପଣଙ୍କ ତଥ୍ୟ' },
     'उडु दशा · Nakshatra dashas': { hi: 'उडु दशा', od: 'ଉଡୁ ଦଶା' },
     'गोचर · Transits & Sade Sati': { hi: 'गोचर', od: 'ଗୋଚର' },
@@ -185,6 +189,10 @@
     "Partner's birth details": { hi: 'साथी का जन्म विवरण', od: 'ସାଥୀଙ୍କ ଜନ୍ମ ବିବରଣୀ' },
     'Resolution note': { hi: 'संकल्प टिप्पणी', od: 'ସଂକଳ୍ପ ଟିପ୍ପଣୀ' },
     'Sarvashtakavarga by house': { hi: 'भाव-वार सर्वाष्टकवर्ग', od: 'ଭାବ ଅନୁସାରେ ସର୍ବାଷ୍ଟକବର୍ଗ' },
+    'The eleven calculated points': { hi: 'ग्यारह गणना किए गए बिंदु', od: 'ଗଣନା କରାଯାଇଥିବା ଏଗାରଟି ବିନ୍ଦୁ' },
+    'Five more doors on one chart': { hi: 'एक कुंडली, पाँच और दरवाज़े', od: 'ଗୋଟିଏ କୁଣ୍ଡଳୀ, ଆଉ ପାଞ୍ଚ ଦ୍ୱାର' },
+    'Fixed to the Sun': { hi: 'सूर्य से निर्धारित', od: 'ସୂର୍ଯ୍ୟ ସହ ସଂଯୁକ୍ତ' },
+    'Cut from the day itself': { hi: 'दिन से विभाजित', od: 'ଦିନରୁ ବିଭାଜିତ' },
     'Sade Sati': { hi: 'साढ़े साती', od: 'ସାଢ଼େ ସାତୀ' },
 
     /* ---- buttons and switch labels */
