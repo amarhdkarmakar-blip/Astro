@@ -8,13 +8,13 @@
 2. **No fear, no remedies.** Never monetise anxiety through curses, doshas, gemstones or pujas.
 3. **Determinism over persona.** The same birth data, ayanamsa, topic and date produce the same interpretation every time. An LLM may only narrate a rule engine's structured output — never invent chart facts.
 4. **Show the working.** Every statement links to chart facts and a classical rule ID.
-5. **Falsifiability.** Every reading produces timestamped claims with a date window, resolved by the user in a Prediction Ledger.
+5. **Falsifiability without invented certainty.** Interpretive claims carry a classical window but are never presented as guaranteed events. Users can define a separate reading plan — one action, observable evidence and a review date — and record what actually happened. Personal plans never inflate astrology accuracy.
 6. **On-device privacy.** Birth date/time/location and chat history are the most sensitive PII an app can hold. No account, no ads, no network calls, one-tap erase.
 
 ## Core loops
 - **Utility loop:** birth profile → D1/D9 chart → Panchang/dasha → daily return without a purchase.
 - **Daily loop:** measured briefing → optional private check-in → streak/history, with no account or purchase.
-- **Evidence loop:** topic → rule-cited reading → "Verify determinism" → save claims to Ledger.
+- **Evidence loop:** topic → rule-cited reading → "Verify determinism" → optionally define an observable reading plan → save claims and/or plan to Ledger.
 - **Accountability loop:** date window passes → user confirms/refutes → accuracy scorecard + rule-level track record.
 - **Acquisition wedge:** paste any competitor's reading into Reading Audit → shareable transparency report.
 
@@ -49,7 +49,7 @@ The principles above are unchanged; this is what actually ships against them.
 | Matching | Ashtakoota (36 gunas) with per-koota evidence and manglik, then a chart overlay: cross-aspects with orbs, house overlays both ways, shared mahadasha clock, no invented score; plus composite and Davison relationship charts |
 | Divination | Prashna with a ±5-minute stability check, muhurta search over 45 days, 30-festival calendar computed from tithi |
 | Eclipses | Every solar and lunar eclipse for two years where you are (the 📍 current place set on Today, else the birth place): type (partial / annular / total / hybrid / penumbral), local sparsha–moksha contacts, share of the Sun covered, visibility against the real horizon, sutak as a cited ritual convention (only where visible, never for penumbral, no health claim), sidereal sign and nakshatra, and the house from Moon and Lagna. Measured against an independent library: the same 230 eclipses 2000–2050, greatest eclipse within 21 s |
-| Reading | Rule-cited reading engine, Prediction Ledger with resolution, Reading Audit (0–100 manipulation score), birth-time sensitivity |
+| Reading | Rule-cited reading engine with classical windows labelled interpretive, separate user-owned reading plans (action + observable evidence + review date), Prediction Ledger with resolution, Reading Audit (0–100 manipulation score), birth-time sensitivity |
 | Derived views | Natal, 9th harmonic (= navamsa, verified), draconic, secondary progressions including the ascendant, and true solar arc — each with its formula printed and its own hash |
 | Time ahead | The next 12 months as dated receipts: Saturn/Jupiter/Mars/Rahu/Ketu contacts with Lagna, Moon and Sun (conjunct, opposite, square) plus slow-graha sign ingresses, each bisected to the second, printed with the natal degree touched and ℞ where measured, capped by a determinism hash, and exportable as a hand-written RFC 5545 calendar file with stable UIDs so re-exporting updates instead of duplicating. Each row also names the Vimshottari period running at that instant and is marked *activated* only with a printed reason |
 | People & places | Family kundlis: a saved-chart collection (add / switch / copy / delete) behind the original active-profile mirror, migrated automatically from single-profile installs; claims tagged with their kundli; a searchable city atlas in the birth form; and an optional on-device "current place" that re-aims the Today panchang/sky/calendar without touching the birth profile |
