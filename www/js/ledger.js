@@ -86,7 +86,7 @@
     // a new kind of stored personal data must never hide behind a second path.
     [PROFILE_KEY, PARTNER_KEY, KEY, JOURNAL_KEY, INTENTIONS_KEY,
      'satya.profiles.v1', 'satya.activeProfileId.v1', 'satya.todayPlace.v1',
-     'satya.rashiSign.v1', 'satya.rashiBasis.v1'].forEach(k => localStorage.removeItem(k));
+     'satya.rashiSign.v1', 'satya.rashiBasis.v1', 'satya.reminders.v1'].forEach(k => localStorage.removeItem(k));
     return true;
   }
 

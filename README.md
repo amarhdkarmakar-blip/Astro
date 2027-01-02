@@ -98,6 +98,20 @@ Incumbents win two moments: the visitor with **no birth details handy**, and the
 All of it is covered by new suites (`tests/dayplanner.test.js`, rashifal 1.2 cases, and jsdom click-throughs for the sign tiles, planner lenses, calendar export, Ctrl+K landings and the welcome's third door) on top of the 1.1.0 coverage.
 
 ---
+
+## New in 1.3.3 — reminders and voice (merged on top of 1.3.2)
+
+Main landed its own janma-akshara naming table (`js/namakshara.js`) while this work was in review, so this release keeps that as the canonical naming feature and adds the two remaining pieces:
+
+| Incumbent product | Satya answer |
+|---|---|
+| Push notifications that manufacture dread on a timer | **सूचना · Reminders** (Today): dated, sourced, computed on-device — the next Vimshottari antardasha (60 days) and mahadasha (your horizon) boundaries, ledger windows closing or due, Rahu Kaal at your place today, and the next exact transit contacts and slow-graha ingresses. Optional browser notifications fire once per item, ever, each carrying its rule; there is no push service to buy (new `js/reminders.js`) |
+| Voice chat with a persona, metered by the minute | **Ask by voice**: speak the question into the same box you type in, listen back free. Where the browser has no speech recognition the button simply says so; where it does, the disclosure that the browser's speech service may process the audio is printed next to the button — Satya itself stores and sends nothing (new `js/voice.js`) |
+
+Plus one repair the philosophy required: `tests/sky.test.js` crashed a bare clone (`Cannot find module 'astronomia'`) instead of skipping like every other dependency-guarded suite — fixed, so `npm test` is green with no install at all. New suites cover reminder horizons/dedupe/notify-once ids and voice transcript rules, with jsdom click-throughs of the toggles, the microphone (fake recogniser) and erase-all owning the new key.
+
+---
+
 ## New in 1.1.0 — closing the last gaps the incumbents actually win on
 
 The engine already out-computed the big apps; what they still won on was the **first sixty seconds** and **shareability**. 1.1.0 closes those — merging the parallel family-kundlis / Find-anything work that landed on `main` (PR #13) with the glance, windows, timeline and share-card work from this branch — still with no ads, no meter and no invented predictions:
@@ -418,6 +432,7 @@ npm test           # node --test tests/*.test.js
 - [x] Six languages: English, Hindi, Odia, Tamil, Telugu, Bengali — with the review gap stated openly
 - [x] Observable reading plans: user-defined action, success evidence and review date, tracked separately from astrology accuracy and included in backup/erase
 - [x] Finish pass: motion with reduced-motion respect, keyboard and screen-reader support, contrast modes, 44 px targets
+- [x] Reminders: dated, sourced, on-device — dasha boundaries, closing/due ledger windows, Rahu Kaal today, exact contacts and ingresses, with once-per-item optional notifications and no push service
 - [x] The year ahead: every Saturn/Jupiter/Mars/Rahu/Ketu contact to your Lagna, Moon and Sun bisected to the second, plus sign ingresses — the free, re-derivable counterpart to a paid yearly horoscope
 - [x] Year-ahead calendar export: a hand-written RFC 5545 .ics with stable UIDs, so the dates land in the phone's calendar and stay there across re-exports
 - [x] All the regional chart layouts — North, South, East Indian (Bengali/Odia) and a sidereal wheel with aspect chords — from one geometry module, with the fixed/moving convention stated on each
@@ -429,7 +444,7 @@ npm test           # node --test tests/*.test.js
 - [ ] The other eleven languages AstroSage ships (Marathi, Gujarati, Kannada, Malayalam, Assamese, …)
 - [x] Illustration where it carries information: the drawn Moon tonight, the dasha life-timeline and the designed share card (pure SVG from the computed chart — no stock art)
 - [ ] Fair, transparent monetisation (flat ₹99/month or ₹19/question, instant refunds) — deliberately not implemented in this open build
-- [x] Read readings aloud on-device (system speech in the UI language) — voice *input* still open
+- [x] Read readings aloud on-device (system speech in the UI language), and ask by voice where the browser offers recognition — with the off-device disclosure printed by the button
 - [x] The homecoming experience — native Android 12+ splash, in-app fade splash, first-run welcome with the three vows, Today hero (greeting, long date, CSS diya), shareable receipt images carrying the determinism hash / ledger reference, marigold celebration
 - [ ] Shared, consent-based accuracy benchmark across expert astrologers
 

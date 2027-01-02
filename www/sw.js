@@ -1,5 +1,5 @@
 /* Satya service worker — network-first so updates land, cache as offline fallback. */
-const CACHE = 'satya-v50';
+const CACHE = 'satya-v51';
 const ASSETS = [
   './', './index.html', './css/styles.css',
   './js/vendor/astro-data.js', './js/vendor/precise.js', './js/vargas.js',
@@ -23,8 +23,7 @@ const ASSETS = [
   './js/skydome.js', './js/evidence.js',
   './js/upagrahas.js', './js/speciallagna.js', './js/app.js',
   './icon.svg', './icon-180.png', './icon-192.png',
-  './icon-512.png', './manifest.webmanifest',
-];
+  './icon-512.png', './manifest.webmanifest', './js/reminders.js', './js/voice.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
