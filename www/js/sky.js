@@ -360,7 +360,7 @@
   return {
     BODIES, PHASES, DAY, AU_KM, EARTH_RADIUS_KM,
     mod, angleDelta, hash, checkLocation, offsetAt, localInfo,
-    bodyPosition, equatorial, horizontal, phaseAt, elongationAt, snapshot,
+    bodyPosition, equatorial, horizontalFromVector, horizontal, phaseAt, elongationAt, snapshot,
     nextPhases, nextMoonEvents, moonHorizonSignal, toICS,
     icsStamp, icsEscape, fold
   };

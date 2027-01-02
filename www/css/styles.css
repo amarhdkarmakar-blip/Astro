@@ -1975,3 +1975,11 @@ details summary { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .sky-dome { transition: none; }
 }
+
+/* ── Sky dome (आकाश मंडल) and Ask question receipt ─────────────────────── */
+.dome-wrap { display: flex; justify-content: center; margin: 10px auto 4px; max-width: 360px; }
+.dome-svg { width: 100%; height: auto; display: block; border-radius: 50%; box-shadow: 0 0 0 1px rgba(216,179,106,.22), 0 10px 30px rgba(0,0,0,.35); }
+.dome-list { margin: 8px 0 8px 18px; padding: 0; line-height: 1.6; }
+.dome-list li { margin: 2px 0; }
+[data-intent] code { font-size: 11px; padding: 1px 5px; border-radius: 5px; background: rgba(0,0,0,.18); }
+@media (prefers-reduced-motion: reduce) { .dome-svg * { transition: none !important; animation: none !important; } }

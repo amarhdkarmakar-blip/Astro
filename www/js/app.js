@@ -52,6 +52,8 @@
   const DTL = window.SatyaDashaTimeline; // drawn dasha life-timeline
   const SHC = window.SatyaShareCard;   // shareable kundli card (SVG -> PNG)
   const GUIDE = window.SatyaAskGuide;  // ask in your own words: timing/decision router + explanation
+  const ZENDOME = window.SatyaDome;     // zenith-centred sky dome, same ephemeris as the kundli
+  const INTENT = window.SatyaIntent;    // deterministic question router with receipts
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
   const SKYM = window.SatyaSkyMap;     // offline all-sky chart: real stars, constellations, ecliptic
   const CALIB = window.SatyaCalibration; // Wilson/binomial/Brier grading of the ledger + sealed dossiers
@@ -2321,6 +2323,27 @@
     </div>`;
   }
 
+  /** The sky dome for the Sky Lab moment, with natal grahas overlaid when a chart exists. */
+  function skyDomeCard(at) {
+    if (!ZENDOME) return '';
+    let natal = null;
+    try { const c = safeChart(); if (c && c.byName) natal = c; } catch (err) { natal = null; }
+    let d = null;
+    try { d = ZENDOME.dome(at, labLocation(), { natal, size: 340 }); } catch (err) { return ''; }
+    const lines = d.bodies.map(b => `<li><strong>${esc(b.name)}</strong> <span class="muted">${esc(b.deva)}</span> · ${b.aboveHorizon ? `${b.altitude.toFixed(0)}° above at ${esc(b.compass)}` : 'below the horizon'}${b.meanNode ? ' <span class="muted tiny">(mean node)</span>' : ''}</li>`).join('');
+    return `
+      <div class="card">
+        <div class="card-head"><h2>आकाश मंडल · Sky dome</h2><span class="pill teal">computed</span></div>
+        <p class="small muted">Looking up from ${esc(d.location.place)}: North at top, East at left. Dashed rings and dim dots are below the horizon. ${natal ? 'Diamonds show your birth-time grahas, projected onto today\'s sky.' : 'Add a birth chart to overlay your natal grahas.'}</p>
+        <div class="dome-wrap">${ZENDOME.svg(d, { showNatal: !!natal })}</div>
+        <details class="small" style="margin-top:8px"><summary>Positions and method</summary>
+          <ul class="dome-list">${lines}</ul>
+          <p class="tiny muted">${d.notes.map(esc).join(' ')}</p>
+          <p class="tiny muted">Dome hash <code>${esc(d.determinismHash)}</code> · Sun rise/set: ${(() => { const r = ZENDOME.riseSet(at, labLocation(), 'Sun'); return (r.rise ? esc(r.rise.local.time) : '—') + ' / ' + (r.set ? esc(r.set.local.time) : '—'); })()}</p>
+        </details>
+      </div>`;
+  }
+
   function viewSky() {
     const d = labData();
     if (!d) return computeError('आकाश प्रयोगशाला · Sky Lab', state.lab && state.lab.error);
@@ -2357,6 +2380,7 @@
 
       ${domeCard(safeChart(), s)}
 
+      ${skyDomeCard(s.at)}
       <div class="card">
         <div class="card-head"><h2>Measure a different moment</h2><span class="pill">your place</span></div>
         <div class="row wrap">
@@ -3528,6 +3552,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       state.question = inp.value;
     }
 
+    // Question receipt: the deterministic bilingual router records how the words
+    // were read, the matched terms and the dated timeframe it anchored to.
+    const intent = INTENT ? INTENT.parse(state.question, { topics: [state.topic], at: Date.now() }) : null;
+    state.intent = intent;
+
     const route = currentAskRoute(state.question);
     const manual = !!(state.topicManual || state.topicLocked);
     const guide = GUIDE && state.question.trim()
@@ -3542,7 +3571,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ? qaParsed.topic : null;
     const guideTopic = !manual && !routedTopic && !qaTopic && guide && guide.topic && V.TOPICS[guide.topic]
       ? guide.topic : null;
-    const fallbackTopic = routedTopic || qaTopic || guideTopic || (manual && V.TOPICS[state.topic] ? state.topic : null);
+    const intentTopic = intent && intent.source === 'question' && V.TOPICS[intent.primaryTopic]
+      ? intent.primaryTopic : null;
+    const fallbackTopic = routedTopic || qaTopic || guideTopic || intentTopic || (manual && V.TOPICS[state.topic] ? state.topic : null);
     let plan = Q.parse(state.question, questionOpts(fallbackTopic));
 
     if (!plan.refusal && !plan.invalidDate) {
@@ -3809,6 +3840,18 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${g.timing ? ` <span class="pill gold num">${g.year ? 'timing · ' + esc(g.year) : 'timing question'}</span>` : ''}
         ${g.alternatives && g.alternatives.length ? `<div class="tiny" style="margin-top:3px">Also possible: ${g.alternatives.map(a => esc((GUIDE && GUIDE.TOPIC_LABELS[a]) || topicLabel(a))).join(' · ')}</div>` : ''}
       </div>` : '';
+    const it = state.intent;
+    const receipt = it ? `
+      <div class="card ${it.refused ? 'gold' : 'teal'}" data-intent="${esc(it.source)}">
+        <div class="card-head"><h2>${it.refused ? 'Not answered by the chart' : 'How your question was read'}</h2><span class="pill">receipt ${esc(it.hash)}</span></div>
+        <p class="small">${esc(it.explanation)}</p>
+        ${it.refused ? `<p class="small muted" style="margin-top:8px">${esc(it.alternative)}</p>` : `
+        <div class="row wrap tiny muted" style="margin-top:8px">
+          ${it.matched.length ? `<span>Matched: ${it.matched.slice(0, 6).map(m => `<code>${esc(m.term)}</code>`).join(' ')}</span>` : ''}
+          <span>Timeframe: <strong class="num">${esc(it.timeframe.label)}</strong>${it.timeframe.explicit ? ` (${esc(it.timeframe.start)} → ${esc(it.timeframe.end)})` : ''}</span>
+        </div>
+        ${it.timeframe.explicit ? '<p class="tiny muted" style="margin-top:6px">The claim windows below still come from your dasha periods; your stated timeframe is recorded in the receipt for you to compare against.</p>' : ''}`}
+      </div>` : '';
     const r = state.reading;
     const parse = state.questionParse || parseQuestion('');
     // A "when" question puts the dated dasha-window claim first — the same
@@ -3883,6 +3926,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       <div id="askPlanPreview">${livePlan && !r ? planPreviewCard(livePlan) : ''}</div>
       ${parseReceiptHtml(parse)}
       ${prashnaCard(state.prashna)}
+      ${receipt}
       ${readingHtml}
       <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Medical, legal and guaranteed-investment questions are refused rather than answered from a chart. Nothing here predicts a guaranteed event or recommends paid remedies.</div>
     `;
