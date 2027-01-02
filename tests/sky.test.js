@@ -1,11 +1,13 @@
 /* Sky Lab: independent Meeus checks, horizon crossings, DST and calendar output. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-// astronomia is a dev dependency, used by exactly one test as an independent
-// Meeus reference. `npm test` on a bare clone must skip that comparison, not
-// crash the whole file before any test runs.
+// astronomia is a dev dependency used only by the independent Meeus check.
+// On a bare clone (no npm install) that one check must skip, not fail the
+// whole suite — the same split the jsdom UI tests use. Every other test
+// here runs on the bare clone.
 let A = null;
 try { A = require('astronomia'); } catch { A = null; }
+const skyTest = (name, fn) => test(name, A ? undefined : { skip: 'astronomia not installed — run npm install' }, fn);
 const E = require('../www/js/ephemeris.js');
 const PLACES = require('../www/js/places.js');
 const SKY = require('../www/js/sky.js');
@@ -40,7 +42,7 @@ test('sky: a snapshot is deterministic, finite and location-aware', () => {
   assert.throws(() => SKY.snapshot(START, { latitude: 999, longitude: 0 }), /Latitude/);
 });
 
-test('sky: solved Moon phases agree with the independent Meeus chapter 49 implementation', { skip: A ? false : 'astronomia not installed — run npm install' }, () => {
+skyTest('sky: solved Moon phases agree with the independent Meeus chapter 49 implementation', () => {
   const events = SKY.nextPhases(START, CUTTACK, 8);
   assert.equal(events.length, 8);
   const fn = { new: 'newMoon', first: 'first', full: 'full', last: 'last' };

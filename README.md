@@ -4,11 +4,11 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
-## New in 1.2.0 — the edition that tells you *when*, for **you**
+## New in 1.2.2 — the edition that tells you *when*, for **you**
 
-Every astrology app sells auspicious dates, and almost every one of them sells the **same** dates to everyone — because a panchang is a fact about a place and a day, not about a person. 1.2.0 answers the harder question, `when should *you* do it`, and adds the voice input the roadmap had left open. Still no ads, no meter, no invented prediction:
+Every astrology app sells auspicious dates, and almost every one of them sells the **same** dates to everyone — because a panchang is a fact about a place and a day, not about a person. 1.2.2 answers the harder question, `when should *you* do it`, and adds the voice input the roadmap had left open. Still no ads, no meter, no invented prediction:
 
-| Incumbent strength | Satya 1.2.0 answer |
+| Incumbent strength | Satya 1.2.2 answer |
 |---|---|
 | "Shubh muhurat" date lists that are identical for the whole country, often behind a paywall | **कब · The When desk** (new `js/when.js`): ten undertakings (marriage, house entry, a venture, travel, study/exam, land, a vehicle, an interview, treatment, naming), scanned day by day and then **minute by minute**. Six screens decide — the act's nakshatra list, its tithi classes, its weekdays, a preferred **rising sign holding a benefic at that minute** (computed for your latitude), clear of Rahu Kaal / Gulika / Yamaganda inside a favourable Choghadiya, and finally **the Moon's nakshatra at that minute counted from your own janma nakshatra** — Vipat, Pratyari and Vadha are refused, and a window is *cut* where the Moon changes nakshatra so one tara holds across its whole length |
 | The same list for every customer | **It is personal, and that is measurable**: the janma tara comes from the active kundli's Moon and the ranking reads its running **mahadasha/antardasha** against the act's karakas, so two kundlis searching the same year share **zero** of their top eight windows (a test asserts exactly that) |
@@ -24,7 +24,47 @@ Every astrology app sells auspicious dates, and almost every one of them sells t
 | `subtract()` read the panchang's kaal windows by truthiness, so it picked up the **clock string** (`start: "14:36"`) instead of `startMin`; `isFinite("14:36")` is false, the cut was skipped, and a window could be printed **inside Rahu Kaal** while a `rejects` list said otherwise | The numeric field is chosen **by type**, not by truthiness, and a test re-derives every returned window against that day's own kaal windows |
 | Whole-minute printing rounded a window's end up, so a window could be shown ending **0.05 minutes inside** Rahu Kaal — a boundary no human would see and no receipt would explain | Starts are ceiled and ends floored, so the printed interval always lies strictly inside the computed one; the tara and dasha are then read at the printed minute |
 
-The whole suite is now **454 tests** (`npm test`), all green, including the new `tests/when.test.js`, `tests/when-ui.test.js`, `tests/voice.test.js` and `tests/voice-ui.test.js`, and every earlier suite. A bare clone is green too: the one Meeus-reference test that needed `astronomia` now skips with a message instead of failing the file before its first assertion.
+The whole suite is now **495 tests** (`npm test`), all green, including the new `tests/when.test.js`, `tests/when-ui.test.js`, `tests/voice.test.js` and `tests/voice-ui.test.js`, and every earlier suite. Merging this onto `main` also repaired two `tests/ui.test.js` assertions that still described the pre-1.2.1 two-mini-chart overlay: they now assert the single sidereal wheel and its aspect chords, so `main` is green with this release.
+
+---
+
+## New in 1.2.1 — synastry wheels
+
+1.2.1 draws what 1.2.0 computed: the Match tab's overlay, composite and Davison charts are now real sidereal wheels (see the last row of the 1.2.0 table below), with cross-aspect chords graded by orb.
+
+---
+
+## New in 1.2.0 — better than every astrology app, on the things users actually do daily
+
+The engine already out-computed the incumbents; 1.1.0 fixed the first sixty seconds. 1.2.0 attacks the three things people do every day — *open it, ask it something, share it* — without surrendering a single principle (no meter, no invented prose, no fear):
+
+| Incumbent habit | Satya 1.2.0 answer |
+|---|---|
+| Chat personas bill by the minute and answer differently every time | **Ask in your own words** (`js/askguide.js`): type “Should I change jobs this year?”, “Kab milega paisa?”, “मुझे नौकरी कब मिलेगी?” and Satya routes it to the right houses with a deterministic, hash-pinned classifier — then *shows its working* (“Read as Career — you said “change jobs”; this is a timing question”) before the same rule engine as tapping the topic by hand answers. Unclear questions route nowhere instead of guessing; a manual topic tap always overrides, and says so. Same words → same reading, every time |
+| A daily paragraph, identical for a twelfth of the country | **आज का क्रम · Today, in order**: one measured checklist at the top of Today — check-in/streak, due ledger claims, the next good choghadiya window (or Rahu Kaal actually running), the next exact dated contact, the running dasha — each row opening the card that proves it. Plus a **live sky pill in the top bar** (☾ Moon sign · tithi · Rahu-Kaal-now) refreshed on every render from the same cache as Today |
+| Compatibility locked behind a paywall screenshot | **Compatibility share card** (`matchCardSvg` in `js/sharecard.js`): the exact Match result — total/36, verdict, all eight kootas with points, both Moons, both Manglik labels *verbatim* (including “undetermined”) — as a 1080×1350 picture carrying the match receipt hash, with a copy-as-text receipt beside it. No unlock step |
+| Two mini-charts side by side, contacts as text | **Synastry wheels** (`synastryWheel` in `js/charts.js`): the overlay is now one sidereal wheel — native grahas on the inner ring, partner's outside, both counted from the native lagna on the left — with the tightest cross-aspects drawn as chords whose strength encodes the orb (every orb still printed in the list below). Composite and Davison draw as full sidereal wheels too, aspects computed from their own longitudes. Still no invented score |
+| A long birth form, and “unknown time” buried in help text | **One-tap birthplaces** (Cuttack, Bhubaneswar, Kolkata, …) fill place, coordinates and time zone in the profile sheet, and an explicit **“I don't know my birth time”** toggle disables the time field and sets certainty to Unknown — the uncertainty stays visible everywhere, as always |
+
+All of it is covered by new suites in `tests/leapfrog.test.js` (routing determinism, boundary matching, router ≡ hand-picked topic, card escaping, and jsdom click-throughs of Today-in-order, the ask flow with override, popular-place chips and the match share sheet). The full suite is green (`npm test`), and `tests/sky.test.js` now skips its one independent-library check cleanly on a bare clone instead of failing the suite.
+
+---
+
+---
+
+## New in 1.2.0 — a self-verifying engine and a real sky dome
+
+The two things no astrology app does: **grade its own accuracy honestly**, and **independently check dated astronomical claims**. Both ship offline, on device, with no meter, no account and no network.
+
+| What other apps do | Satya 1.2.0 |
+|---|---|
+| "100% accurate" from one lucky prediction | **प्रमाण · Evidence Lab**: every accuracy figure now carries a **95% Wilson interval**, a **Jeffreys-prior Bayesian shrunk estimate** and an **evidence grade** (No data → Well tested). One confirmation reads 75% shrunk with a 20.7–100% interval — never a settled verdict. Confidence labels are checked against real outcomes (are "Moderate" claims actually more often right than "Low–moderate"?), and every cited rule gets its own interval (new `js/evidence.js`) |
+| Dated claims ("Saturn conjunct your Moon on 14 July 2027") are prose to be believed | **आकाश साक्षी · Sky Witness**: paste any dated contact or ingress — from Satya or a printed almanac — and a **second, independently written solver** (6-hour scan, 250 ms bisection) re-derives the exact instant, the offset in days and the separation in degrees, stamped with its own hash. "Audit all 12 months" cross-checks every Year Ahead date against the first solver (1-day scan, 500 ms bisection); all agree within 82 ms. Interpretive claims are **never** auto-confirmed — outcomes remain a human decision in the ledger |
+| Decorative star backgrounds | **खगोल गुम्बद · Sky Dome**: a horizon-accurate azimuthal-equidistant planetarium drawn from the same topocentric VSOP87/ELP-2000 coordinates as Sky Lab — Sun, Moon with its measured phase, naked-eye planets, the ecliptic above and below the horizon, daylight/twilight/night sky, 3-hour scrub, and **your natal house cusps plotted on tonight's ecliptic** (new `js/skydome.js`) |
+
+Checked by its own arithmetic, projection, astronomy-agreement and jsdom click-through suites, all green under `npm test` alongside the rest of the app.
+
+---
 
 ---
 
@@ -85,7 +125,7 @@ The engine was never the bottleneck — finding and reading its output was. Four
 3. **Derived charts — one sky, five ways of looking at it** — the birth chart plus the four classical derivations, each shown as a formula on the card rather than a mood: **the 9th harmonic** (every longitude × 9 — which *is* the navamsa, and the test proves it against the varga engine, two different roads to the same sign), **draconic** (measured from the true node, so Rahu sits exactly on 0° Aries and every separation is preserved), **secondary progressions** (a day for a year — the chart cast for birth + one day per year lived, ascendant included instead of frozen) and **solar arc** (the progressed Sun's actual advance applied to every graha, not a flat 1°/year guess). Each view recomputes dignity, houses, nakshatras and retrogrades from the transformed longitudes and prints its own hash, so a derived chart can never quietly pretend to be the natal one.
 
 4. **Explainable Ask** — 5 life topics (Career, Marriage, Finance, Home, Mind & wellbeing); each reading is assembled from explicit computed rules with `BPHS-*` citations, an honest confidence cap (never "certain"), a checkable date window derived from Vimshottari dasha, and a **"Verify determinism"** button that re-runs the engine and compares output hashes.
-5. **Prediction Ledger** — save claims, confirm or refute them when the window passes, see overall, per-topic **and per-rule** accuracy (the rule-level track record shows which cited classical rule is actually holding up), add notes, export/import JSON, or wipe everything.
+5. **Prediction Ledger & Evidence Lab** — save claims, confirm or refute them when the window passes, see overall, per-topic **and per-rule** accuracy with Wilson 95% intervals, shrunk estimates, evidence grades and confidence calibration, independently measure dated astronomical claims in the **Sky Witness**, add notes, export/import JSON, or wipe everything.
 6. **Reading Audit** — paste a reading from another app or astrologer; flags fear framing, remedy/spend pressure, urgency pressure, karmic blame, unsupported certainty and vagueness, and cross-checks named planets — in **any of the six interface languages** — against your real chart placements, with its own determinism hash.
 7. **Full panchang & muhurta** — the five limbs (tithi with %, vara, nakshatra + pada, nitya yoga, karana) at local sunrise, then the day's usable timing: **Choghadiya day and night** with the current slot highlighted, **planetary Hora** (24), **Rahu Kaal / Gulika / Yamaganda** and **Abhijit** — all derived from *this place's* sunrise and sunset, all free.
 8. **Transits, Sade Sati and the annual chart** — every graha's transit house from your Lagna and from your Moon, Saturn/Jupiter special phases, **Sade Sati windows with the actual ingress dates** (computed, bisected to the day), and **Varshphal**: the solar return chart with Muntha and year lord, reproducible to under an arcsecond.
@@ -226,7 +266,8 @@ www/                     # Single source of truth for the UI + engine (offline-c
   js/report.js           # Self-contained printable kundli document
   js/glance.js           # 30-second summary + Moon phase + right-now hora/choghadiya/kaal windows
   js/dasha-timeline.js   # drawn 120-year Vimshottari life-timeline (SVG)
-  js/sharecard.js        # designed 1080x1350 kundli share card (SVG -> PNG)
+  js/sharecard.js        # designed 1080x1350 kundli + compatibility share cards (SVG -> PNG)
+  js/askguide.js         # ask in your own words: deterministic question router (pure)
   js/vedic.js            # 18 explicit, rule-cited interpretation rules +
                          # Reading Audit heuristics + determinism hash
   js/ledger.js           # Local-first prediction ledger & scorecard

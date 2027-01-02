@@ -328,7 +328,11 @@ if (JSDOM) {
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.match(screen(), /Relationship chart/);
     const text = screen();
-    assert.match(text, /side by side/);
+    // 1.2.1 replaced the two mini-charts with one sidereal wheel; the caption
+    // states what is drawn rather than the old "side by side".
+    assert.match(text, /One wheel, two skies/);
+    assert.equal(doc.querySelectorAll('.chart-wrap svg').length, 1, 'the overlay is one wheel, not two charts');
+    assert.ok(doc.querySelectorAll('.chart-wrap svg .aspect').length >= 1, 'cross-aspects are drawn as chords');
     click('[data-action="overlay-kind"][data-value="composite"]');
     assert.match(screen(), /midpoints/);
     assert.match(screen(), /Hash [0-9a-f]{8}/);
@@ -389,9 +393,11 @@ if (JSDOM) {
       'The shared clock', 'shared days', 'What this does not say', 'No total is printed on purpose']) {
       assert.ok(text.includes(need), 'missing: ' + need);
     }
-    // both people's charts are drawn, side by side, and neither is tappable
-    const svgs = doc.querySelectorAll('.chart-wrap svg, .card svg');
-    assert.ok(svgs.length >= 2, 'two charts drawn');
+    // both people's charts are drawn on one wheel and none of it is tappable
+    const wheel = doc.querySelector('.chart-wrap svg');
+    assert.ok(wheel, 'the overlay wheel is drawn');
+    assert.ok(wheel.querySelectorAll('.aspect').length >= 1, 'cross-aspects are drawn as chords');
+    assert.match(wheel.textContent, /ascendant on the left/, 'the wheel says which way it is counted');
     // the overlay charts must not steal the house-selection interaction
     const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
     assert.equal(selector.length, 0, 'no house taps inside the overlay');
