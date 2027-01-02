@@ -6,6 +6,9 @@ Two different products solving the same job. This document compares **your app (
 
 ---
 
+
+> **1.2.0 update (Jan 2027):** the rows below gain three Satya answers incumbents cannot copy without giving up their meter — *ask in your own words* (deterministic routing that shows how it understood you, then the citation engine answers), *Today, in order* plus a live sky pill (sequenced measured facts instead of a same-for-everyone daily paragraph), and a *compatibility share card* carrying the match hash and the Manglik wording verbatim, “undetermined” included. Onboarding also gains one-tap birthplaces and an explicit unknown-birth-time toggle.
+
 ## 1. The one-line difference
 
 | | AstroSage Kundli | Satya |

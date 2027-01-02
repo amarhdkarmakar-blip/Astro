@@ -328,7 +328,10 @@ if (JSDOM) {
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.match(screen(), /Relationship chart/);
     const text = screen();
-    assert.match(text, /side by side/);
+    // 1.2 changed this card from two side-by-side charts to one overlay wheel;
+    // the card says which frame it is in.
+    assert.match(text, /two skies, one wheel/);
+    assert.match(text, /one wheel/i);
     click('[data-action="overlay-kind"][data-value="composite"]');
     assert.match(screen(), /midpoints/);
     assert.match(screen(), /Hash [0-9a-f]{8}/);
@@ -389,9 +392,16 @@ if (JSDOM) {
       'The shared clock', 'shared days', 'What this does not say', 'No total is printed on purpose']) {
       assert.ok(text.includes(need), 'missing: ' + need);
     }
-    // both people's charts are drawn, side by side, and neither is tappable
-    const svgs = doc.querySelectorAll('.chart-wrap svg, .card svg');
-    assert.ok(svgs.length >= 2, 'two charts drawn');
+    // Both people are drawn as ONE overlay wheel (1.2): native inside, partner
+    // outside, cross-aspects as chords. It must not be tappable.
+    const wheels = [...doc.querySelectorAll('.chart-wrap svg')];
+    assert.equal(wheels.length, 1, 'one overlay wheel, not two separate charts');
+    assert.match(wheels[0].getAttribute('aria-label') || '', /overlay wheel/);
+    assert.ok(wheels[0].querySelectorAll('.aspect').length > 0, 'cross-aspect chords are drawn');
+    const legend = doc.querySelector('.syn-legend');
+    assert.ok(legend, 'the wheel names both people');
+    assert.match(legend.textContent, /Aarav/);
+    assert.match(legend.textContent, /Priya/);
     // the overlay charts must not steal the house-selection interaction
     const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
     assert.equal(selector.length, 0, 'no house taps inside the overlay');
