@@ -42,6 +42,7 @@
   const GL = window.SatyaGlance;       // 30-second summary, moon phase, right-now windows
   const DTL = window.SatyaDashaTimeline; // drawn dasha life-timeline
   const SHC = window.SatyaShareCard;   // shareable kundli card (SVG -> PNG)
+  const GUIDE = window.SatyaAskGuide;  // ask in your own words: timing/decision router + explanation
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
   const SHARE = window.SatyaShare;    // shareable receipt images
   const PETALS = window.SatyaPetals;  // marigold burst on a saved birth
@@ -157,6 +158,9 @@
     learnCat: 'all',
     checkinMood: null,
     checkinNote: null,
+    askGuide: null,          // last "understand my question" routing result
+    askGuideText: '',        // the exact text that result was computed from
+    topicManual: false,      // user tapped a topic chip after routing (override wins)
     daily: null,
     domeOverlay: true,
     witnessText: '',
@@ -930,6 +934,52 @@
     return value;
   }
 
+  /**
+   * "Today, in order" — the measured checklist at the top of Today. Every row
+   * is a fact already computed elsewhere on this screen (check-in streak,
+   * due ledger windows, the next good choghadiya, the next exact contact,
+   * the running dasha); the card only sequences them and links to the card
+   * that shows the working. It sequences the day; it does not foretell it.
+   */
+  function todayOrderCard(t, due, next, chain) {
+    const today = localToday();
+    const entry = L.journalFor(today);
+    const streak = L.streak(today);
+    let nextGood = null;
+    try {
+      const day = panchangToday();
+      if (day) {
+        const w = GL.todayWindows(day, GL.localMinutes(Date.now(), todayOffset()));
+        if (w) nextGood = w.nextGood;
+      }
+    } catch (err) { nextGood = null; }
+    const live = t.live || {};
+    const maha = (chain || [])[0] || null;
+    const row = (iconTxt, label, value, actionAttrs) =>
+      `<button class="order-row" type="button" ${actionAttrs}><span class="order-ico" aria-hidden="true">${iconTxt}</span><span class="order-main"><strong>${esc(label)}</strong><span class="tiny muted">${value}</span></span><span class="order-go" aria-hidden="true">→</span></button>`;
+    return `<div class="card jump-target" id="today-order" tabindex="-1">
+      <div class="card-head"><h2>आज का क्रम · Today, in order</h2><span class="pill gold num">${esc(live.localTime || '')}</span></div>
+      ${entry
+        ? row('✓', 'Checked in', `${esc(entry.mood)} · ${streak ? streak + '-day streak' : 'today logged'}`, 'data-action="jump" data-value="today-checkin"')
+        : row('○', 'Check in — one word', streak ? `${streak}-day streak going — keep it measured` : 'No streak yet. One word a day, on this device only.', 'data-action="jump" data-value="today-checkin"')}
+      ${due.length
+        ? row('⚖', `${due.length} ledger claim${due.length === 1 ? '' : 's'} due`, 'Their checkable windows have passed — confirm or refute what actually happened.', 'data-action="goto" data-tab="ledger" data-filter="due"')
+        : row('⚖', 'Ledger — nothing due', 'No claim is waiting on an outcome.', 'data-action="goto" data-tab="ledger"')}
+      ${live.rahuKaalActive
+        ? row('☷', 'Rahu Kaal is running now', `${esc(live.rahuKaal || '')} at this place — a classical clock division, measured.`, 'data-action="jump" data-value="today-live"')
+        : nextGood
+          ? row('☷', `Next good window: ${nextGood.name}`, `${esc(nextGood.when || 'today')} ${esc(nextGood.start)}–${esc(nextGood.end)} (${esc(nextGood.quality || '')})`, 'data-action="jump" data-value="today-live"')
+          : row('☷', 'Windows for today', 'See the running hora and choghadiya, measured at this place.', 'data-action="jump" data-value="today-live"')}
+      ${next.length
+        ? row('◆', 'Next exact contact', `${esc(next[0].date)} · ${esc(next[0].text)}`, 'data-action="goto" data-tab="more" data-target="more-year"')
+        : row('◆', 'Next exact contact', 'None in the next two months — the full year is in Year ahead.', 'data-action="goto" data-tab="more" data-target="more-year"')}
+      ${maha
+        ? row('☾', `Running: ${maha.lord}`, `${(chain || []).slice(0, 2).map(x => esc(x.lord)).join(' › ')} · mahadasha ends ${esc(fmtDateMs(maha.end))}`, 'data-action="jump" data-value="today-live"')
+        : row('☾', 'Running dasha', 'See the measured dasha for this instant.', 'data-action="jump" data-value="today-live"')}
+      <p class="tiny muted" style="margin-top:7px">Sequenced facts, not a forecast: each row opens the card that shows its working and its rule.</p>
+    </div>`;
+  }
+
   function dailyGlanceCard(c, t, d) {
     if (!d) return computeError('दैनिक सार · Your day at a glance', state.daily && state.daily.error);
     const day = panchangToday();
@@ -1648,7 +1698,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Overview'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Overview'], ['today-order', 'In order'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
@@ -1727,6 +1777,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <p class="hero-footnote">${esc(weekdayName)} · ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa · Nothing on this screen is a forecast.${state.todayPlace ? ' The panchang and calendar follow your current place; natal houses still use your birth place and time.' : ''}</p>
       </div>
 
+      ${todayOrderCard(t, due, next, chain)}
       ${glanceCard(c, t)}
       ${liveCard}
       ${dailyGlanceCard(c, t, d)}
@@ -2014,6 +2065,32 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     return value;
   }
 
+  const SYN_RING_A = '#8C2D22';   // native chart, inner ring (maroon)
+  const SYN_RING_B = '#1F4E6B';   // partner chart, outer ring (deep blue)
+  /** The two-chart overlay wheel: native inside, partner outside, the
+   *  tightest cross-aspects as chords (orb printed in the list below). */
+  function synWheelSvg(c, b, s) {
+    const ring = (chart, color) => ({
+      color,
+      planets: SYN.GRAHAS.filter(n => chart.byName[n]).map(n => ({
+        abbr: ABBR[n] || n, longitude: chart.byName[n].longitude, retrograde: !!chart.byName[n].retrograde
+      }))
+    });
+    const shownChords = s.cross.pairs.slice(0, 24);
+    const svg = C.synastryWheel({
+      ascendant: c.ascendant,
+      title: `${state.profile.name || 'Native'} × ${(state.partner && state.partner.name) || 'Partner'} — overlay wheel, ascendant on the left`,
+      ascLabel: 'लग्न ' + c.ascendantDegreeInSign.toFixed(1) + '°',
+      signShorts: E.SIGNS.map(x => x.short),
+      houseLabels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(devaNum),
+      rings: [ring(c, SYN_RING_A), ring(b, SYN_RING_B)],
+      chords: shownChords.map(p => ({
+        aLon: c.byName[p.aGraha].longitude, bLon: b.byName[p.bGraha].longitude, key: p.key, orb: p.orb
+      }))
+    });
+    return { svg, shown: shownChords.length, total: s.cross.pairs.length };
+  }
+
   function synastryCard(c) {
     const data = synastryData(c);
     if (!data) return '';
@@ -2035,11 +2112,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const dav = relKind === 'davison' ? SYN.davison(c, b) : null;
     const rel = comp || dav;
     const relCard = `<div class="card">
-        <div class="card-head"><h2>Relationship chart</h2><span class="pill">${esc(relKind === 'composite' ? 'midpoints' : relKind === 'davison' ? 'a real sky' : 'side by side')}</span></div>
+        <div class="card-head"><h2>Relationship chart</h2><span class="pill">${esc(relKind === 'composite' ? 'midpoints' : relKind === 'davison' ? 'a real sky' : 'two skies, one wheel')}</span></div>
         <div class="row wrap" style="gap:6px;margin-bottom:10px">
           ${[['overlay', 'Overlay'], ['composite', 'Composite'], ['davison', 'Davison']].map(([k, label]) => `<button class="btn sm ${relKind === k ? 'primary' : ''}" data-action="overlay-kind" data-value="${k}" aria-pressed="${relKind === k}">${esc(label)}</button>`).join('')}
         </div>
-        ${rel ? `<div class="chart-wrap">${chartSvg(rel.chart, { interactive: false })}</div>
+        ${rel ? `<div class="chart-wrap">${chartSvg(rel.chart, { style: 'wheel', interactive: false })}</div>
           <p class="tiny muted" style="margin-top:8px">${esc(rel.note)}</p>
           <div class="row between wrap" style="margin-top:6px">
             <span class="tiny muted">${relKind === 'davison'
@@ -2047,20 +2124,23 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
               : 'Lagna ' + esc(rel.chart.ascendantSignName) + ' ' + rel.chart.ascendantDegreeInSign.toFixed(2) + '\u00b0'}</span>
             <span class="tiny muted num">Hash <code>${esc(rel.determinismHash)}</code></span>
           </div>`
-          : `<p class="small muted">The overlay is shown above: both charts side by side, with the cross-aspects between them. Choose <strong>Composite</strong> for the midpoint chart, or <strong>Davison</strong> for a real chart cast at the time–space midpoint of the two births.</p>`}
+          : `<p class="small muted">The overlay is shown above: both charts on one wheel \u2014 yours inside, theirs outside \u2014 with the cross-aspects drawn as chords and printed with their orbs below. Choose <strong>Composite</strong> for the midpoint chart, or <strong>Davison</strong> for a real chart cast at the time–space midpoint of the two births.</p>`}
       </div>`;
 
     const overlayRows = s.overlay.aInB.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
     const overlayBack = s.overlay.bInA.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
+    const wheel = synWheelSvg(c, b, s);
     return `
       <div class="section-title">आकृति मिलान \u00b7 Chart overlay</div>
       <div class="card">
         <div class="card-head"><h2>Two charts, read against each other</h2>
           <span class="pill gold">${s.cross.total} cross-contacts</span></div>
-        <div class="grid2" style="gap:10px">
-          <div><div class="tiny muted" style="margin-bottom:4px">${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna</div>${chartSvg(c, { style: 'north', rotate: 1, interactive: false })}</div>
-          <div><div class="tiny muted" style="margin-bottom:4px">${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna</div>${chartSvg(b, { style: 'north', rotate: 1, interactive: false })}</div>
+        <div class="chart-wrap">${wheel.svg}</div>
+        <div class="syn-legend" aria-label="Wheel legend">
+          <span><span class="syn-dot" style="background:${SYN_RING_A}"></span>${esc(state.profile.name || 'You')} \u2014 ${esc(c.ascendantSignName)} lagna (inner)</span>
+          <span><span class="syn-dot" style="background:${SYN_RING_B}"></span>${esc((state.partner && state.partner.name) || 'Partner')} \u2014 ${esc(E.SIGNS[b.ascendantSign].name)} lagna (outer)</span>
         </div>
+        <p class="tiny muted" style="margin-top:5px">One wheel, two skies: your grahas inside, theirs outside, counted from your lagna on the left. Chords are the cross-aspects below \u2014 the tighter the orb, the stronger the line (${wheel.shown} of ${wheel.total} drawn). A graha nudged along its ring to avoid a collision still sits in its true sign.</p>
         <p class="tiny muted" style="margin-top:9px">${counts || 'No major cross-aspects within orb.'}</p>
         ${pairRows || '<p class="small muted">No contacts inside the orbs. That is a result too, not an error.</p>'}
         ${s.cross.pairs.length > 14 ? `<p class="tiny muted">Showing the 14 tightest of ${s.cross.pairs.length}; the rest are wider.</p>` : ''}
@@ -2137,7 +2217,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
             ${r.manglik.girl.provisional ? `<div class="tiny" style="margin-top:5px"><strong>${esc(r.girl.name)}</strong> — ${esc(r.manglik.girl.note)}</div>` : ''}
           </div>` : ''}
         ${r.weak.length ? `<p class="tiny muted" style="margin-top:9px">Weakest kootas to actually discuss: ${r.weak.map(esc).join(', ')}.</p>` : ''}
-        <p class="tiny muted" style="margin-top:6px">Matching hash <code>${r.determinismHash}</code> · same inputs always give ${r.total}/36.</p>
+        <div class="row wrap" style="margin-top:10px">
+          <button class="btn sm primary" type="button" data-action="match-share">Share compatibility card</button>
+          <button class="btn sm" type="button" data-action="match-copy">Copy match receipt</button>
+        </div>
+        <p class="tiny muted" style="margin-top:6px">Matching hash <code>${r.determinismHash}</code> · same inputs always give ${r.total}/36. The card carries this hash — and the Manglik wording exactly as computed, including “undetermined”.</p>
       </div>
       ${kootaTable}
       ${r ? synastryCard(safeChart()) : ''}
@@ -2321,9 +2405,24 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   function viewAsk() {
     const liveRoute = ASK.route(state.question || '');
     const topics = Object.entries(V.TOPICS).map(([k, t]) =>
-      `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}">${esc(t.label)}</button>`).join('');
-    const quick = (QUICK_ASK[state.topic] || []).map(q =>
+      `<button class="btn sm ${state.topic === k ? 'primary' : ''}" data-action="topic" data-value="${k}" aria-pressed="${state.topic === k ? 'true' : 'false'}">${esc(t.label)}</button>`).join('');
+    // Follow-ups come from the router module when present (same strings the
+    // quick-ask chips always carried), so Ask has one source of truth.
+    const followUps = QUICK_ASK[state.topic] || (GUIDE && GUIDE.followUps(state.topic)) || [];
+    const quick = followUps.map(q =>
       `<button class="btn sm ghost" type="button" data-action="quick-ask" data-value="${esc(q)}">${esc(q)}</button>`).join('');
+    // "Understand my question" box: shown after routing, or after the user
+    // overrode the routed topic by hand. It only ever reports the router's
+    // own classification — the reading engine is untouched by it.
+    const g = state.askGuide;
+    const guideStale = g && g.topic && state.topicManual && state.topic !== g.topic;
+    const guideHtml = g ? `<div class="evidence ask-guide" role="status" style="margin-top:10px">
+        <strong>${guideStale ? 'You overrode the routed topic.' : 'How Satya understood you:'}</strong>
+        ${esc(GUIDE ? GUIDE.explain(g) : '')}
+        ${guideStale ? ` Routed topic was <strong>${esc(g.topicLabel)}</strong>; generating will use <strong>${esc(V.TOPICS[state.topic] ? V.TOPICS[state.topic].label : state.topic)}</strong>.` : ''}
+        ${g.timing ? ` <span class="pill gold num">${g.year ? 'timing · ' + esc(g.year) : 'timing question'}</span>` : ''}
+        ${g.alternatives && g.alternatives.length ? `<div class="tiny" style="margin-top:3px">Also possible: ${g.alternatives.map(a => esc(GUIDE.TOPIC_LABELS[a] || a)).join(' · ')}</div>` : ''}
+      </div>` : '';
     const r = state.reading;
     const readingHtml = r ? `
       <div class="section-title">फलादेश · Your evidence-backed reading</div>
@@ -2346,6 +2445,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       <div class="row wrap" style="margin-top:10px">
         <button class="btn primary grow" data-action="save-claims">Save ${r.claims.length} claims to Ledger</button>
         <button class="btn" data-action="listen-reading">🔊 Listen</button>
+        <button class="btn" data-action="copy-reading">Copy reading</button>
         <button class="btn" data-action="verify-determinism">Verify determinism</button>
       </div>
       ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
@@ -2358,11 +2458,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       <div class="section-title">प्रश्न · Ask your chart</div>
       <div class="card gold jump-target" id="ask-top" tabindex="-1">
         <h1>Ask anything. Show your working.</h1>
-        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. Type a real question — a job, a visa, a baby, a court case — and a deterministic rule engine routes it to the classical area it belongs to, then reads your chart and prints the evidence.</p>
-        <label class="field" style="margin-top:12px"><span>Your question</span>
-          <textarea id="questionInput" placeholder="e.g. “Will I get a visa this year?”">${esc(state.question)}</textarea></label>
+        <p class="small muted" style="margin-top:5px">No AI persona, no per-minute timer, no vague mystique. Type your question as you would say it — a job, a visa, a baby, a court case — Satya routes it to the classical area it belongs to, shows you how it understood you, then a deterministic rule engine reads your chart and prints the evidence.</p>
+        <label class="field" style="margin-top:12px"><span>Ask in your own words</span>
+          <textarea id="questionInput" placeholder="e.g. “Should I change jobs this year?”, “Will I get a visa?”, “Kab milega paisa?”">${esc(state.question)}</textarea></label>
         <div id="askRouteLive" style="margin-top:6px">${askRouteHtml(liveRoute)}</div>
-        <div class="row wrap" style="margin-top:10px">${topics}</div>
+        <div class="row wrap" style="margin-top:8px">
+          <button class="btn grow" type="button" data-action="understand-ask">Understand my question first</button>
+        </div>
+        ${guideHtml}
+        <div class="tiny muted" style="margin-top:10px">Topic (tap to override the routed one):</div>
+        <div class="row wrap" style="margin-top:5px">${topics}</div>
         <div class="row wrap" style="margin-top:8px">${quick}</div>
         <button class="btn primary block" data-action="generate" style="margin-top:12px">Generate evidence-backed reading</button>
         <div class="row wrap" style="margin-top:9px">
@@ -3457,6 +3562,26 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${sections.map(([key, label, html]) => `<section id="more-${key}" tabindex="-1" data-label="${esc(label.toLowerCase())}">${html}</section>`).join('')}`;
   }
 
+  /**
+   * The live sky pill in the top bar: tonight's Moon sign, today's tithi,
+   * and Rahu Kaal only when it is actually running this minute. One tap
+   * lands on Today. It reads the same cached todayData every other card
+   * uses — no second computation, and it hides itself rather than guess.
+   */
+  function updateLiveSkyPill() {
+    const pill = document.getElementById('liveSkyPill');
+    if (!pill) return;
+    try {
+      const t = todayData(safeChart());
+      if (!t || !t.moon) { pill.style.display = 'none'; return; }
+      const live = t.live || {};
+      const rahu = live.rahuKaalActive ? ' · Rahu Kaal now' : '';
+      pill.textContent = `☾ ${t.moon.signName} · ${(t.panchang && t.panchang.tithi) || '—'}${rahu}`;
+      pill.style.display = '';
+      pill.setAttribute('aria-label', `Today: Moon in ${t.moon.signName}, tithi ${t.panchang && t.panchang.tithi}${live.rahuKaalActive ? ', Rahu Kaal running now' : ''}`);
+    } catch (err) { pill.style.display = 'none'; }
+  }
+
   function render() {
     const views = { today: viewToday, chart: viewChart, match: viewMatch, ask: viewAsk, ledger: viewLedger, audit: viewAudit, sky: viewSky, more: viewMore };
     const screen = document.getElementById('screen');
@@ -3497,6 +3622,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     // The screen is rebuilt in English every time; the language layer swaps the
     // chrome afterwards, so a new card is translated the moment it appears.
     I18N.apply(document);
+    updateLiveSkyPill();
   }
 
   /**
@@ -3568,8 +3694,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <label class="field"><span>Name</span><input name="name" value="${esc(p.name)}" required maxlength="40"></label>
         <div class="grid2">
           <label class="field"><span>Birth date</span><input name="date" type="date" value="${esc((p.birthDateTime || '').slice(0, 10))}" required></label>
-          <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}"></label>
+          <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${p.birthTimeCertainty === 'Unknown' ? '' : esc((p.birthDateTime || '').slice(11, 16) || '12:00')}" ${p.birthTimeCertainty === 'Unknown' ? 'disabled' : ''}></label>
         </div>
+        <label class="field checkbox-row"><input type="checkbox" id="unknownTime" ${p.birthTimeCertainty === 'Unknown' ? 'checked' : ''}> <span>I don't know my birth time — mark it <strong>Unknown</strong> (12:00 placeholder) and keep the uncertainty visible in every reading</span></label>
+        <div class="tiny muted" style="margin-top:8px">Popular birthplaces — one tap fills place, coordinates and time zone:</div>
+        <div class="row wrap" style="margin:5px 0 8px">${['Cuttack', 'Bhubaneswar', 'Kolkata', 'Delhi', 'Mumbai', 'Chennai', 'Bengaluru', 'Hyderabad', 'Patna', 'Jaipur'].filter(n => PLACES.some(([pn]) => pn === n)).map(n => `<button class="btn sm ghost" type="button" data-action="popular-place" data-value="${esc(n)}">${esc(n)}</button>`).join('')}</div>
         <label class="field"><span>Search ${PLACES.length} cities</span><input id="placeFilter" type="search" placeholder="Type to filter (e.g. “cuttack”, “lon”) — picking a city fills its time zone" autocomplete="off"></label>
         <label class="field"><span>Place (${PLACES.length} cities)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
         <button class="btn sm ghost block" type="button" data-action="use-location" style="margin-bottom:8px">Use my location (fills coordinates)</button>
@@ -3899,6 +4028,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Your kundlis (family)', hint: 'Saved charts on this device', action: 'manage-profiles', q: 'family kundlis multiple profiles saved people partner children switch new add delete yours' },
     { title: 'Export, backup & erase', hint: 'More · your data', tab: 'more', target: 'more-data', q: 'export pdf backup download share print report json erase privacy data delete all' },
     { title: 'Right now, measured', hint: 'Today · day arc, hora, choghadiya, Moon phase, dasha progress', tab: 'today', target: 'today-live', q: 'right now measured live day arc hora choghadiya moon phase rahu kaal active dasha progress elapsed due claims' },
+    { title: 'Today, in order — your measured checklist', hint: 'Today · check-in, due claims, next good window, next contact', tab: 'today', target: 'today-order', q: 'today in order checklist sequence what to do first check-in streak due claims next good window next contact morning routine' },
+    { title: 'Ask in your own words', hint: 'Ask · type the question, Satya routes it and shows its working', tab: 'ask', target: 'ask-top', topic: 'career', q: 'ask in your own words type question free text understand my question kab hoga should i change jobs routing' },
+    { title: 'Share compatibility card', hint: 'Match · the 36-guna result as a picture with its hash', tab: 'match', target: 'match-top', q: 'share compatibility card match picture image download gunas whatsapp share' },
     { title: 'Birth profile', hint: 'Chart · your saved details', tab: 'chart', target: 'chart-profile', q: 'profile birth details edit name place ayanamsa certainty saved' },
     { title: 'Derived charts — one sky, five views', hint: 'Chart · harmonic · draconic · progressions · solar arc', tab: 'chart', target: 'chart-derived', q: 'derived harmonic draconic secondary progression solar arc formula views' },
     { title: 'Panchang at birth', hint: 'Chart · the day you were born', tab: 'chart', target: 'chart-birth-panchang', q: 'panchang at birth tithi nakshatra sunrise born day limbs' },
@@ -4306,6 +4438,57 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       case 'close-sheet': closeSheet(); break;
       case 'share-card': shareCardSheet(); break;
+      case 'popular-place': {
+        const sel = document.getElementById('placeSelect');
+        if (sel) {
+          sel.value = el.dataset.value || '';
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        break;
+      }
+      case 'match-share': {
+        const r = state.matchResult;
+        if (!r || !SHC || !SHC.matchCardSvg) { toast('Compute the match first'); break; }
+        let svg = '';
+        try { svg = SHC.matchCardSvg(r); } catch (err) { toast('Could not draw the card: ' + err.message); break; }
+        openSheet(`<div class="sheet-head"><h2>Share this compatibility card</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+          <p class="tiny muted" style="margin-bottom:10px">The exact result on screen — ${esc(r.total)}/36, all eight kootas, both Manglik labels as computed — drawn as one picture with its receipt hash. No unlock step, as ever.</p>
+          <div class="share-preview">${svg}</div>
+          <div class="row wrap" style="margin-top:11px">
+            <button class="btn primary grow" data-action="match-share-download">Download card image</button>
+            <button class="btn" data-action="close-sheet">Close</button>
+          </div>`);
+        break;
+      }
+      case 'match-share-download': {
+        const r = state.matchResult;
+        if (!r || !SHC || !SHC.matchCardSvg) { toast('Compute the match first'); break; }
+        const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'match';
+        try { downloadSvgPng(SHC.matchCardSvg(r), `satya-match-${slug(r.boy.name)}-${slug(r.girl.name)}.png`); }
+        catch (err) { toast('Could not draw the card: ' + err.message); }
+        break;
+      }
+      case 'match-copy': {
+        const r = state.matchResult;
+        if (!r) { toast('Compute the match first'); break; }
+        const text = [
+          `सत्य Satya · मिलान Compatibility`,
+          `${r.boy.name} (${r.boy.nakName} · ${r.boy.signName}) × ${r.girl.name} (${r.girl.nakName} · ${r.girl.signName})`,
+          `${r.total}/36 gunas · ${r.verdict} · ${r.percent}%`,
+          ...r.kootas.map(k => `${k.deva} ${k.title}: ${k.points}/${k.max}`),
+          r.manglik ? `${r.boy.name}: ${r.manglik.boy.label} · ${r.girl.name}: ${r.manglik.girl.label}` : '',
+          `Hash ${r.determinismHash} · same birth details, same score. No meter, no unlock wall — Satya.`
+        ].filter(Boolean).join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => toast('Match receipt copied'), () => toast('Copy blocked by the browser'));
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); toast('Match receipt copied'); } catch (err) { toast('Copy is not supported here'); }
+          ta.remove();
+        }
+        break;
+      }
       case 'share-card-download':
         downloadSvgPng(shareCardSvgText(), `satya-kundli-card-${kundliSlug()}-${(state.profile.birthDateTime || '').slice(0, 10)}.png`, '#240A10');
         break;
@@ -4425,6 +4608,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'quick-ask': {
         state.question = el.dataset.value || '';
         state.topicLocked = false;
+        state.topicManual = false;
         const quickRoute = ASK.route(state.question);
         if (!quickRoute.fallback) state.topic = quickRoute.topic;
         state.reading = null;
@@ -4496,9 +4680,58 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'topic':
         state.topic = el.dataset.value;
         state.topicLocked = true;
+        state.topicManual = true;   // an explicit tap outranks both routers until the text changes or "Understand" runs again
         state.reading = null; state.routing = null; state.determinismOk = null;
         render();
         break;
+      case 'understand-ask': {
+        const inp = document.getElementById('questionInput');
+        const text = inp ? inp.value : state.question;
+        state.question = text;
+        if (!GUIDE && !ASK) { toast('Question routing is unavailable in this build'); break; }
+        let g = GUIDE ? GUIDE.classify(text, { birthTimeCertainty: state.profile.birthTimeCertainty }) : null;
+        if ((!g || !g.topic) && ASK) {
+          // The guide covers the original five areas (incl. transliteration);
+          // the 12-topic router covers the rest (visa, baby, court case...).
+          const r12 = ASK.route(text);
+          if (!r12.fallback) {
+            g = { topic: r12.topic, topicLabel: V.TOPICS[r12.topic].label, confidence: r12.confidence.toLowerCase(),
+              timing: false, decision: false, moment: false, year: null, matchedTerms: r12.matched,
+              alternatives: [], suggestPrashna: false, hash: '' };
+          }
+        }
+        if (!g) { toast('Question routing is unavailable in this build'); break; }
+        state.askGuide = g;
+        state.askGuideText = text;
+        if (g.topic) { state.topic = g.topic; state.topicManual = false; state.topicLocked = false; }
+        render();
+        break;
+      }
+      case 'copy-reading': {
+        const r = state.reading;
+        if (!r) break;
+        const lines = [
+          `सत्य Satya · ${r.topicLabel}`,
+          r.question,
+          '',
+          r.summary,
+          '',
+          ...r.claims.map((cl, i) => `${i + 1}. ${cl.statement} (${cl.evidence[0].ruleId} · window ${cl.window.start} → ${cl.window.end})`),
+          '',
+          `Hash ${r.determinismHash} · same chart + question always gives this reading. No meter, no remedies — Satya.`
+        ];
+        const text = lines.join('\n');
+        const done = () => toast('Reading copied — paste it anywhere');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, () => toast('Copy blocked by the browser — long-press the reading to copy'));
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); done(); } catch (err) { toast('Copy is not supported here'); }
+          ta.remove();
+        }
+        break;
+      }
       case 'muhurat-purpose':
         state.muhuratPurpose = el.dataset.value;
         state.muhuratResult = null;
@@ -4564,6 +4797,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'generate': {
         const inp = document.getElementById('questionInput');
         state.question = inp ? inp.value : '';
+        const ourRoute = ASK ? ASK.route(state.question) : { topic: state.topic, fallback: true };
+        // Guide classification (timing/decision/moment) fills the gaps the
+        // 12-topic router cannot read, e.g. transliterated questions. The
+        // reading engine still decides every claim; routing only picks the topic.
+        if (GUIDE && !state.topicManual && state.question.trim() && ourRoute.fallback) {
+          const g = GUIDE.classify(state.question, { birthTimeCertainty: state.profile.birthTimeCertainty });
+          state.askGuide = g;
+          state.askGuideText = state.question;
+          if (g.topic) state.topic = g.topic;
+        }
         const effective = effectiveAskTopic(state.question);
         state.topic = effective.topic;
         state.routing = effective.route;
@@ -4716,6 +4959,18 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     if (ev.target.id === 'sheet') closeSheet();
   });
   document.addEventListener('change', ev => {
+    if (ev.target.id === 'unknownTime') {
+      const form = ev.target.form;
+      const timeEl = form && form.querySelector('[name="time"]');
+      const certEl = form && form.querySelector('[name="birthTimeCertainty"]');
+      if (ev.target.checked) {
+        if (timeEl) { timeEl.value = ''; timeEl.disabled = true; }
+        if (certEl) certEl.value = 'Unknown';
+      } else {
+        if (timeEl) timeEl.disabled = false;
+        if (certEl && certEl.value === 'Unknown') certEl.value = 'Exact';
+      }
+    }
     if (ev.target.id === 'placeSelect') {
       const found = PLACES.find(p => p[0] === ev.target.value);
       const nameInput = ev.target.form && ev.target.form.querySelector('[name="placeName"]');
@@ -4943,6 +5198,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     if (ev.target.id === 'questionInput') {
       state.question = ev.target.value;
       state.topicLocked = false;
+      state.topicManual = false;
       const route = ASK.route(state.question);
       const live = document.getElementById('askRouteLive');
       if (live) live.innerHTML = askRouteHtml(route);
@@ -5007,6 +5263,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   } catch (err) { /* storage unavailable: Today falls back to the 24-hour window */ }
 
   render();
+  // No pill timer: updateLiveSkyPill runs on every render (every tap/tab
+  // change), and its per-day cache key recomputes the sky on the first
+  // render of a new civil day. A background timer would keep WebView/jsdom
+  // hosts alive for no user-visible gain.
   if (needsOnboarding()) showWelcome();
   /* cold-start brand moment: fade once the first view is on screen */
   (function hideSplash() {
