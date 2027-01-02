@@ -100,7 +100,11 @@ Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · 
 
 ---
 
-## 5. Where Satya is structurally different (not just "nicer")
+## 5. The experience gap has closed the visible kilometre
+
+The two screenshots' worth of polish that separated "a sharp engineering demo" from "a place you want to open" is now shipped: a cold-start splash (native on Android 12+), a first-run welcome that states the vows instead of upselling, a greeting-and-diya Today hero, on-device voice readings of the Today brief and every reading (shipped on main; this branch builds on it), shareable receipt images that carry the determinism hash or the ledger reference, and marigolds when your own chart first exists and when a prediction is confirmed. The incumbent's consultation-funnel UI still wins on human warmth — 20,000+ astrologers is a supply Satya does not have and does not fake — but the first thirty seconds are no longer the reason anyone chooses them.
+
+## 6. Where Satya is structurally different (not just "nicer")
 
 These are architectural, not cosmetic:
 
@@ -112,7 +116,7 @@ These are architectural, not cosmetic:
 
 ---
 
-## 6. Gap-closing roadmap (in order of impact)
+## 7. Gap-closing roadmap (in order of impact)
 
 | Priority | Item | Why |
 |---|---|---|
@@ -123,14 +127,14 @@ These are architectural, not cosmetic:
 | 4 | Prashna flow for unknown birth times | Large underserved segment |
 | 5 | Muhurat search + festival calendar | High-volume utility features |
 
-Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**, **full panchang + choghadiya/hora**, **transits + Sade Sati**, **Varshphal**, **muhurta search**, **festival calendar**, **Shadbala**, **Vimshopaka Bala**, **Ashtottari & Shodashottari dashas**, **full KP layer with Placidus cusps**, **six-language interface (English, Hindi, Odia, Tamil, Telugu, Bengali)**, **paginated 14-page A4 report**, **accessibility pass**, **the year ahead to the day (exact contacts + slow-graha ingresses + dasha labels + RFC 5545 calendar export)**, **all four regional chart layouts (North, South, East Indian, sidereal wheel with aspects)**, **chart overlay (synastry) with cross-aspects, house overlays and the shared dasha clock**, **derived charts (harmonic, draconic, progressed, solar arc)**, **composite and Davison relationship charts**, **the Today daily screen (panchang + live sky + transit flags, no fortune-telling)**, **rashifal for all twelve Moon signs from the cited classical table**, **the panchang month calendar**, **numerology with the working and the chart cross-check**, **the marriage muhurta finder with its lagna layer**, **the measured daily briefing and 120-year life timeline**, **the free sourced Learn hub**, **private daily check-ins with backup/restore/erase**, **Jaimini Chara Karakas + Karakamsa (both Rahu recensions)**, **birth-time rectification from dated life events**, **since-last-visit change detection on Today**, and **tap-a-graha inspector (dispositor, ruled houses, aspects, KP chain, both strength scores)**.
+Shipped since this table was written: **Ashtakoota matching**, **birth-time sensitivity**, **all 16 divisional charts**, **Ashtakavarga**, **KP sub-lords**, **5-level Vimshottari + Yogini**, **11 yoga/dosha rules with citations**, **full panchang + choghadiya/hora**, **transits + Sade Sati**, **Varshphal**, **muhurta search**, **festival calendar**, **Shadbala**, **Vimshopaka Bala**, **Ashtottari & Shodashottari dashas**, **full KP layer with Placidus cusps**, **six-language interface (English, Hindi, Odia, Tamil, Telugu, Bengali)**, **paginated 14-page A4 report**, **accessibility pass**, **the year ahead to the day (exact contacts + slow-graha ingresses + dasha labels + RFC 5545 calendar export)**, **all four regional chart layouts (North, South, East Indian, sidereal wheel with aspects)**, **chart overlay (synastry) with cross-aspects, house overlays and the shared dasha clock**, **derived charts (harmonic, draconic, progressed, solar arc)**, **composite and Davison relationship charts**, **the Today daily screen (panchang + live sky + transit flags, no fortune-telling)**, **rashifal for all twelve Moon signs from the cited classical table**, **the panchang month calendar**, **numerology with the working and the chart cross-check**, **the marriage muhurta finder with its lagna layer**, **the measured daily briefing and 120-year life timeline**, **the free sourced Learn hub**, **private daily check-ins with backup/restore/erase**, **Jaimini Chara Karakas + Karakamsa (both Rahu recensions)**, **birth-time rectification from dated life events**, **since-last-visit change detection on Today**, **tap-a-graha inspector (dispositor, ruled houses, aspects, KP chain, both strength scores)**, **the homecoming experience (native Android 12+ splash, in-app fade splash, first-run welcome with the three vows, Today hero with greeting, long date and CSS diya, marigold celebration)**, **shareable receipt images for Today and every ledger entry — drawn on device, carrying the determinism hash or the ledger reference**.
 
 ---
 
-## 7. Verify any of this yourself
+## 8. Verify any of this yourself
 
 ```bash
-npm test                     # all engine, feature and UI click-through tests
+npm test                     # all engine, feature, experience and UI click-through tests
 npm start                    # live app on http://localhost:8080
 node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
 cd android && ./gradlew assembleDebug   # or download the CI artifact
