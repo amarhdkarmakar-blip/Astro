@@ -123,15 +123,29 @@
     return slot.startMin < kaal.endMin && slot.endMin > kaal.startMin;
   }
 
-  /** The best usable choghadiya slot of a day: favourable, and clear of the avoid windows. */
-  function bestSlot(p) {
+  /** The best usable choghadiya slot of a day: favourable, and clear of every avoid window. */
+  function bestSlot(p, extraAvoid) {
     if (!p.choghadiya) return null;
-    const kaals = [p.kaal.rahu, p.kaal.gulika, p.kaal.yamaganda];
+    const kaals = [p.kaal.rahu, p.kaal.gulika, p.kaal.yamaganda, ...(extraAvoid || [])];
     const usable = p.choghadiya.day.filter(w =>
       (w.quality === 'best' || w.quality === 'good') && !kaals.some(k => overlaps(w, k)));
     if (usable.length) return usable.sort((a, b) => (a.quality === 'best' ? -1 : 1))[0];
     // fall back to any slot that avoids the windows, even a neutral one
     return p.choghadiya.day.find(w => !kaals.some(k => overlaps(w, k))) || null;
+  }
+
+  /**
+   * Durmuhurta, Bhadra and Varjyam for a day, as panchang-plus measures them.
+   * Optional: a panchang-plus without dayWindows simply contributes none.
+   */
+  function avoidWindows(p, date, opts) {
+    if (typeof P.dayWindows !== 'function') return { windows: [], all: null };
+    try {
+      const d = P.dayWindows(date, opts.latitude, opts.longitude, opts.utcOffsetMinutes, opts.ayanamsa || 'Lahiri', null, p);
+      return { windows: d.avoid, all: d };
+    } catch (err) {
+      return { windows: [], all: null };
+    }
   }
 
   /**
@@ -152,8 +166,9 @@
       if (!p.choghadiya) continue;
       const s = scoreDay(p, purpose);
       if (s.score < 4) continue;                     // nakshatra + tithi + vara all must agree
-      const slot = bestSlot(p);
-      if (!slot) continue;
+      const extra = avoidWindows(p, date, opts);
+      const slot = bestSlot(p, extra.windows);
+      if (!slot) continue;                           // every favourable slot sits inside a window
       results.push({
         date,
         weekday: p.weekday,
@@ -163,6 +178,7 @@
         score: s.score,
         reasons: s.reasons,
         slot: { name: slot.name, deva: slot.deva, quality: slot.quality, start: slot.start, end: slot.end },
+        avoid: extra.windows.map(w => ({ kind: w.kind, name: w.name, start: w.start, end: w.end })),
         sunrise: p.sunrise,
         sunset: p.sunset,
         rahuKaal: p.rahuKaal
@@ -179,7 +195,7 @@
       all: results,
       rule: purpose.note,
       tithis: { good: GOOD_TITHIS, avoid: AVOID_TITHIS },
-      note: 'A muhurat here means: a classical nakshatra for this purpose, a non-Rikta tithi, an allowed weekday, and a Choghadiya slot that avoids Rahu Kaal, Gulika and Yamaganda. No fee, no "special puja" attached to the result.',
+      note: 'A muhurat here means: a classical nakshatra for this purpose, a non-Rikta tithi, an allowed weekday, and a Choghadiya slot that avoids Rahu Kaal, Gulika, Yamaganda, Durmuhurta, Bhadra and Varjyam. The avoid windows are listed with each day so the arithmetic can be checked. No fee, no "special puja" attached to the result.',
       determinismHash: hash(JSON.stringify({ p: opts.purpose, from: new Date(start).toISOString().slice(0, 10), days, dates: results.map(r => r.date) }))
     };
   }
@@ -199,5 +215,5 @@
     return ('0000000' + h.toString(16)).slice(-8);
   }
 
-  return { PURPOSES, GOOD_TITHIS, AVOID_TITHIS, find, scoreDay, bestSlot, hash };
+  return { PURPOSES, GOOD_TITHIS, AVOID_TITHIS, find, scoreDay, bestSlot, avoidWindows, hash };
 });

@@ -40,6 +40,13 @@ HOUSES (Whole Sign, from Taurus)
 PANCHANG ON BIRTH DATE
   Tuesday · tithi Krishna Dwadashi · nakshatra Revati · sunrise 05:10 · sunset 18:16 · Rahu Kaal 14:59 – 16:37
 
+WINDOWS ON THAT DATE (sunrise 05:10, this place)
+  Durmuhurta  07:47–08:40 · 4/15 Pitru  ·  01:32–02:16 +1 · night 11/15 Vahni
+  Bhadra      none on this date
+  Varjyam     15:23–17:00 · Revati, ghatika 30
+  Amrit Kaal  until 00:05 (began 22:30 yesterday) · Uttara Bhadrapada, ghatika 48
+  source      Muhurta Chintamani, vivaha-prakarana 52; visha-ghatika table as printed by Drik Panchang; Mula and Uttara Bhadrapada differ between editions
+
 ────────────────────────────────────────────────────────────────
   READINGS · every line cites a chart fact + rule ID
 ────────────────────────────────────────────────────────────────
@@ -51,7 +58,7 @@ CAREER & VOCATION · Moderate confidence · dasha Venus/Rahu
      window 2027-01-02 → 2028-03-12 · confidence Moderate
      ↳ BPHS-2.8 2nd–11th wealth channel — 2nd lord in 1st, 11th lord in 8th house.
 
-  2. Your current Venus mahadasha directly touches the houses for career & vocation, so this period is classically treated as an active window for that area.
+  2. The Venus mahadasha in this period directly touches the houses for career & vocation, so classical timing treats it as an active window for that area.
      window 2027-01-02 → 2028-03-12 · confidence Low–moderate
      ↳ BPHS-5.2 Mahadasha lord vs. topic house — Venus mahadasha; Venus in 2nd house and owns 6.
 
@@ -66,7 +73,7 @@ CAREER & VOCATION · Moderate confidence · dasha Venus/Rahu
   5. The Venus–Rahu dasha window (2027-01-02 to 2028-03-12) is running now and classically emphasises career & vocation. Write down one concrete, observable goal for this period so the reading becomes checkable.
      window 2027-01-02 → 2028-03-12 · confidence Low–moderate
      ↳ BPHS-5.2 Dasha timing — Current maha: Venus, antara: Rahu; relevant window now 2027-01-02 → 2028-03-12.
-  determinism hash 68311619
+  determinism hash c41f0ceb
 
 ────────────────────────────────────────────────────────────────
   Precision: VSOP87D planets + ELP-2000/82 Moon + IAU nutation (apparent

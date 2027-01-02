@@ -157,6 +157,10 @@
     questionPlan: null,
     questionParse: null,
     reading: null,
+    readingAt: null,     // the instant the reading was generated for (the argument must match it)
+    argument: null,      // the full evidence ledger behind state.reading
+    routing: null,       // how the typed question was read, and which words did it
+    topicLocked: false,  // true once you tap a topic: your explicit choice outranks a guess
     auditText: '',
     auditResult: null,
     determinismOk: null,
@@ -431,6 +435,45 @@
     return state.panchang.data;
   }
 
+  /**
+   * Today's Durmuhurta, Bhadra, Varjyam and Amrit Kaal, cached per day and place.
+   * Separate from `panchangToday` on purpose: these windows cost about a dozen
+   * ephemeris bisections, so they are computed once for the one day on screen
+   * and never inside a calendar loop.
+   */
+  function dayWindowsToday() {
+    const key = [todayLocal(), state.profile.latitude, state.profile.longitude,
+      state.profile.utcOffsetMinutes, state.profile.ayanamsa].join('|');
+    if (!state.dayWins || state.dayWins.key !== key) {
+      let data = null;
+      try {
+        data = PAN.dayWindows(todayLocal(), state.profile.latitude, state.profile.longitude,
+          state.profile.utcOffsetMinutes, state.profile.ayanamsa, Date.now(), panchangToday());
+      } catch (err) { data = null; }
+      state.dayWins = { key, data };
+    }
+    return state.dayWins.data;
+  }
+
+  /**
+   * One window, as plain text. A window is printed against the day it mostly
+   * occupies, so one that opened yesterday reads "until 01:14 (began 23:31
+   * yesterday)" and one that runs past midnight gets a +1 — a panchang that
+   * prints "23:31–01:14" without saying which day it started misleads.
+   */
+  function describeWindow(w) {
+    let t;
+    if (w.fromPreviousDay) t = 'until ' + w.end + ' (began ' + w.start + ' yesterday)';
+    else t = w.start + '\u2013' + w.end + (w.intoNextDay || w.crossesMidnight ? ' +1' : '');
+    if (w.kind === 'durmuhurta') return t + ' \u00b7 ' + (w.night ? 'night ' : '') + w.slot + '/15 ' + w.deity;
+    if (w.kind === 'bhadra') return t + ' \u00b7 Vishti';
+    return t + ' \u00b7 ' + w.nakshatra;
+  }
+  function windowsText(list, empty) {
+    if (!list || !list.length) return empty || 'none today';
+    return list.map(describeWindow).join('  \u00b7  ');
+  }
+
   /** Transits for the current chart, cached per day. */
   function gocharNow(c) {
     const key = profileKey(state.profile) + '|' + Math.floor(Date.now() / 86400000);
@@ -561,6 +604,8 @@
    */
   function invalidateChartDerived() {
     state.reading = null;
+    state.readingAt = null;
+    state.routing = null;
     state.determinismOk = null;
     state.auditResult = null;
     state.matchResult = null;   // ashtakoota of the OLD chart × partner
@@ -1743,6 +1788,20 @@
         <div class="kv"><span class="k">Nakshatra</span><span class="v">${esc(selDay.nakshatra || '\u2014')}</span></div>
         <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${selDay.sunrise ? esc(selDay.sunrise) + ' / ' + esc(selDay.sunset) : 'polar day or night'}</span></div>
         <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(selDay.rahuKaal || '\u2014')}</span></div>
+
+        ${(() => {
+          // The selected day, not today: computed on tap, never inside the grid loop.
+          let w = null;
+          try {
+            const co = todayCoords();
+            w = PAN.dayWindows(selDay.date, co.latitude, co.longitude, co.utcOffsetMinutes, state.profile.ayanamsa, null);
+          } catch (err) { w = null; }
+          if (!w) return '';
+          return `<div class="kv"><span class="k">Durmuhurta</span><span class="v tiny num">${esc(windowsText(w.durmuhurta, selDay.sunrise ? 'none that day' : 'no sunrise that day'))}</span></div>
+          <div class="kv"><span class="k">Bhadra</span><span class="v tiny num">${esc(windowsText(w.bhadra))}</span></div>
+          <div class="kv"><span class="k">Varjyam</span><span class="v tiny num">${esc(windowsText(w.varjyam))}</span></div>
+          <div class="kv"><span class="k">Amrit Kaal</span><span class="v tiny num">${esc(windowsText(w.amrit))}</span></div>`;
+        })()}
         ${selDay.festivals.map(f => `<p class="tiny" style="margin-top:7px"><strong>${esc(f.name)}</strong> <span class="deva">${esc(f.deva || '')}</span><br><span class="muted">${esc(f.rule || '')} \u2014 ${esc(f.note || '')}</span></p>`).join('')}
       </div>` : '';
     return `<div class="card jump-target" id="today-calendar">
@@ -2364,6 +2423,7 @@
     const next = nextDates(c);
     const d = dailyData(c);
     const p = t.panchang;
+    const dw = dayWindowsToday();   // Durmuhurta / Bhadra / Varjyam / Amrit Kaal, one memo
     const profile = state.profile;
     // The Moon's house (m) is a fact about the sky; the Lagna's (l) is a fact
     // about the birth *time*. When the time is not settled, mark the l numbers
@@ -2425,6 +2485,11 @@
           ${hora ? `<div class="kv"><span class="k">Hora (planetary hour)</span><span class="v tiny">${esc(DEVA[hora.lord || hora.name] || '')} ${esc(hora.lord || hora.name)} · ${esc(hora.start)}–${esc(hora.end)}</span></div>` : ''}
           ${chog ? `<div class="kv"><span class="k">Choghadiya (${esc(live.choghadiyaPeriod || '')})</span><span class="v tiny">${esc(chog.deva || '')} ${esc(chog.name)} · ${esc(chog.quality || '')} · lord ${esc(chog.lord || '—')} · ${esc(chog.start)}–${esc(chog.end)}</span></div>` : ''}
           <div class="kv"><span class="k">Rahu Kaal</span><span class="v tiny ${live.rahuKaalActive ? 'gold-text' : ''}">${live.rahuKaalActive ? 'Active now' : 'Not now'} · ${esc(live.rahuKaal || p.rahuKaal || '—')}</span></div>
+          <div class="kv"><span class="k">Avoid window now</span><span class="v tiny ${dw && dw.avoidNow.length ? 'gold-text' : 'muted'}">${dw
+            ? (dw.avoidNow.length
+              ? esc(dw.avoidNow.map(w => w.name + ' \u2014 until ' + w.end).join('  \u00b7  '))
+              : 'None of Durmuhurta, Bhadra or Varjyam is running')
+            : 'not computable at this latitude and date'}</span></div>
           ${maha ? `<div class="kv" style="border-bottom:0;padding-bottom:2px"><span class="k">Vimshottari now</span><span class="v tiny">${chain.slice(0, 3).map(x => esc(x.lord)).join(' › ')}</span></div>
           <div class="tiny muted row between"><span>${esc(maha.lord)} mahadasha · ${esc(mahaProg.percent)}% elapsed</span><span class="num">ends ${esc(fmtDateMs(maha.end))}</span></div>
           <div class="bar live-bar slim" role="img" aria-label="${esc(maha.lord)} mahadasha is ${esc(mahaProg.percent)} percent elapsed"><span style="width:${mahaProg.percent}%"></span></div>
@@ -2597,6 +2662,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${p.karana && p.karana.name ? panchangRow('Karana', p.karana.name) : ''}
         ${panchangRow('Sunrise / Sunset', p.sunrise ? p.sunrise + ' / ' + p.sunset : 'polar day or night')}
         ${panchangRow('Rahu Kaal', p.rahuKaal || (p.polar ? 'no sunrise, so no Rahu Kaal' : '\u2014'))}
+        ${panchangRow('Durmuhurta', dw ? windowsText(dw.durmuhurta, p.polar ? 'no sunrise, so no muhurtas' : 'none today') : '\u2014')}
+        ${panchangRow('Bhadra (Vishti)', dw ? windowsText(dw.bhadra, 'none today') : '\u2014')}
+        ${panchangRow('Varjyam', dw ? windowsText(dw.varjyam, 'none today') : '\u2014')}
+        ${panchangRow('Amrit Kaal', dw ? windowsText(dw.amrit, 'none today') : '\u2014')}
+        <p class="tiny muted" style="margin-top:7px">${dw
+          ? esc('Durmuhurta slots are Muhurta Chintamani, vivaha-prakarana 52 (the Narada Purana recension is printed in More \u2192 Avoid / prefer). Bhadra is the Vishti karana, computed from the Sun-Moon elongation. Varjyam and Amrit Kaal are four ghatikas of the running nakshatra, where a ghatika is a sixtieth of that nakshatra\'s own transit — so the civil duration moves with the Moon, usually between 78 and 110 minutes.')
+          : 'The window maths needs a sunrise; at this latitude and date there is none.'}</p>
       </div>
 
       <div class="card jump-target" id="today-sky">
@@ -4077,6 +4149,26 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <div class="kv"><span class="k">Gulika Kaal</span><span class="v num">${esc(p.kaal.gulika.start)} – ${esc(p.kaal.gulika.end)}</span></div>
         <div class="kv"><span class="k">Yamaganda</span><span class="v num">${esc(p.kaal.yamaganda.start)} – ${esc(p.kaal.yamaganda.end)}</span></div>
         <div class="kv"><span class="k">Abhijit (auspicious)</span><span class="v num">${esc(p.kaal.abhijit.start)} – ${esc(p.kaal.abhijit.end)}</span></div>
+        ${(() => {
+          if (typeof dayWindowsToday !== 'function') return '';
+          const dw = dayWindowsToday();
+          if (!dw) return '';
+          const noonUtc = E.toUtcMs(todayLocal() + 'T12:00', state.profile.utcOffsetMinutes);
+          const wd = new Date(noonUtc + state.profile.utcOffsetMinutes * 60000).getUTCDay();
+          const alt = PAN.durmuhurtaWindows(wd, p.sunriseMin, p.sunsetMin, 'narada');
+          const week = table => table.map((rows, i) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i] + ' ' + rows.map(r => (Array.isArray(r) ? r[0] : r)).join(', ')).join(' · ');
+          const mineWeek = week(PAN.DURMUHURTA_MC), altWeek = week(PAN.DURMUHURTA_NP);
+          return `<div class="kv"><span class="k">Durmuhurta</span><span class="v tiny num">${esc(windowsText(dw.durmuhurta, 'none today'))}</span></div>
+        <div class="kv"><span class="k">Bhadra (Vishti)</span><span class="v tiny num">${esc(windowsText(dw.bhadra))}</span></div>
+        <div class="kv"><span class="k">Varjyam (visha ghati)</span><span class="v tiny num">${esc(windowsText(dw.varjyam))}</span></div>
+        <div class="kv"><span class="k">Amrit Kaal</span><span class="v tiny num">${esc(windowsText(dw.amrit))}</span></div>
+        <details style="margin-top:7px"><summary class="small">Where these windows come from, and where the sources disagree</summary>
+          <p class="tiny muted" style="margin-top:6px">Durmuhurta above is <strong>${esc(dw.recension.durmuhurta)}</strong> — fifteen muhurtas counted from this place's sunrise, forbidden slots taken by weekday. The other published table is the <strong>Narada Purana</strong> recension, as slots of fifteen: ${esc(altWeek)}. The table applied above reads ${esc(mineWeek)}${alt.length && dw.durmuhurta.filter(w => !w.night).map(w => w.slot).join() !== alt.map(w => w.slot).join() ? ' — so today the two disagree, and today\'s card follows the first' : ' — today the two happen to agree, which is not always true'}. A third table circulates widely on astrology sites (Sunday 6; Monday 7 and 15; Tuesday 7; Wednesday 7 and 15; Thursday 7; Friday 10; Saturday 8 and 9); it contradicts the Sanskrit verse quoted by all of them, so it is named here and not applied.</p>
+          <p class="tiny muted">Bhadra is the Vishti karana, the eighth of the seven movable karanas: its window is the half-tithi during which the Sun-Moon elongation sits inside that sixth-degree segment, computed to the second here. Some traditions grade Bhadra by the lagna rising inside it — that layer is not applied.</p>
+          <p class="tiny muted">Varjyam and Amrit Kaal use the visha and amrita ghatika tables printed by Drik Panchang. The editions genuinely differ: Mula is 56 here (the window then closes exactly with the nakshatra) against 20 or 57 elsewhere, and Uttara Bhadrapada is 24 here against 30 in the south. A ghatika is a sixtieth of the running nakshatra's own transit, so the civil length moves with the Moon — usually 78 to 110 minutes, never a fixed 96.</p>
+          <p class="tiny muted">All three are avoided for <em>beginnings</em>. Classical practice exempts work already under way: a task begun before the window is not stopped by it.</p>
+        </details>`;
+        })()}
         <p class="tiny muted" style="margin-top:8px">${esc(p.note)}</p>
       </div>`;
   }
@@ -5539,7 +5631,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Your day, planned — begin windows today', hint: 'Today · choghadiya timeline, Rahu Kaal downgrade, calendar export', tab: 'today', target: 'today-plan', q: 'day plan planned windows begin favouring shubh amrit labh choghadiya timeline today when start ics calendar export' },
     { title: 'Moon today — exact contacts with your chart', hint: 'Today · clock times, bisected to the second', tab: 'today', target: 'today-moon', q: 'moon today contacts exact conjunct opposite square trine sextile natal sun moon lagna clock time ingress enters sign' },
     { title: 'Share card — kundli card image', hint: 'Chart · designed card to download', action: 'share-card', q: 'share card kundli card image png download picture send whatsapp status' },
-    { title: "Today's panchang & Rahu Kaal", hint: 'Today', tab: 'today', target: 'today-panchang', q: 'panchang rahu kaal tithi sunrise sunset daily today' },
+    { title: "Today's panchang & Rahu Kaal", hint: 'Today', tab: 'today', target: 'today-panchang', q: 'panchang rahu kaal tithi sunrise sunset daily today durmuhurta bhadra varjyam amrit' },
+    { title: 'Durmuhurta, Bhadra & Varjyam — what to avoid today', hint: 'Today · computed from this sunrise', tab: 'today', target: 'today-panchang', q: 'durmuhurta bhadra vishti varjyam varjya amrit kaal avoid inauspicious window beginning muhurta today thyajyam' },
+    { title: 'Where the muhurta tables disagree', hint: 'More · avoid / prefer, with both recensions', tab: 'more', target: 'more-panchang', q: 'durmuhurta recension muhurta chintamani narada purana disagreement table source vishti bhadra varjyam ghatika mula uttara bhadrapada' },
     { title: 'The sky right now', hint: 'Today · live transit positions', tab: 'today', target: 'today-sky', q: 'sky now transit graha gochar live positions planets' },
     { title: 'Transit bindus — Ashtakavarga gochara', hint: 'Today · your bindus scoring today\'s sky', tab: 'today', target: 'today-avgochar', q: 'ashtakavarga gochara transit bindus sav bav daily strength gochar bala today favourable unfavourable four' },
     { title: 'Upagrahas — the eleven shadow points', hint: 'Chart · Gulika, Mandi, Dhuma & co. with the part table', tab: 'chart', target: 'chart-upagrahas', q: 'upagraha shadow planet gulika mandi dhuma vyatipata parivesha indrachapa upaketu kaala mrityu arthaprahara yamaghantaka invisible sub planets bphs' },

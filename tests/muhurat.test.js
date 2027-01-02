@@ -108,3 +108,24 @@ test('muhurat: baby and life-cycle ceremonies are first-class purposes with prin
   // the naming ceremony is the one tied to the name-syllable card in the UI note
   assert.match(M.PURPOSES['namkaran'].note, /name-syllable|pada/i);
 });
+
+test('muhurat: the slot offered never sits inside Durmuhurta, Bhadra or Varjyam', () => {
+  // 1.3.0: the three windows a printed panchang carries are avoid-windows like
+  // Rahu Kaal, and a "best time" that lands inside one is not a best time.
+  const P = require('../www/js/panchang-plus.js');
+  const r = M.find(Object.assign({ purpose: 'business' }, BASE));
+  assert.ok(r.best.length > 0);
+  for (const b of r.best) {
+    const p = P.panchangDay(b.date, BASE.latitude, BASE.longitude, BASE.utcOffsetMinutes, 'Lahiri');
+    const dw = P.dayWindows(b.date, BASE.latitude, BASE.longitude, BASE.utcOffsetMinutes, 'Lahiri', null, p);
+    const slotStart = Number(b.slot.start.slice(0, 2)) * 60 + Number(b.slot.start.slice(3));
+    const slotEnd = Number(b.slot.end.slice(0, 2)) * 60 + Number(b.slot.end.slice(3));
+    for (const w of dw.avoid) {
+      assert.equal(slotStart < w.endMin && slotEnd > w.startMin, false,
+        b.date + ' slot ' + b.slot.start + '–' + b.slot.end + ' overlaps ' + w.name);
+    }
+    assert.ok(Array.isArray(b.avoid));
+    for (const w of b.avoid) assert.ok(['durmuhurta', 'bhadra', 'varjyam'].includes(w.kind));
+  }
+  assert.match(r.note, /Durmuhurta, Bhadra and Varjyam/);
+});

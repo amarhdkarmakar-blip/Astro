@@ -1,5 +1,5 @@
 /* Satya service worker — network-first so updates land, cache as offline fallback. */
-const CACHE = 'satya-v49';
+const CACHE = 'satya-v57';
 const ASSETS = [
   './', './index.html', './css/styles.css', './js/vendor/astro-data.js', './js/vendor/precise.js', './js/vendor/astronomy-engine.js',
   './js/vendor/city-atlas.js', './js/vargas.js', './js/ephemeris.js', './js/precision.js', './js/jaimini.js', './js/chara-dasha.js',

@@ -37,7 +37,8 @@ The principles above are unchanged; this is what actually ships against them.
 
 | Area | What exists |
 |---|---|
-| Muhurta | Marriage muhurta search: four cited day screens (nakshatra, tithi, vara, benefic-in-lagna) + Rahu Kaal exclusion, offering real clock windows in the next 3/6/12 months |
+| Muhurta | Marriage muhurta search: four cited day screens (nakshatra, tithi, vara, benefic-in-lagna) + exclusion of Rahu Kaal, Durmuhurta, Bhadra and Varjyam, offering real clock windows in the next 3/6/12 months |
+| Panchang windows | Durmuhurta (Muhurta Chintamani vivaha 52, with the Narada Purana variant printed beside it and the popular web table named and refused), Bhadra/Vishti (solved from the elongation, not tabulated), and Varjyam + Amrit Kaal (four ghatikas of the running nakshatra, disputed ghatikas flagged), each computed from this place's own sunrise and the Moon's live position. Shown on Today, in the Right-now strip while one is running, in the calendar day detail and in a More-tab panel that prints the recension argument; the same windows exclude every muhurta and vivaha window the app suggests, and the CLI prints them for offline re-derivation |
 | Numerology | Janma/bhagya/name numbers with printed reductions, Pythagorean and Chaldean tables, soul urge & personality, and each number's graha placed in the natal chart |
 | Calendar | Panchang month grid computed for the birth place: tithi at sunrise, nakshatra, festivals, month paging, day detail with Rahu Kaal |
 | Rashifal | All twelve Moon signs from the classical gochar table (Phaladeepika 26), each graha's house and classification printed, Rahu/Ketu marked disputed, counts rather than predictions |

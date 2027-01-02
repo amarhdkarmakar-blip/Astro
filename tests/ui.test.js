@@ -1559,3 +1559,24 @@ test('ui: Today carries the daily companion — Big Three, day plan and Moon con
   void window;
 });
 }
+
+if (JSDOM) {
+  test('ui: the panchang card prints the windows a printed almanac carries', () => {
+    // 1.3.0 surface: Durmuhurta, Bhadra, Varjyam and Amrit Kaal on Today, and a
+    // right-now line answering the only question that matters at 11 a.m.
+    const { doc, errors } = boot({ tab: 'today' });
+    const row = label => [...doc.querySelectorAll('.kv')].find(el =>
+      el.querySelector('.k') && el.querySelector('.k').textContent.trim() === label);
+    for (const label of ['Durmuhurta', 'Bhadra (Vishti)', 'Varjyam', 'Amrit Kaal']) {
+      const el = row(label);
+      assert.ok(el, label + ' row exists on Today');
+      const value = el.querySelector('.v').textContent.trim();
+      assert.ok(value.length > 3, label + ' is filled in');
+      assert.match(value, /(\d\d:\d\d|none|no sunrise)/, label + ' shows a clock time or says there is none');
+    }
+    const live = row('Avoid window now');
+    assert.ok(live, 'the right-now strip answers "is a window running?"');
+    assert.ok(/None of Durmuhurta|until|not computable/.test(live.querySelector('.v').textContent));
+    assert.equal(errors.length, 0, 'no console errors while rendering the new rows');
+  });
+}

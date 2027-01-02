@@ -58,6 +58,13 @@
   const KARANAS = ['Kimstughna', 'Bava', 'Balava', 'Kaulava', 'Taitila', 'Gara', 'Vanija', 'Vishti'];
   const KARANA_FIXED = ['Shakuni', 'Chatushpada', 'Naga'];
 
+  /** Karana for a 0-based index of the 60 half-tithis of a lunar month. */
+  function karanaName(index) {
+    return index === 0 ? 'Kimstughna'
+      : index >= 57 ? KARANA_FIXED[index - 57]
+        : KARANAS[1 + ((index - 1) % 7)];
+  }
+
   const toClock = mins => {
     if (mins == null || !isFinite(mins)) return null;
     const m = Math.round(((mins % 1440) + 1440) % 1440);
@@ -92,13 +99,10 @@
       : E.TITHIS[tithiIndex % 15];
     const yogaIndex = Math.floor(E.mod(sun + moon, 360) / (360 / 27)) % 27;
     const karanaIndex = Math.floor(diff / 6);                       // 0..59
-    const karanaName = karanaIndex === 0 ? 'Kimstughna'
-      : karanaIndex >= 57 ? KARANA_FIXED[karanaIndex - 57]
-      : KARANAS[1 + ((karanaIndex - 1) % 7)];
     return {
       tithi: { number: tithiIndex + 1, name: `${paksha} ${tithiName}`, paksha, percent: Math.round((diff % 12) / 12 * 100) },
       yoga: { index: yogaIndex + 1, name: YOGAS[yogaIndex], deva: YOGA_DEVA[yogaIndex] },
-      karana: { index: karanaIndex + 1, name: karanaName }
+      karana: { index: karanaIndex + 1, name: karanaName(karanaIndex) }
     };
   }
 
@@ -221,6 +225,346 @@
     });
   }
 
+  /* ---------------------------------------------------------------------------
+   * Beyond the eight-fold windows: Durmuhurta, Bhadra, Varjyam, Amrit Kaal
+   *
+   * A printed panchang carries three more avoid-windows than this module used to
+   * compute, and they are the ones people actually plan around:
+   *
+   *   Durmuhurta — one slot (sometimes two) of the fifteen daylight muhurtas.
+   *   Bhadra     — the Vishti karana, avoided for beginnings.
+   *   Varjyam    — four ghatikas inside the running nakshatra.
+   *
+   * All three are computed here from the same sky as everything else, and each
+   * carries the recension it was read from, because the printed tables really do
+   * disagree and an almanac that hides that is not worth trusting.
+   *
+   * DURMUHURTA — Muhurta Chintamani, vivaha-prakarana 52: fifteen muhurtas from
+   * sunrise, forbidden slots Sunday 14 (Aryaman); Monday 9 and 12 (Brahma,
+   * Rakshasa); Tuesday 4 (Pitru); Wednesday 8 (Abhijit); Thursday 6 and 12
+   * (Jala, Rakshasa); Friday 4 and 9 (Pitru, Brahma); Saturday 1 and 2 (Isha,
+   * Sarpa). The deity names are the day-muhurta list itself (Rudra, Ahi, Mitra,
+   * Pitru, Vasu, Vara, Vishwedeva, Vidhi, Sathamukhi, Puruhuta, Vahini,
+   * Naktanchara, Varuna, Aryama, Bhaga), so the numbers can be checked against
+   * the names rather than taken on faith. The Narada Purana recension differs
+   * (Sunday 14; Monday 8, 12; Tuesday 4, 11; Wednesday 8; Thursday 12, 13;
+   * Friday 4, 8; Saturday 1, 2) and is printed alongside, never applied silently.
+   *
+   * BHADRA needs no table: Vishti is the eighth of the seven movable karanas, so
+   * its window is exactly the half-tithi in which the Sun–Moon elongation sits
+   * between two multiples of 6°, computed here to the second.
+   *
+   * VARJYAM / AMRIT KAAL split the nakshatra's own duration into 60 ghatikas and
+   * open a four-ghatika window at that nakshatra's visha (or amrita) ghatika.
+   * The tables are the ones Drik Panchang prints. Mula and Uttara Bhadrapada are
+   * genuinely disputed between editions — Mula is 56 here, so the window closes
+   * exactly with the nakshatra, and 20 or 57 elsewhere — and the output flags
+   * that rather than choosing in silence.
+   * ------------------------------------------------------------------------- */
+
+  /**
+   * The fifteen daylight muhurtas by name, Rudra first. These are the *slots*,
+   * not the forbidden ones: the names in the table below are a separate series
+   * (Brahma, Rakshasa, Isha, Sarpa …) that the verse attaches to the same slots,
+   * which is exactly why both lists are printed here.
+   */
+  const DAY_MUHURTA_NAMES = ['Rudra', 'Ahi', 'Mitra', 'Pitru', 'Vasu', 'Vara', 'Vishwedeva',
+    'Vidhi', 'Sathamukhi', 'Puruhuta', 'Vahini', 'Naktanchara', 'Varuna', 'Aryama', 'Bhaga'];
+
+  /** [slot of 15, forbidden-muhurta name] per weekday, Sunday first — Muhurta Chintamani 52. */
+  const DURMUHURTA_MC = [
+    [[14, 'Aryama']],
+    [[9, 'Brahma'], [12, 'Rakshasa']],
+    [[4, 'Pitru']],
+    [[8, 'Abhijit']],
+    [[6, 'Jala'], [12, 'Rakshasa']],
+    [[4, 'Pitru'], [9, 'Brahma']],
+    [[1, 'Isha'], [2, 'Sarpa']]
+  ];
+  /** The same grid, Narada Purana recension — slots only; named from the slot list. */
+  const DURMUHURTA_NP = [[14], [8, 12], [4], [8], [12, 13], [4, 8], [1, 2]];
+  /**
+   * Nightly Durmuhurtas, from the same verse: Tuesday's Vahni is the eleventh of
+   * the fifteen night muhurtas (counted from sunset). Recensions differ on
+   * whether the night list restarts at one, so this is printed with that caveat.
+   */
+  const DURMUHURTA_NIGHT_MC = { 2: [[11, 'Vahni']] };
+
+  /** Ghatika (of 60) at which each nakshatra's four-ghatika Varjyam opens. */
+  const VARJYAM_GHATI = [50, 24, 30, 40, 14, 21, 30, 20, 32, 30, 20, 18, 21, 20, 14, 14, 10,
+    14, 56, 24, 20, 10, 10, 18, 16, 24, 30];
+  /** The same for Amrit Kaal. Ashwini, Rohini and Mula do not follow visha+24. */
+  const AMRIT_GHATI = [42, 48, 54, 52, 38, 45, 54, 44, 56, 54, 44, 42, 45, 44, 38, 38, 34,
+    38, 44, 48, 44, 34, 34, 42, 40, 48, 54];
+  const GHATI_WINDOW = 4;
+  const NAKSHATRA_NAMES = E.NAKSHATRAS.map(n => n[0]);
+  /** Nakshatras whose Varjyam ghatika differs between editions, with the reason. */
+  const VARJYAM_DISPUTED = {
+    Mula: 'Printed as 56 (the window then closes exactly with the nakshatra), and as 20 or 57 in other editions.',
+    'Uttara Bhadrapada': 'Printed as 24 here and as 30 in the South Indian tables.'
+  };
+
+  const MEAN_ELONGATION_RATE = 12.1907;  // degrees per day
+  const MEAN_MOON_RATE = 13.1764;        // degrees per day
+  const DAY_MS = 86400000;
+
+  /** Sidereal angle used by the crossing search: the elongation, or the Moon. */
+  function angleAt(ms, kind, ayanamsa) {
+    const jd = E.julianDay(ms);
+    if (kind === 'moon') return E.mod(E.moonLongitude(jd) - E.ayanamsa(jd, ayanamsa), 360);
+    return E.mod(E.moonLongitude(jd) - E.sunLongitude(jd), 360);
+  }
+
+  const signed = deg => { const d = E.mod(deg, 360); return d > 180 ? d - 360 : d; };
+
+  /**
+   * The next instant `angleAt` reaches `target`, after `fromMs`.
+   *
+   * Both curves this is used on rise monotonically and never turn back (the
+   * elongation at ~12.19°/day, the Moon at ~13.18°/day), so the signed
+   * difference is monotone near the crossing and a Newton step on the mean rate
+   * converges in three or four evaluations. A coarse scan backs it up if a step
+   * ever fails, so an unusual rate cannot produce a wrong window silently.
+   */
+  function crossing(fromMs, target, kind, ayanamsa) {
+    const rate = kind === 'moon' ? MEAN_MOON_RATE : MEAN_ELONGATION_RATE;
+    let t = fromMs + (E.mod(target - angleAt(fromMs, kind, ayanamsa), 360) / rate) * DAY_MS;
+    for (let i = 0; i < 14; i++) {
+      const err = signed(angleAt(t, kind, ayanamsa) - target);
+      if (Math.abs(err) < 1e-7) break;
+      t -= (err / rate) * DAY_MS;
+    }
+    if (Math.abs(signed(angleAt(t, kind, ayanamsa) - target)) > 1e-4) return crossingSlow(fromMs, target, kind, ayanamsa);
+    return t < fromMs ? fromMs : t;
+  }
+
+  /** Hourly scan plus bisection — the guard behind `crossing`, ~10x the cost. */
+  function crossingSlow(fromMs, target, kind, ayanamsa) {
+    const step = 3600000;
+    let prev = signed(angleAt(fromMs, kind, ayanamsa) - target);
+    for (let t = fromMs + step; t <= fromMs + 32 * DAY_MS; t += step) {
+      const cur = signed(angleAt(t, kind, ayanamsa) - target);
+      if (prev <= 0 && cur >= 0 && cur - prev < 90) {
+        let lo = t - step, hi = t;
+        for (let i = 0; i < 40; i++) {
+          const mid = (lo + hi) / 2;
+          if (signed(angleAt(mid, kind, ayanamsa) - target) < 0) lo = mid; else hi = mid;
+        }
+        return (lo + hi) / 2;
+      }
+      prev = cur;
+    }
+    return null;
+  }
+
+  /**
+   * Segment boundaries of a division of the circle (6° for karana, 13°20′ for
+   * nakshatra) around [fromMs, toMs], including the boundary that opened the
+   * segment containing `fromMs` so the caller can see the whole first interval.
+   */
+  function boundariesBetween(fromMs, toMs, stepDeg, kind, ayanamsa) {
+    const steps = Math.round(360 / stepDeg);
+    const current = angleAt(fromMs, kind, ayanamsa);
+    const containing = Math.floor(current / stepDeg);
+    const out = [{
+      index: E.mod(containing, steps),
+      ms: crossing(fromMs - 2 * DAY_MS, E.mod(containing * stepDeg, 360), kind, ayanamsa)
+    }];
+    for (let k = containing + 1, guard = 0; guard < steps + 2; k++, guard++) {
+      const target = E.mod(k * stepDeg, 360);
+      const t = crossing(fromMs, target, kind, ayanamsa);
+      if (!(t < toMs)) break;
+      out.push({ index: E.mod(k, steps), ms: t });
+    }
+    return out;
+  }
+
+  /** Karana spans (half-tithis, 6° of elongation) overlapping [fromMs, toMs]. */
+  function karanaSpans(fromMs, toMs, ayanamsa) {
+    const b = boundariesBetween(fromMs, toMs, 6, 'elongation', ayanamsa);
+    const out = [];
+    for (let i = 0; i < b.length - 1; i++) {
+      out.push({ index: b[i].index, number: b[i].index + 1, name: karanaName(b[i].index), startMs: b[i].ms, endMs: b[i + 1].ms });
+    }
+    return out;
+  }
+
+  /** Nakshatra spans (13°20′ of sidereal Moon) overlapping [fromMs, toMs]. */
+  function nakshatraSpans(fromMs, toMs, ayanamsa) {
+    const b = boundariesBetween(fromMs, toMs, 360 / 27, 'moon', ayanamsa);
+    const out = [];
+    for (let i = 0; i < b.length - 1; i++) {
+      out.push({
+        index: b[i].index, name: NAKSHATRA_NAMES[b[i].index], lord: E.NAKSHATRAS[b[i].index][1],
+        startMs: b[i].ms, endMs: b[i + 1].ms
+      });
+    }
+    return out;
+  }
+
+  /** A ghatika window (24 minutes of a 24-hour day, proportionally) inside a span. */
+  function ghatikaWindow(span, ghatika, lengthGhatis) {
+    const spanMs = span.endMs - span.startMs;
+    const startMs = span.startMs + (ghatika / 60) * spanMs;
+    return { startMs, endMs: startMs + (lengthGhatis / 60) * spanMs };
+  }
+
+  /**
+   * Durmuhurta windows for a weekday, from the fifteen daylight muhurtas.
+   * @param {number} nightLenMin sunset-to-sunrise minutes, to place Tuesday's
+   *   Vahni; omit it and the night window is simply not offered.
+   */
+  function durmuhurtaWindows(weekday, sunriseMin, sunsetMin, recension, nightLenMin) {
+    if (sunriseMin == null || sunsetMin == null) return [];
+    const wd = ((weekday % 7) + 7) % 7;
+    const narada = recension === 'narada';
+    const table = narada ? DURMUHURTA_NP : DURMUHURTA_MC;
+    const rows = table[wd] || [];
+    const muhurta = (sunsetMin - sunriseMin) / 15;
+    const out = rows.map(row => {
+      const slot = Array.isArray(row) ? row[0] : row;
+      const name = Array.isArray(row) && row[1] ? row[1] : DAY_MUHURTA_NAMES[slot - 1];
+      const startMin = sunriseMin + (slot - 1) * muhurta;
+      return {
+        slot, night: false, name, deity: name, nameSource: narada ? 'day-muhurta list' : 'Muhurta Chintamani 52',
+        muhurtaMinutes: Math.round(muhurta * 10) / 10,
+        startMin, endMin: startMin + muhurta,
+        start: toClock(startMin), end: toClock(startMin + muhurta),
+        // The verse's own awkward case: the Wednesday window is the eighth
+        // muhurta, which is the Abhijit this app calls auspicious elsewhere.
+        conflict: slot === 8 ? 'The eighth muhurta is Abhijit, which this app lists as auspicious. Both statements are in the texts; they are printed together, not resolved.' : null
+      };
+    });
+    if (!narada && nightLenMin && DURMUHURTA_NIGHT_MC[wd]) {
+      const nm = nightLenMin / 15;
+      for (const [slot, name] of DURMUHURTA_NIGHT_MC[wd]) {
+        const startMin = sunsetMin + (slot - 1) * nm;
+        out.push({
+          slot, night: true, name, deity: name, nameSource: 'Muhurta Chintamani 52',
+          muhurtaMinutes: Math.round(nm * 10) / 10,
+          startMin, endMin: startMin + nm,
+          start: toClock(startMin), end: toClock(startMin + nm),
+          conflict: null,
+          note: 'Night muhurta ' + slot + ' of 15 from sunset. Some recensions restart the night list at one and so number this window differently; the day windows above are unaffected.'
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Every avoid/take window for one civil day at one place.
+   *
+   * Kept separate from `panchangDay` on purpose: this costs about a dozen
+   * bisections of real ephemeris, which is fine for the one day on screen and
+   * wasteful for a thirty-cell calendar grid. Nothing renders it in a loop.
+   *
+   * @param {string} localDate 'YYYY-MM-DD'
+   * @param {number} nowMs moment to mark as "running now"
+   * @param {object} [precomputedDay] a panchangDay result for the same day/place
+   */
+  function dayWindows(localDate, latitude, longitudeEast, utcOffsetMinutes, ayanamsa, nowMs, precomputedDay) {
+    const off = Number(utcOffsetMinutes) || 0;
+    const ay = ayanamsa || 'Lahiri';
+    const dayStart = E.toUtcMs(`${localDate}T00:00`, off);
+    const dayEnd = dayStart + DAY_MS;
+    // callers that already hold the panchang day (the muhurta searches do) hand
+    // it over, so a thirty-day scan does not compute every sunrise twice
+    const p = precomputedDay || panchangDay(localDate, latitude, longitudeEast, off, ay, nowMs);
+    const weekday = WEEKDAYS.indexOf(p.weekday);
+
+    const win = (kind, name, startMs, endMs, extra) => {
+      const startMin = (startMs - dayStart) / 60000;
+      const endMin = (endMs - dayStart) / 60000;
+      return Object.assign({
+        kind, name,
+        startMs: Math.round(startMs), endMs: Math.round(endMs),
+        startMin, endMin,
+        start: toClock(startMin), end: toClock(endMin),
+        durationMinutes: Math.round((endMs - startMs) / 60000),
+        crossesMidnight: endMin > 1440,
+        // a window that opened yesterday is still printed, but the card must be
+        // able to say so: "until 14:25" alone would misdescribe a 12-hour Bhadra
+        fromPreviousDay: startMs < dayStart,
+        intoNextDay: endMs > dayEnd
+      }, extra || {});
+    };
+    const overlapsDay = w => w.endMs > dayStart && w.startMs < dayEnd;
+
+    // Tuesday's night window needs the next sunrise, so the night length is
+    // measured here rather than guessed.
+    let nightLen = null;
+    if (p.sunsetMin != null) {
+      const next = E.sunTimes(E.julianDay(E.toUtcMs(`${localDate}T12:00`, off) + DAY_MS), latitude, longitudeEast, off);
+      if (next.sunrise != null) nightLen = next.sunrise + 1440 - p.sunsetMin;
+    }
+
+    const durmuhurta = durmuhurtaWindows(weekday, p.sunriseMin, p.sunsetMin, 'mc', nightLen).map(w =>
+      win('durmuhurta', `Durmuhurta ${w.night ? 'night ' : ''}${w.slot}/15 · ${w.name}`,
+        dayStart + w.startMin * 60000, dayStart + w.endMin * 60000, {
+          slot: w.slot, night: w.night, deity: w.name, nameSource: w.nameSource,
+          muhurtaMinutes: w.muhurtaMinutes, conflict: w.conflict, note: w.note || null
+        }));
+
+    // Bhadra: the Vishti karanas overlapping the civil day. Started a day early
+    // so a karana that opened before midnight is still described in full.
+    const bhadra = karanaSpans(dayStart - DAY_MS, dayEnd + DAY_MS, ay)
+      .filter(sp => sp.name === 'Vishti' && sp.endMs > dayStart && sp.startMs < dayEnd)
+      .map(sp => win('bhadra', 'Bhadra · Vishti karana', sp.startMs, sp.endMs, {
+        karana: sp.name, karanaNumber: sp.number,
+        note: 'Vishti is the eighth of the movable karanas. A few traditions grade it by the lagna rising inside it; that lagna layer is not applied here.'
+      }));
+
+    const spans = nakshatraSpans(dayStart - DAY_MS, dayEnd + DAY_MS, ay)
+      .filter(sp => sp.endMs > dayStart && sp.startMs < dayEnd);
+
+    const varjyam = [], amrit = [];
+    for (const sp of spans) {
+      const v = ghatikaWindow(sp, VARJYAM_GHATI[sp.index], GHATI_WINDOW);
+      if (overlapsDay({ startMs: v.startMs, endMs: v.endMs })) {
+        varjyam.push(win('varjyam', `Varjyam · ${sp.name}`, v.startMs, v.endMs, {
+          nakshatra: sp.name, ghatika: VARJYAM_GHATI[sp.index],
+          disputed: VARJYAM_DISPUTED[sp.name] || null
+        }));
+      }
+      const a = ghatikaWindow(sp, AMRIT_GHATI[sp.index], GHATI_WINDOW);
+      if (overlapsDay({ startMs: a.startMs, endMs: a.endMs })) {
+        amrit.push(win('amrit', `Amrit Kaal · ${sp.name}`, a.startMs, a.endMs, {
+          nakshatra: sp.name, ghatika: AMRIT_GHATI[sp.index]
+        }));
+      }
+    }
+
+    const byStart = (x, y) => x.startMs - y.startMs;
+    durmuhurta.sort(byStart); bhadra.sort(byStart); varjyam.sort(byStart); amrit.sort(byStart);
+
+    const now = nowMs == null ? Date.now() : Number(nowMs);
+    const running = w => now >= w.startMs && now < w.endMs;
+    const avoid = [
+      ...bhadra.map(w => Object.assign({}, w, { reason: 'Bhadra is avoided for beginnings' })),
+      ...varjyam.map(w => Object.assign({}, w, { reason: 'Varjyam is avoided for beginnings' })),
+      ...durmuhurta.map(w => Object.assign({}, w, { reason: 'Durmuhurta is avoided for beginnings' }))
+    ].sort(byStart);
+
+    return {
+      date: localDate,
+      weekday: p.weekday,
+      sunrise: p.sunrise, sunset: p.sunset,
+      polar: p.polar || null,
+      durmuhurta, bhadra, varjyam, amrit,
+      avoid,
+      avoidNow: avoid.filter(running),
+      amritNow: amrit.filter(running),
+      recension: {
+        durmuhurta: 'Muhurta Chintamani, vivaha-prakarana 52',
+        alternate: { id: 'narada', label: 'Narada Purana', table: DURMUHURTA_NP },
+        varjyam: 'visha-ghatika table as printed by Drik Panchang; Mula and Uttara Bhadrapada differ between editions',
+        amrit: 'amrita-ghatika table; Ashwini, Rohini and Mula are printed separately rather than as visha+24'
+      },
+      note: 'Windows are computed from this place\'s sunrise and sunset and from the Moon\'s live position — a panchang printed for another city will differ.'
+    };
+  }
+
   /** The next auspicious choghadiya slot after `nowMs`, searching the next 48 h. */
   function nextGoodSlot(localDate, latitude, longitudeEast, utcOffsetMinutes, ayanamsa, nowMs) {
     const start = nowMs == null ? Date.now() : Number(nowMs);
@@ -253,6 +597,9 @@
   return {
     WEEKDAYS, WEEKDAY_DEVA, WEEKDAY_LORD, RAHU, YAMAGANDA, GULIKA,
     DAY_CHOGHADIYA, NIGHT_CHOGHADIYA, CHOGHADIYA_DEVA, CHOGHADIYA_LORD, CHOGHADIYA_QUALITY,
-    HORA_ORDER, YOGAS, KARANAS, limbs, panchangDay, nextGoodSlot, toClock
+    HORA_ORDER, YOGAS, KARANAS, limbs, panchangDay, nextGoodSlot, toClock,
+    karanaName, DURMUHURTA_MC, DURMUHURTA_NP, DURMUHURTA_NIGHT_MC, DAY_MUHURTA_NAMES, VARJYAM_GHATI, AMRIT_GHATI, GHATI_WINDOW,
+    VARJYAM_DISPUTED, angleAt, crossing, karanaSpans, nakshatraSpans,
+    durmuhurtaWindows, dayWindows
   };
 });

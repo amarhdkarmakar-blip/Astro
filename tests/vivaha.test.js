@@ -104,3 +104,25 @@ test('vivaha: the card states its own limits and never promises an outcome', () 
   }
   assert.ok(res.rejected > res.found, 'most days are rejected, and the count is shown');
 });
+
+test('vivaha: Durmuhurta, Bhadra and Varjyam are rules, not footnotes', () => {
+  // Added in 1.3.0: a marriage window inside a Vishti karana or a Durmuhurta is
+  // not a window, and the card has to say which rules did the excluding.
+  for (const name of ['Durmuhurta', 'Bhadra', 'Varjyam']) {
+    const rule = res.rules.find(r => r.name === name);
+    assert.ok(rule, name + ' is printed as a rule');
+    assert.match(rule.rule, /No part of the window/);
+    assert.ok(rule.source.length > 8, name + ' names its source');
+  }
+  const P = require('../www/js/panchang-plus.js');
+  for (const day of res.days) {
+    const p = P.panchangDay(day.date, OPT.latitude, OPT.longitude, OPT.utcOffsetMinutes, 'Lahiri');
+    const dw = P.dayWindows(day.date, OPT.latitude, OPT.longitude, OPT.utcOffsetMinutes, 'Lahiri', null, p);
+    for (const w of day.windows) {
+      for (const avoid of dw.avoid) {
+        const clash = w.startMin < avoid.endMin && w.endMin > avoid.startMin;
+        assert.equal(clash, false, day.date + ' ' + w.from + '–' + w.to + ' overlaps ' + avoid.name);
+      }
+    }
+  }
+});

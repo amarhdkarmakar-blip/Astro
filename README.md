@@ -6,6 +6,22 @@ An open-source **Android app** that rebuilds the Vedic-astrology experience arou
 
 > **Try the live preview** in the browser (same code that ships inside the APK), or build the debug APK with `./android/gradlew assembleDebug`.
 
+## New in 1.4.0 — the three windows every printed panchang has
+
+Open any Indian almanac and three windows sit beside Rahu Kaal: **दुर्मुहूर्त Durmuhurta**, **भद्रा Bhadra** and **वर्ज्यम् Varjyam** (with its mirror, **अमृत काल Amrit Kaal**). Satya computed Rahu, Yamaganda, Gulika, Abhijit and Choghadiya, and none of these — which meant the When desk could offer a "best window" that a printed panchang would have struck out. 1.4.0 adds them, and does the thing a table cannot do: it says *which table*.
+
+| What the apps do | Satya 1.4.0 |
+|---|---|
+| Print a Durmuhurta slot copied from a chart | **Muhurta Chintamani, vivaha-prakarana 52**, applied by slot *and* name (Sunday 14 Aryama; Monday 9 Brahma, 12 Rakshasa; Tuesday 4 Pitru plus night 11 Vahni; Wednesday 8 Abhijit; Thursday 6 Jala, 12 Rakshasa; Friday 4 Pitru, 9 Brahma; Saturday 1 Isha, 2 Sarpa). The **Narada Purana** recension is printed beside it with both weekly tables, and the popular web table (Sunday 6, Monday 7 & 15, Friday 10 …) is **named and refused** — it contradicts the Sanskrit verse the sites themselves quote |
+| Hide the recensions' disagreement | On a **Wednesday the Durmuhurta is the Abhijit** — the same window this app calls auspicious elsewhere. Both statements are in the texts; the card prints both instead of quietly dropping one |
+| A Bhadra table with fixed clock times | **Bhadra needs no table.** Vishti is the eighth of the seven movable karanas, so its window is the half-tithi in which the Sun–Moon elongation sits inside that sixth-degree segment — solved to the second, so it follows this place's sky and this Moon's speed (10–13 h, never a fixed number) |
+| Varjyam as "96 minutes" | **Four ghatikas of the running nakshatra**, a ghatika being a sixtieth of that nakshatra's own transit: ~78–110 minutes, moving with the Moon. The visha/amrita ghatika tables are the ones Drik Panchang prints, and the editions that disagree — **Mula 56 vs 20 vs 57, Uttara Bhadrapada 24 vs 30** — are flagged on the window itself |
+| A separate "panchang" tab you must remember to open | The windows appear **where the decision is made**: rows on Today's panchang, an **Avoid window now** line in the Right-now strip ("Bhadra — until 14:25"), the calendar day detail, a More-tab panel carrying the whole recension argument, and **every muhurta slot the When desk and the vivaha search offer is excluded from all three** — a suggested window can no longer land inside a Vishti karana. `node tools/kundli.js` prints them for offline re-derivation |
+
+No new file, no new network call, no new cache entry: the work is a section of `js/panchang-plus.js` (`dayWindows`), tested by `tests/kaal.test.js` — the Durmuhurta tables pinned slot by slot, the **Bhadra windows checked against an independent minute-by-minute karana derivation** so a wrong window cannot hide behind a plausible clock time, Varjyam checked back against the nakshatra span the module itself measured, a polar day proved to have no daylight muhurtas rather than invented ones, and thirty days of windows required to compute in well under a second.
+
+---
+
 ## New in 1.3.4 — the When desk: `when should *you* do it`, to the minute
 
 Everything above this section is main's: the daily companion, the family tables, the life returns. This release adds the one thing every incumbent sells and none of them makes personal — **auspicious dates**. A panchang is a fact about a place and a day, which is why the same "shubh muhurat" list is sold unchanged to millions of people. Satya answers the harder question instead — when should *this* kundli act — and prints the screen that refused every day it did not offer:
@@ -172,7 +188,7 @@ The engine already out-computed the big apps; what they still won on was the **f
 | Dozens of menu items, buried tools | **⌕ Find anything** (top bar, `/` or Ctrl+K): one indexed box over every tool, chart style and report — type `dasha`, `sade sati`, `muhurat` and land on the real, focused section. This release adds the glance, right-now windows, dasha timeline and share card to that index. The profile sheet's city atlas (4,334 places after the 1.2.0 expansion) is likewise filterable by typing |
 | Reading a report on a bus | **🔊 Listen**: the Today brief and Ask readings can be spoken aloud by the device (in the UI language's voice) |
 
-All of it is covered by 665 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, a jsdom click-through of search → timeline, share-card preview, city filtering and Listen, deterministic Ask-anything routing from free text to a rule-cited reading, and the Sky Dome / Evidence Lab / Sky Witness suites.
+All of it is covered by **727 tests** (`npm test`), including suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, a jsdom click-through of search → timeline, share-card preview, city filtering and Listen, deterministic Ask-anything routing from free text to a rule-cited reading, the Sky Dome / Evidence Lab / Sky Witness suites, and the 1.4.0 panchang-window suite (`tests/kaal.test.js`) whose Bhadra windows are cross-checked against an independent minute-by-minute karana derivation.
 
 ---
 

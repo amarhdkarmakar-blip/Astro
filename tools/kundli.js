@@ -9,12 +9,19 @@
  *          --certainty "Exact"|"±15 min"|"Unknown"  --name  --json
  *          --when marriage|griha|business|travel|study|property|vehicle|job|medical|naming
  *          --when-days 180  --when-from YYYY-MM-DD  --when-ics out.ics
+ *
+ *          --at YYYY-MM-DD  pin the reference instant (a dated sample stays reproducible)
+ *
+ * The panchang block also prints the Durmuhurta, Bhadra, Varjyam and Amrit Kaal
+ * windows for that date at that place, with the recension each was read from —
+ * the receipts for the same windows the app shows.
  */
 const fs = require('fs');
 const E = require('../www/js/ephemeris.js');
 const V = require('../www/js/vedic.js');
 const Q = require('../www/js/question.js');
 const WHEN = require('../www/js/when.js');
+const P = require('../www/js/panchang-plus.js');
 
 function parseArgs(argv) {
   const out = {};
@@ -88,7 +95,10 @@ console.log(`\nLAGNA      ${chart.ascendantSignName} ${chart.ascendantDegreeInSi
 console.log(`MOON       ${chart.byName.Moon.signName} ${chart.byName.Moon.formattedDegree} · ${chart.moonNakshatra.name} (${chart.moonNakshatra.lord}) · pada ${chart.moonNakshatra.pada}`);
 console.log(`AYANAMSA   ${chart.ayanamsa.toFixed(3)}°`);
 
-const now = Date.now();
+// The dasha and every dated window depend on the instant the tool is run, so
+// --at pins it: a printed sample can then be re-derived byte for byte later.
+const now = args.at ? Date.parse(String(args.at) + 'T12:00:00Z') : Date.now();
+if (Number.isNaN(now)) { console.error('Invalid --at, expected YYYY-MM-DD'); process.exit(1); }
 const d = E.dashaAt(chart.dasha, now);
 console.log(`\nDASHA NOW  ${d.maha} / ${d.antara} · antardasha ends ${fmtDate(d.antaraEnd)} · mahadasha ends ${fmtDate(d.mahaEnd)}`);
 
@@ -109,6 +119,30 @@ for (const h of chart.houses) {
 const pan = E.panchangForDate(args.date, profile.latitude, profile.longitude, tz, profile.ayanamsa);
 console.log(`\nPANCHANG ON BIRTH DATE`);
 console.log(`  ${pan.weekday} · tithi ${pan.tithi} · nakshatra ${pan.nakshatra} · sunrise ${pan.sunrise} · sunset ${pan.sunset} · Rahu Kaal ${pan.rahuKaal}`);
+
+// The four windows a printed panchang carries and most apps do not compute:
+// Durmuhurta, Bhadra (Vishti), Varjyam and Amrit Kaal — each from this place's
+// own sunrise and the Moon's live position, each naming the recension it used.
+try {
+  const dw = P.dayWindows(args.date, profile.latitude, profile.longitude, tz, profile.ayanamsa, null);
+  const wtext = w => {
+    const t = w.fromPreviousDay
+      ? 'until ' + w.end + ' (began ' + w.start + ' yesterday)'
+      : w.start + '–' + w.end + (w.intoNextDay || w.crossesMidnight ? ' +1' : '');
+    if (w.kind === 'durmuhurta') return t + ' · ' + (w.night ? 'night ' : '') + w.slot + '/15 ' + w.deity;
+    if (w.kind === 'bhadra') return t + ' · Vishti karana';
+    return t + ' · ' + w.nakshatra + ', ghatika ' + w.ghatika;
+  };
+  const line2 = (label, list) => console.log(`  ${label.padEnd(11)} ${list.length ? list.map(wtext).join('  ·  ') : 'none on this date'}`);
+  console.log(`\nWINDOWS ON THAT DATE (sunrise ${pan.sunrise}, this place)`);
+  line2('Durmuhurta', dw.durmuhurta);
+  line2('Bhadra', dw.bhadra);
+  line2('Varjyam', dw.varjyam);
+  line2('Amrit Kaal', dw.amrit);
+  console.log(`  source      ${dw.recension.durmuhurta}; ${dw.recension.varjyam}`);
+} catch (err) {
+  console.log(`\nWINDOWS ON THAT DATE  (not computable: ${err.message})`);
+}
 
 if (args.when) {
   const purpose = String(args.when);
