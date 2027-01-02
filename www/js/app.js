@@ -20,7 +20,9 @@
   const VIMP = window.SatyaVimshopaka; // twenty-point varga strength
   const UDU = window.SatyaUdu;         // conditional nakshatra dashas (Ashtottari, Shodashottari)
   const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
-  const JAI = window.SatyaJaimini;     // Jaimini Chara Karakas + Karakamsa (the other classical school)
+  const JAI = window.SatyaJaimini;
+  const CDASHA = window.SatyaCharaDasha; // Jaimini Chara Dasha (sign-based timing)
+  const SUD = window.SatyaSudarshana;     // Sudarshana Chakra (three-ring house reading)     // Jaimini Chara Karakas + Karakamsa (the other classical school)
   const RECT = window.SatyaRectify;    // birth-time rectification from dated life events
   const YEAR = window.SatyaYearAhead;
   const C = window.SatyaCharts;
@@ -2810,6 +2812,56 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  /* ---------------- Jaimini Chara Dasha · sign-based timing ---------------- */
+  function dayOf(ms) { return new Date(ms).toISOString().slice(0, 10); }
+
+  function charaDashaCard() {
+    const c = safeChart();
+    const cy = CDASHA.compute(c, c.utcMs);
+    const now = Date.now();
+    const run = CDASHA.at(cy, now);
+    const list = cy.mahadashas.map(m => `<div class="kv"><span class="k">${esc(m.signName)} <span class="tiny muted">${esc(m.lord)}</span></span>
+        <span class="v num">${dayOf(m.start)} → ${dayOf(m.end)}${m.end > now ? '' : ' <span class="tiny muted">past</span>'}</span></div>`).join('');
+    const ad = run ? run.antardasha : null;
+    const adList = run ? run.mahadasha.antardashas.map(a => `<div class="kv"><span class="k">${esc(a.signName)}</span>
+        <span class="v num tiny">${dayOf(a.start)} → ${dayOf(a.end)}</span></div>`).join('') : '';
+    return `<div class="section-title">जैमिनी · Chara Dasha</div>
+      <div class="card ${run ? 'teal' : ''}">
+        <div class="card-head"><h2>Sign periods from ${esc(cy.lagnaSign)} Lagna</h2>
+          <span class="pill ${run ? 'teal' : ''}">${run ? 'running: ' + esc(run.mahadasha.signName) + ' › ' + esc(ad.signName) : 'not started'}</span></div>
+        <div class="kv"><span class="k">Direction</span><span class="v">${esc(cy.direction)} · 9th sign rule</span></div>
+        <div class="kv"><span class="k">Cycle length</span><span class="v num">${cy.totalYears} years</span></div>
+        <div class="kv"><span class="k">Exaltation ±1 year</span><span class="v tiny">${esc(cy.exaltationAdjustment)}</span></div>
+        ${list}
+        ${run ? `<details style="margin-top:8px"><summary class="small">Antardashas of the running ${esc(run.mahadasha.signName)} mahadasha</summary>${adList}</details>` : ''}
+        <p class="tiny muted" style="margin-top:8px">K.N. Rao convention. Each sign runs for the distance from the sign to its lord, minus one; a lord in its own sign gives twelve years; Scorpio and Aquarius count to whichever co-lord sits in the sign. Some calculators also add or subtract a year for an exalted or debilitated lord. Satya prints that choice and does not apply it, because the schools disagree. Hash <code>${esc(cy.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  /* ---------------- Sudarshana Chakra · three rings ---------------- */
+  function sudarshanaCard() {
+    const c = safeChart();
+    const s = SUD.chakra(c);
+    const d = SUD.dashaAt(c, c.utcMs, Date.now());
+    const tone = v => v === 'supportive' ? 'teal' : v === 'testing' ? 'danger' : 'gold';
+    const cell = j => `<span class="pill ${tone(j.verdict)}" title="${esc(j.basis === 'lord' ? 'Read by the lord ' + j.lord + ' (' + j.lordSign + ')' : j.benefic + ' benefic, ' + j.malefic + ' malefic')}">${esc(j.verdict)}</span>`;
+    const rows = s.houses.map(h => `<div class="kv">
+        <span class="k num"><strong>H${h.house}</strong> <span class="tiny muted">L ${esc(h.lagnaSign)} · M ${esc(h.moonSign)} · S ${esc(h.sunSign)}</span></span>
+        <span class="v tiny">${cell(h.judgement.lagna)} ${cell(h.judgement.moon)} ${cell(h.judgement.sun)}</span>
+      </div>`).join('');
+    const notice = s.applicability.applies ? '' : `<p class="small" style="margin-top:8px"><strong>Not applicable here.</strong> ${esc(s.applicability.note)}</p>`;
+    return `<div class="section-title">सुदर्शन चक्र · Sudarshana Chakra</div>
+      <div class="card ${s.applicability.applies ? '' : 'gold'}">
+        <div class="card-head"><h2>Lagna, Moon and Sun, house by house</h2>
+          <span class="pill ${s.applicability.applies ? 'teal' : 'gold'}">${s.applicability.applies ? 'three rings apply' : 'Rasi only'}</span></div>
+        <p class="tiny muted">Columns: L = Lagna ring, M = Moon ring, S = Sun ring. Each row is the same house counted from each reference.</p>
+        ${rows}
+        ${notice}
+        <div class="kv" style="margin-top:8px"><span class="k">Dasha now</span><span class="v num tiny">${d ? 'year ' + (d.age + 1) + ' · Lagna H' + d.lagna.yearHouse + ' · month ' + d.monthIndex + ' → H' + d.lagna.monthHouse : '—'}</span></div>
+        <p class="tiny muted" style="margin-top:8px">Each house is judged by the grahas that occupy it or aspect it: benefics (Jupiter, Venus, Moon) support, malefics (Sun, Mars, Saturn, Rahu, Ketu) test, Mercury is left out as neutral. An empty, unaspected sign is read by its lord, and the tooltip says so. These are classical readings for reflection, not predictions. Hash <code>${s.determinismHash}</code>.</p>
+      </div>`;
+  }
+
   function uduBlock(d) {
     const tone = d.verdict.key === 'applies' ? 'teal' : d.verdict.key === 'partial' ? 'gold' : 'danger';
     const testRows = d.tests.map(t => `<div class="kv">
@@ -3279,6 +3331,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['shadbala', 'Shadbala', shadbalaCard()],
       ['vimshopaka', 'Vimshopaka', vimshopakaCard()],
       ['jaimini', 'Jaimini', jaiminiCard()],
+      ['chara', 'Chara Dasha', charaDashaCard()],
+      ['sudarshana', 'Sudarshana', sudarshanaCard()],
       ['udu', 'Udu dasha', uduCard()],
       ['kp', 'KP', kpCard()],
       ['dasha', 'Dasha', dashaBlock],
