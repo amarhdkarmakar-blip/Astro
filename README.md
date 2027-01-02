@@ -167,7 +167,7 @@ The engine already out-computed the big apps; what they still won on was the **f
 | Dozens of menu items, buried tools | **⌕ Find anything** (top bar, `/` or Ctrl+K): one indexed box over every tool, chart style and report — type `dasha`, `sade sati`, `muhurat` and land on the real, focused section. This release adds the glance, right-now windows, dasha timeline and share card to that index. The profile sheet's city atlas (4,334 places after the 1.2.0 expansion) is likewise filterable by typing |
 | Reading a report on a bus | **🔊 Listen**: the Today brief and Ask readings can be spoken aloud by the device (in the UI language's voice) |
 
-All of it is covered by 637 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, a jsdom click-through of search → timeline, share-card preview, city filtering and Listen, deterministic Ask-anything routing from free text to a rule-cited reading, and the Sky Dome / Evidence Lab / Sky Witness suites.
+All of it is covered by 665 tests (`npm test`), including new suites for the glance/moon/windows arithmetic, the timeline tiling and share-card escaping, a jsdom click-through of search → timeline, share-card preview, city filtering and Listen, deterministic Ask-anything routing from free text to a rule-cited reading, and the Sky Dome / Evidence Lab / Sky Witness suites.
 
 ---
 
