@@ -31,6 +31,7 @@
   const RF = window.SatyaRashifal;
   const CAL = window.SatyaCalendar;
   const NUM = window.SatyaNumerology;
+  const NAMA = window.SatyaNamakshara; // name syllables (janma-akshara) by nakshatra pada
   const VIV = window.SatyaVivaha;  // marriage muhurta windows
   const PROF = window.SatyaProfiles;   // family kundlis: many charts, one active mirror
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
@@ -152,6 +153,9 @@
     learnCat: 'all',
     checkinMood: null,
     checkinNote: null,
+    namaName: '',
+    namaResult: null,
+    rashifalOutlook: null,
     daily: null
   };
 
@@ -1134,6 +1138,58 @@
       </div>`;
   }
 
+  function namaksharaCard(c) {
+    if (!NAMA) return computeError('नाम अक्षर · Your name syllable', 'name-syllable module not loaded');
+    let expected = null;
+    try { expected = NAMA.forMoon(c); } catch (err) { expected = null; }
+    if (!expected) return computeError('नाम अक्षर · Your name syllable', 'birth Moon could not be read');
+    const row = (k, v) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`;
+    const res = state.namaResult;
+    let resultBlock = '';
+    if (res) {
+      const matches = (res.lookup && res.lookup.matches) || [];
+      if (!matches.length) {
+        resultBlock = `<p class="small muted" style="margin-top:9px">${esc((res.lookup && res.lookup.note) || '')}</p>`;
+      } else {
+        const lines = matches.map(m => {
+          const mine = m.index === expected.index;
+          return `<div class="kv"><span class="k">${esc(m.deva)} ${esc(m.latin)} <span class="muted">· ${esc(m.aliases && m.aliases.length ? '(' + m.aliases.join('/') + ')' : '')}</span></span><span class="v tiny ${mine ? 'gold-text' : ''}">${esc(m.nakshatra)} pada ${m.pada} · ${esc(m.signDeva)} ${esc(m.signName)}${mine ? ' · <strong>your birth pada</strong>' : ''}</span></div>`;
+        }).join('');
+        const verdict = res.matchesBirthPada
+          ? `<p class="small" style="margin-top:8px"><strong class="gold-text">✓ Begins with your birth-Moon syllable</strong> — ${esc(expected.deva)} ${esc(expected.latin)} (${esc(expected.nakshatra)} pada ${expected.pada}, ${esc(expected.signName)} rashi).</p>`
+          : `<p class="small muted" style="margin-top:8px">Begins with the syllable above, not your birth-Moon syllable (${esc(expected.deva)} ${esc(expected.latin)} · ${esc(expected.nakshatra)} pada ${expected.pada}).${res.sameSign ? ' Same Moon sign either way.' : ''}</p>`;
+        resultBlock = `<div style="margin-top:6px">${lines}</div>${verdict}
+          <p class="tiny muted" style="margin-top:5px">${esc(res.lookup.note || '')}${matches.length > 1 ? ' Every candidate the spelling allows is listed; the row order is nakshatra order, not a ranking.' : ''}</p>`;
+      }
+    }
+    /* The whole table, grouped by nakshatra. Collapsed by default: it is a
+     * reference to dip into, not a wall to scroll past on the Chart tab. */
+    const tableRows = [];
+    for (let i = 0; i < 27; i++) {
+      const rs = NAMA.byNakshatra(i);
+      tableRows.push(`<div class="kv"><span class="k">${esc(rs[0].nakshatra)}</span><span class="v tiny num">${rs.map(r => `${esc(r.deva)} ${esc(r.latin)} <span class="muted">(${esc(r.signName.slice(0, 2))})</span>`).join(' · ')}</span></div>`);
+    }
+    return `<div class="card jump-target" id="chart-namakshara" tabindex="-1">
+        <div class="card-head"><h2>नाम अक्षर · Your name syllable</h2><span class="pill gold">108 padas</span></div>
+        ${row('Your birth-Moon syllable', `<strong>${esc(expected.deva)} ${esc(expected.latin)}</strong> <span class="muted tiny">the sound a name from this pada traditionally begins with</span>`)}
+        ${row('Pada', `${esc(expected.nakshatra)} pada ${expected.pada} · lord ${esc(expected.nakshatraLord)}`)}
+        ${row('Moon sign of the pada', `${esc(expected.signDeva)} ${esc(expected.signName)} · lord ${esc(expected.signLord)}`)}
+        ${expected.aliases.length ? row('Regional spellings of the same sound', `${expected.aliases.map(esc).join(' / ')} <span class="muted tiny">accepted by the checker below, labelled as variants</span>`) : ''}
+        <label class="field" style="margin-top:11px"><span>Check a name — yours, or one you are considering</span>
+          <input id="namaInput" maxlength="60" placeholder="Type a name, e.g. Charu, Vaibhav, चारु…" value="${esc(state.namaName || '')}" autocomplete="off"></label>
+        <div class="row wrap" style="margin-top:2px">
+          <button class="btn primary grow" type="button" data-action="nama-check">Check the spelling</button>
+          <button class="btn sm ghost" type="button" data-action="nama-check-profile">Use the profile name</button>
+        </div>
+        ${resultBlock}
+        <details style="margin-top:10px">
+          <summary class="tiny" style="cursor:pointer">All 108 name syllables, by nakshatra <span class="muted">(sign in brackets)</span></summary>
+          <div style="margin-top:6px">${tableRows.join('')}</div>
+        </details>
+        <p class="tiny muted" style="margin-top:8px">${esc(NAMA.NOTES[0])} ${esc(NAMA.NOTES[1])} Hash <code>${esc(NAMA.TABLE_HASH)}</code>.</p>
+      </div>`;
+  }
+
   function calMonthKey() {
     if (state.calMonth) return state.calMonth;
     return localToday().slice(0, 7);
@@ -1229,9 +1285,43 @@
         <div class="row between wrap" style="margin-bottom:6px">
           <span class="pill gold">${esc(row.signDeva)} ${esc(row.signName)}${row.sign === mine ? ' \u00b7 your Moon' : ''}</span>
           <span class="tiny muted">${esc(row.tally)}</span>
+          <button class="btn sm ghost" type="button" data-action="copy-rashifal" title="Copy this sign's rashifal as plain text — for WhatsApp or status">⧉ Copy for WhatsApp</button>
         </div>
         ${rows}
         <p class="tiny muted" style="margin-top:7px">Favourable houses are the classical ones (Phaladeepika 26 and the standard gochar texts) counted from the Moon sign; Rahu and Ketu are marked disputed because the texts disagree about them. The count is a classification, not a forecast \u2014 see the notes below. Hash <code>${esc(r.determinismHash)}</code>.</p>
+      </div>`;
+  }
+
+  function rashifalOutlookData(c) {
+    const key = [profileKey(state.profile), localToday()].join('|');
+    if (state.rashifalOutlook && state.rashifalOutlook.key === key) return state.rashifalOutlook.value;
+    let value = null, error = null;
+    try {
+      value = RF.outlook(Date.now(), {
+        ayanamsa: state.profile.ayanamsa, days: 30, moonSign: c.byName.Moon.sign
+      });
+    } catch (err) { error = err; }
+    state.rashifalOutlook = { key, value, error };
+    return value;
+  }
+
+  function rashifalOutlookCard(c) {
+    const o = rashifalOutlookData(c);
+    if (!o) return computeError('राशिफल · The next 30 days', state.rashifalOutlook && state.rashifalOutlook.error);
+    const mine = c.byName.Moon.sign;
+    const rows = o.signs.map(s => `<div class="kv">
+        <span class="k">${esc(s.signDeva)} ${esc(s.signName)}${s.sign === mine ? ' <span class="pill gold" style="margin-left:4px">your Moon</span>' : ''}</span>
+        <span class="v tiny num">today <strong>${s.today}</strong> of 9 · week avg ${s.weekAvg} · 30d avg ${s.monthAvg} · range ${s.monthMin}–${s.monthMax} · best ${esc(s.bestDate)}${s.sadeSatiNow ? ` · <span class="gold-text">Sade Sati ${esc(s.sadeSatiNow)}</span>` : ''}</span>
+      </div>`).join('');
+    const changes = o.changes.length
+      ? o.changes.map(ch => `<div class="kv"><span class="k num">${esc(ch.date)}</span><span class="v tiny">${esc(ch.deva)} ${esc(ch.graha)} entered ${esc(ch.toSignName)} <span class="muted">from ${esc(ch.fromSignName)}</span>${ch.retrograde ? ' ℞' : ''}</span></div>`).join('')
+      : '<p class="small muted">No Sun, Mercury, Venus, Mars, Jupiter, Saturn or node changes sign in this window at daily sampling.</p>';
+    return `<div class="card jump-target" id="today-rashifal-outlook" tabindex="-1">
+        <div class="card-head"><h2>राशिफल · The next 30 days, as a table</h2><span class="pill num">${esc(o.fromDate)} → ${esc(o.toDate)}</span></div>
+        ${rows}
+        <div class="section-title" style="margin-top:10px">Sign changes that move the counts</div>
+        ${changes}
+        <p class="tiny muted" style="margin-top:7px">${esc(o.notes[0])} ${esc(o.notes[1])} Hash <code>${esc(o.determinismHash)}</code>.</p>
       </div>`;
   }
 
@@ -1756,6 +1846,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>
 
       ${rashifalCard(c)}
+      ${rashifalOutlookCard(c)}
       ${calendarCard()}
       ${grahanTodayCard(c)}
 
@@ -1785,6 +1876,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       birthPanch = { weekday: '—', tithi: '—', nakshatra: '—', nakshatraLord: '—', moonSign: '—', sunSign: '—', sunrise: null, sunset: null };
     }
     const dsp = displayChart(c);
+    let namaPill = '';
+    try {
+      const nr = NAMA.forMoon(c);
+      namaPill = `<span class="pill">नाम अक्षर ${esc(nr.deva)} ${esc(nr.latin)} · ${esc(nr.nakshatra)} pada ${nr.pada}</span>`;
+    } catch (err) { namaPill = ''; }
     const y = yogaData(c);
     const sens = sensitivityData();
     const sel = c.houses[state.selectedHouse - 1];
@@ -1816,6 +1912,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <span class="pill gold">लग्न ${esc(c.ascendantSignName)} ${c.ascendantDegreeInSign.toFixed(1)}°</span>
           <span class="pill">राशि ${esc(c.byName.Moon.signName)}</span>
           <span class="pill">नक्षत्र ${esc(c.moonNakshatra.name)} ${c.moonNakshatra.pada}</span>
+          ${namaPill}
           <span class="pill ${p.birthTimeCertainty === 'Exact' ? 'teal' : 'danger'}">${esc(p.birthTimeCertainty)} time</span>
         </div>
         ${p.birthTimeCertainty === 'Unknown'
@@ -1870,6 +1967,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>
 
       ${numerologyCard(c)}
+
+      ${namaksharaCard(c)}
 
       <div class="card jump-target" id="chart-house" tabindex="-1">
         <div class="card-head"><h2>House ${sel.house} · ${esc(sel.signName)}</h2><span class="pill">Lord ${sel.lord}</span></div>
@@ -3724,6 +3823,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Career chart D10', hint: 'Chart · divisional', tab: 'chart', varga: 'D10', q: 'career d10 dasamsa karma profession chart' },
     { title: 'All sixteen divisional charts (D1–D60)', hint: 'Chart · Shodashavarga', tab: 'chart', q: 'vargas divisional charts all shodashavarga d2 d3 d4 d7 d12 d16 d20 d24 d27 d30 d40 d45 d60' },
     { title: 'Numerology', hint: 'Chart · numbers with working', tab: 'chart', target: 'chart-numerology', q: 'numerology number name janma bhagya destiny lucky number' },
+    { title: 'Name syllable (janma-akshara) — check a name', hint: 'Chart · your birth-Moon pada syllable + all 108', tab: 'chart', target: 'chart-namakshara', q: 'name syllable janma akshara baby name namkaran spelling pada check name rashi from name moon sign first letter naam akshar pada syllables' },
+    { title: 'Rashifal outlook — this week & the next 30 days', hint: 'Today · per-sign counts, sign changes', tab: 'today', target: 'today-rashifal-outlook', q: 'rashifal weekly monthly outlook next 30 days week ahead favourable count sign changes ingress moon sign table' },
     { title: 'Yogas & doshas', hint: 'Chart · cited rules', tab: 'chart', target: 'chart-yogas', q: 'yoga dosha manglik kaal sarp gajakesari formed rules' },
     { title: 'Sidereal wheel chart', hint: 'Chart · style', tab: 'chart', style: 'wheel', q: 'wheel round chart style zodiac circle aspects chords western' },
     { title: 'South Indian chart', hint: 'Chart · style', tab: 'chart', style: 'south', q: 'south indian chart style tamil telugu malayalam layout' },
@@ -3742,7 +3843,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Udu dashas — Ashtottari & Shodashottari', hint: 'More', tab: 'more', target: 'more-udu', q: 'udu ashtottari shodashottari conditional dasha nakshatra' },
     { title: 'Transits, Sade Sati windows & Varshphal', hint: 'More', tab: 'more', target: 'more-gochar', q: 'gochar transit sade sati windows saturn jupiter varshphal annual chart muntha' },
     { title: 'Year ahead — the next 12 months, dated', hint: 'More · exact contacts + calendar export', tab: 'more', target: 'more-year', q: 'year ahead 12 months dated contacts ingresses calendar ics forecast when' },
-    { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran' },
+    { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran namkaran baby naming annaprashan mundan first haircut first food upanayana thread ceremony' },
     { title: 'Festival calendar (computed)', hint: 'More', tab: 'more', target: 'more-festivals', q: 'festivals calendar dates computed diwali holi ram navami year' },
     { title: 'Eclipses — every grahan for two years', hint: 'More · local contacts, sutak, your chart', tab: 'more', target: 'more-grahan', q: 'grahan eclipses solar lunar total annular partial penumbral hybrid ring of fire blood moon sutak contacts visible two years' },
     { title: 'Full panchang — Choghadiya, Hora, Abhijit', hint: 'More', tab: 'more', target: 'more-panchang', q: 'panchang full choghadiya hora abhijit gulika yamaganda day night timings' },
@@ -4150,6 +4251,30 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       case 'overlay-kind': state.overlayKind = el.dataset.value; render(); break;
       case 'rashi': state.rashiSign = Number(el.dataset.value); render(); break;
+      case 'copy-rashifal': {
+        const c = safeChart();
+        const r = rashifalData();
+        const mine = c.byName.Moon.sign;
+        const sign = state.rashiSign === null || state.rashiSign === undefined ? mine : state.rashiSign;
+        copyText(RF.todayText(sign, r ? r.at : Date.now(), { ayanamsa: state.profile.ayanamsa }), 'Rashifal copied — paste it into WhatsApp or anywhere');
+        break;
+      }
+      case 'nama-check':
+      case 'nama-check-profile': {
+        const typed = el.dataset.action === 'nama-check-profile'
+          ? (state.profile.name || '')
+          : ((document.getElementById('namaInput') || {}).value || '');
+        state.namaName = typed;
+        try {
+          state.namaResult = NAMA.checkNameForMoon(safeChart(), typed);
+        } catch (err) {
+          state.namaResult = null;
+          toast('Could not check that name: ' + err.message);
+          break;
+        }
+        render();
+        break;
+      }
       case 'cal-day': state.calDay = el.dataset.value; render(); break;
       case 'vivaha-months': state.vivahaMonths = Number(el.dataset.value); render(); break;
       case 'sky-cast': {
