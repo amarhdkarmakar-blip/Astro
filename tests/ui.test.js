@@ -328,7 +328,11 @@ if (JSDOM) {
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.match(screen(), /Relationship chart/);
     const text = screen();
-    assert.match(text, /side by side/);
+    // the overlay is one two-ring wheel now (1.2.1), not two charts side by side
+    assert.match(text, /two skies, one wheel/);
+    assert.match(text, /your grahas inside, theirs outside/);
+    assert.ok(doc.querySelector('.syn-legend'), 'two-ring legend is printed');
+    assert.ok(doc.querySelectorAll('.chart-wrap svg').length >= 1, 'the wheel is drawn');
     click('[data-action="overlay-kind"][data-value="composite"]');
     assert.match(screen(), /midpoints/);
     assert.match(screen(), /Hash [0-9a-f]{8}/);
@@ -389,9 +393,11 @@ if (JSDOM) {
       'The shared clock', 'shared days', 'What this does not say', 'No total is printed on purpose']) {
       assert.ok(text.includes(need), 'missing: ' + need);
     }
-    // both people's charts are drawn, side by side, and neither is tappable
-    const svgs = doc.querySelectorAll('.chart-wrap svg, .card svg');
-    assert.ok(svgs.length >= 2, 'two charts drawn');
+    // both people's charts are drawn on one two-ring wheel, and it is not tappable
+    assert.match(text, /One wheel, two skies/);
+    assert.ok(doc.querySelector('.syn-legend'), 'ring legend names both lagnas');
+    const svgs = doc.querySelectorAll('.chart-wrap svg');
+    assert.ok(svgs.length >= 1, 'overlay wheel drawn');
     // the overlay charts must not steal the house-selection interaction
     const selector = doc.querySelectorAll('#screen [data-action="select-house"]');
     assert.equal(selector.length, 0, 'no house taps inside the overlay');
