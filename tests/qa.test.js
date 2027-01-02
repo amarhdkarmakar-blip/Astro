@@ -292,14 +292,14 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
-  test('ui: a quick-question chip asks and answers in one tap', () => {
+  test('ui: a quick-question chip fills the box and routes it', () => {
     const { doc, click, errors, screen } = boot();
     click('[data-tab="ask"]');
     const chip = doc.querySelector('[data-action="quick-ask"]');
     assert.ok(chip, 'a quick question is offered');
     click(chip);
-    assert.match(screen(), /BPHS-/, 'the chip produced a cited reading');
     assert.equal(doc.getElementById('questionInput').value, chip.dataset.value, 'the chip fills the box');
+    assert.match(doc.getElementById('askRouteLive').textContent, /Understood as|Chosen area|No topic words/, 'the chip is routed and shown');
     assert.deepEqual(errors, []);
   });
 

@@ -95,6 +95,8 @@
     'अंक ज्योतिष · Numerology': { hi: 'अंक ज्योतिष · Numerology', od: 'ଅଙ୍କ ଜ୍ୟୋତିଷ · Numerology' },
     'पंचांग पत्रिका · Panchang calendar': { hi: 'पंचांग पत्रिका · Panchang calendar', od: 'ପଞ୍ଚାଙ୍ଗ ପତ୍ରିକା · Panchang calendar' },
     'राशिफल · All twelve Moon signs': { hi: 'राशिफल · All twelve Moon signs', od: 'ରାଶିଫଳ · All twelve Moon signs' },
+    'नाम अक्षर · Your name syllable': { hi: 'नाम अक्षर · Your name syllable', od: 'ନାମ ଅକ୍ଷର · Your name syllable' },
+    'राशिफल · The next 30 days, as a table': { hi: 'राशिफल · अगले 30 दिन, सारणी में', od: 'ରାଶିଫଳ · ପରବର୍ତ୍ତୀ 30 ଦିନ, ସାରଣୀରେ' },
     'मेष': { hi: 'मेष', od: 'ମେଷ' },
     'वृषभ': { hi: 'वृषभ', od: 'ବୃଷଭ' },
     'मिथुन': { hi: 'मिथुन', od: 'ମିଥୁନ' },
