@@ -30,6 +30,7 @@
   const CAL = window.SatyaCalendar;
   const NUM = window.SatyaNumerology;
   const VIV = window.SatyaVivaha;  // marriage muhurta windows
+  const PROF = window.SatyaProfiles;   // family kundlis: many charts, one active mirror
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
   const CERT = window.SatyaCertainty;  // which techniques need the birth time
   const SKY = window.SatyaSky;         // factual Moon phases, horizon and rise/set
@@ -64,8 +65,23 @@
   const DEVA_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
   const devaNum = n => String(n).split('').map(d => DEVA_DIGITS[Number(d)] || d).join('');
 
+  // Family kundlis boot: reconcile the collection with the mirror key
+  // (satya.profile.v1) before anything reads a profile, so a pre-profiles
+  // install migrates silently and the active kundli is the same object
+  // every older reader (report, exports) already expects. Without this,
+  // state.profileId would start unset and the first chip-edit would add a
+  // duplicate kundli instead of updating the migrated one.
+  let bootProfileId = null;
+  try {
+    PROF.syncFromMirror();
+    bootProfileId = PROF.activeId();
+  } catch (err) { bootProfileId = null; }
+
   const state = {
-    profile: L.getProfile() || DEFAULT_PROFILE,
+    profile: PROF.active() || L.getProfile() || DEFAULT_PROFILE,
+    profileId: bootProfileId,
+    todayPlace: null,      // {label, latitude, longitude, utcOffsetMinutes} — "where I am today", never uploaded
+    speaking: false,
     profileFallback: null,   // set when the saved birth profile could not be used (see safeChart)
     tab: 'today',
     chartStyle: 'north',
@@ -116,6 +132,7 @@
     lab: null,
     ledgerFilter: 'all'
   };
+  state.todayPlace = loadTodayPlace();
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -124,9 +141,52 @@
     return JSON.stringify([p.birthDateTime, p.latitude, p.longitude, p.utcOffsetMinutes, p.ayanamsa]);
   }
 
-  /** The local civil date at the profile's offset — the date the sky is computed for. */
+  /* -------- "Where I am today" (current place for the daily sky) --------
+   * The panchang is a fact about a *place*, and the birth place stops being
+   * that place the moment the user travels. Incumbents solve this by asking
+   * for GPS every day; Satya asks once, only when tapped, keeps the
+   * coordinates in the same on-device storage as everything else, and
+   * sends them nowhere (there is no network path to send them on). The
+   * birth profile is never touched: this only re-aims the Today screen. */
+  const TODAY_PLACE_KEY = 'satya.todayPlace.v1';
+  function loadTodayPlace() {
+    try {
+      const raw = localStorage.getItem(TODAY_PLACE_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      if (p && Number.isFinite(Number(p.latitude)) && Math.abs(Number(p.latitude)) <= 90
+        && Number.isFinite(Number(p.longitude)) && Math.abs(Number(p.longitude)) <= 180
+        && Number.isFinite(Number(p.utcOffsetMinutes)) && Math.abs(Number(p.utcOffsetMinutes)) <= 840) return p;
+    } catch (err) { /* fall through */ }
+    return null;
+  }
+  function saveTodayPlace(p) {
+    state.todayPlace = p;
+    try { localStorage.setItem(TODAY_PLACE_KEY, JSON.stringify(p)); } catch (err) { /* private mode */ }
+    state.today = null; state.calendar = null;   // the sky/card keys include the place, but clear belt-and-braces
+  }
+  function clearTodayPlace() {
+    state.todayPlace = null;
+    try { localStorage.removeItem(TODAY_PLACE_KEY); } catch (err) { /* already gone */ }
+    state.today = null; state.calendar = null;
+  }
+  /** Coordinates the Today screen is measured at: current place if set, else the birth place. */
+  function todayCoords() {
+    const tp = state.todayPlace;
+    if (tp) return { latitude: Number(tp.latitude), longitude: Number(tp.longitude), utcOffsetMinutes: Number(tp.utcOffsetMinutes) || 0, label: tp.label || 'Current place', fromBirth: false };
+    const p = state.profile;
+    return { latitude: Number(p.latitude), longitude: Number(p.longitude), utcOffsetMinutes: Number(p.utcOffsetMinutes) || 0, label: p.place || 'Birth place', fromBirth: true };
+  }
+  function todayPlaceKey() {
+    const c = todayCoords();
+    return [c.latitude, c.longitude, c.utcOffsetMinutes].join('|');
+  }
+  function todayOffset() { return todayCoords().utcOffsetMinutes; }
+  state.todayPlace = loadTodayPlace();
+
+  /** The local civil date at the effective place's offset — the date the sky is computed for. */
   function localToday() {
-    return TD.localDate(Date.now(), Number(state.profile.utcOffsetMinutes) || 0);
+    return TD.localDate(Date.now(), todayOffset());
   }
 
   /** A card that could not be computed says why, rather than silently vanishing. */
@@ -646,11 +706,45 @@
   }
 
   /* ---------------- Today ---------------- */
+  /**
+   * A drawn Moon for the drawn fraction: the lit limb is one semicircle and
+   * the terminator an ellipse whose width is r·|cos elongation| — a straight
+   * line at the quarters, the far limb at new/full. Waning phases reuse the
+   * waxing geometry mirrored, which is exactly the sky's own symmetry.
+   */
+  function moonSvg(phase) {
+    if (!phase || !isFinite(phase.illumination)) return '';
+    const elong = phase.waxing ? phase.elongation : 360 - phase.elongation;
+    const rx = Math.max(0.1, 26 * Math.abs(Math.cos(elong * Math.PI / 180))).toFixed(1);
+    const sweep = elong <= 90 ? 0 : 1;
+    const lit = 'M30 4 A26 26 0 0 1 30 56 A' + rx + ' 26 0 0 ' + sweep + ' 30 4 Z';
+    const flip = phase.waxing ? '' : ' transform="translate(60 0) scale(-1 1)"';
+    return `<svg class="moon-svg" viewBox="0 0 60 60" role="img" aria-label="Moon phase: ${esc(phase.name)}, ${esc(phase.illumination)}% illuminated">`
+      + `<circle cx="30" cy="30" r="26" fill="#241426" stroke="var(--gold-line, #8a6d3b)" stroke-width="1"/>`
+      + `<g${flip}><path d="${lit}" fill="#F3E3C3"/></g></svg>`;
+  }
+
   function todayData(c) {
-    const key = [profileKey(state.profile), localToday()].join('|');
+    const coords = todayCoords();
+    const key = [profileKey(state.profile), localToday(), todayPlaceKey()].join('|');
     if (state.today && state.today.key === key) return state.today.value;
     let value = null, error = null;
-    try { value = TD.brief(c, Date.now()); }
+    try {
+      // A shallow view of the natal chart measured at the *effective* place:
+      // houses from Moon/Lagna are birth facts and must not move, but the
+      // panchang (sunrise, tithi at sunrise, Rahu Kaal) is a fact about
+      // where today is being lived. brief() reads place/offset/coords from
+      // chart.profile, so the clone carries today's place there only.
+      const view = Object.assign({}, c, {
+        profile: Object.assign({}, c.profile || state.profile, {
+          latitude: coords.latitude, longitude: coords.longitude,
+          utcOffsetMinutes: coords.utcOffsetMinutes, place: coords.label
+        })
+      });
+      value = TD.brief(view, Date.now());
+      value.phase = TD.moonPhaseAt(Date.now(), c.ayanamsaSystem || state.profile.ayanamsa);
+      try { value.dashaNow = dashaData().vimsottari.path; } catch (err) { value.dashaNow = null; }
+    }
     catch (err) { error = err; }
     state.today = { key, value, error };
     return value;
@@ -707,7 +801,7 @@
         ${d.disputed ? `<p class="tiny muted" style="margin-top:3px">${esc(d.checks.filter(ch => ch.disputed).map(ch => ch.disputed).join(' '))}</p>` : ''}
       </div>`;
     return `<div class="section-title">विवाह मुहूर्त · Marriage muhurta</div>
-      <div class="card">
+      <div class="card jump-target" id="match-vivaha" tabindex="-1">
         <div class="card-head"><h2>When the sky actually allows it</h2>
           <span class="pill ${v.found ? 'gold' : 'danger'}">${v.found} day${v.found === 1 ? '' : 's'} in ${v.months} months</span></div>
         <div class="row wrap" style="margin-bottom:6px">
@@ -743,7 +837,7 @@
         + (n.name.agree ? '' : '<p class="tiny muted" style="margin-top:5px">The two tables disagree about this spelling \u2014 that is normal, and the reason both are printed rather than one chosen for you.</p>')
       : `<p class="small muted">${esc(n.name.note)}</p>`;
     const checkRow = x => `<div class="kv"><span class="k">Number ${esc(x.display)} \u2192 ${esc(x.graha)} <span class="deva">${esc(x.grahaDeva || '')}</span></span><span class="v" style="text-align:right;max-width:62%">${esc(x.line)}</span></div>`;
-    return `<div class="card">
+    return `<div class="card jump-target" id="chart-numerology" tabindex="-1">
         <div class="card-head"><h2>\u0905\u0902\u0915 \u091c\u094d\u092f\u094b\u0924\u093f\u0937 \u00b7 Numerology</h2><span class="pill">arithmetic, not astronomy</span></div>
         ${row('Janma (birth) number', n.birth)}
         ${n.destiny ? row('Bhagya (destiny) number', n.destiny) : ''}
@@ -759,14 +853,15 @@
   }
 
   function calendarData(c) {
-    const key = [profileKey(state.profile), calMonthKey()].join('|');
+    const coords = todayCoords();
+    const key = [profileKey(state.profile), calMonthKey(), todayPlaceKey()].join('|');
     if (state.calendar && state.calendar.key === key) return state.calendar.value;
     let value = null, error = null;
     try {
       const [y, m] = calMonthKey().split('-').map(Number);
       value = CAL.month(y, m - 1, {
-        latitude: state.profile.latitude, longitude: state.profile.longitude,
-        utcOffsetMinutes: state.profile.utcOffsetMinutes,
+        latitude: coords.latitude, longitude: coords.longitude,
+        utcOffsetMinutes: coords.utcOffsetMinutes,
         ayanamsa: state.profile.ayanamsa, today: localToday()
       });
     } catch (err) { error = err; }
@@ -888,7 +983,9 @@
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][s.weekday];
     const dashaText = s.beforeBirth
       ? 'before birth — no dasha running'
-      : `${s.dasha.maha} / ${s.dasha.antara} dasha`;
+      : s.dasha.unavailable
+        ? 'no computed dasha for this instant'
+        : `${s.dasha.maha} / ${s.dasha.antara} dasha`;
     const rows = s.sky.map(r => `<div class="kv">
         <span class="k">${esc(r.deva)} ${esc(r.graha)} ${r.retrograde ? '\u211e' : ''}
           <em class="deva" style="opacity:.7"> \u00b7 ${r.fromMoon}m/${r.fromLagna}l</em></span>
@@ -910,7 +1007,7 @@
         <div class="kv"><span class="k">Nakshatra at sunrise</span><span class="v num">${esc(p.nakshatra || '\u2014')}</span></div>
         <div class="kv"><span class="k">Sunrise / Sunset</span><span class="v num">${p.sunrise ? esc(p.sunrise) + ' / ' + esc(p.sunset) : 'polar day or night'}</span></div>
         <div class="kv"><span class="k">Rahu Kaal</span><span class="v num">${esc(p.rahuKaal || '\u2014')}</span></div>` : '';
-    return `<div class="card">
+    return `<div class="card jump-target" id="today-sky-explorer" tabindex="-1">
         <div class="card-head"><h2>\u0915\u093e\u0932 \u092f\u093e\u0924\u094d\u0930\u093e \u00b7 Sky at any moment</h2><span class="pill gold num">${esc(s.date)} ${esc(timeLocal)}</span></div>
         <div class="row wrap" style="margin-bottom:9px">
           <input id="skyAtInput" type="datetime-local" value="${esc(state.skyAt || localInputValue(s.at))}" aria-label="Moment to measure">
@@ -1116,6 +1213,18 @@
         <p class="tiny muted" style="margin-top:8px">Don't know your birth time? Save the date and place anyway — Satya marks the time <strong>Unknown</strong> and keeps that uncertainty visible instead of faking precision.</p>
       </div>` : '';
 
+    // The spoken brief is a plain rendering of the same computed facts —
+    // assembled here so "Listen" can never drift from what is on screen.
+    state.todaySpeak = [
+      'Today, ' + t.date + '.',
+      (p.paksha ? p.paksha + ' ' : '') + (p.tithi || ''),
+      'Moon in ' + t.moon.signName + ', ' + t.moon.nakshatra + ' pada ' + t.moon.pada + (t.phase ? ', ' + t.phase.name + ', ' + t.phase.illumination + ' percent lit' : '') + '.',
+      t.dashaNow ? 'Current dasha: ' + t.dashaNow + '.' : '',
+      p.rahuKaal ? 'Rahu Kaal today: ' + p.rahuKaal + '.' : '',
+      t.changed.length ? 'Changed since yesterday: ' + t.changed.map(r => r.graha + (r.movedSign ? ' entered ' + r.signName : '') + (r.flipped ? (r.retrograde ? ', now retrograde' : ', now direct') : '')).join('; ') + '.' : 'No graha changed sign since yesterday.',
+      t.labels.length ? 'Transit flags: ' + t.labels.map(l => l.name).join('; ') + '.' : ''
+    ].filter(Boolean).join(' ');
+
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
@@ -1132,7 +1241,22 @@
           <span class="pill">\u091a\u0902\u0926\u094d\u0930 ${esc(t.moon.signName)}</span>
           <span class="pill">\u0930\u093e\u0936\u093f ${esc(t.natal.moonSignName)}</span>
         </div>
-        <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.</p>
+        <div class="today-brief">
+          ${moonSvg(t.phase)}
+          <div class="today-brief-facts">
+            <div class="kv"><span class="k">Moon today</span><span class="v tiny">${esc(t.phase ? t.phase.name : '—')} · ${esc(t.phase ? t.phase.illumination : '—')}% lit</span></div>
+            <div class="kv"><span class="k">Moon in</span><span class="v tiny">${esc(t.moon.signName)} · ${esc(t.moon.nakshatra)} pada ${esc(t.moon.pada)}</span></div>
+            ${t.dashaNow ? `<div class="kv"><span class="k">Dasha running</span><span class="v tiny">${esc(t.dashaNow)}</span></div>` : ''}
+            ${next.length ? `<div class="kv"><span class="k">Next dated contact</span><span class="v tiny num">${esc(next[0].date)} · ${esc(next[0].text)}</span></div>` : ''}
+          </div>
+        </div>
+        <div class="row wrap" style="margin-top:9px">
+          ${state.todayPlace
+            ? `<span class="pill gold">📍 ${esc(todayCoords().label)}</span><button class="btn sm ghost" type="button" data-action="today-place-birth">Back to birth place</button>`
+            : `<button class="btn sm ghost" type="button" data-action="today-place-current">📍 Use my current place for Today</button>`}
+          <button class="btn sm ghost" type="button" data-action="listen-today">🔊 Listen to today's brief</button>
+        </div>
+        <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.${state.todayPlace ? ' The panchang and calendar above follow your current place; your natal houses still come from the birth place and time.' : ''}</p>
       </div>
 
       <div class="card sky-teaser">
@@ -1349,7 +1473,7 @@
     const pillText = y.windowed
       ? `${firmYogas} yoga · ${firmDoshas} dosha${found.length > firmYogas + firmDoshas ? ` · ${found.length - firmYogas - firmDoshas} uncertain` : ''}`
       : `${y.yogas.length} yoga · ${y.doshas.length} dosha`;
-    return `<div class="section-title">योग एवं दोष · Yogas &amp; doshas</div>
+    return `<div class="section-title jump-target" id="chart-yogas" tabindex="-1">योग एवं दोष · Yogas &amp; doshas</div>
       <div class="card">
         <div class="card-head"><h2>${found.length ? found.length + ' found in this chart' : 'No classical yoga detected'}</h2>
           <span class="pill ${y.windowed ? 'gold' : firmDoshas ? 'danger' : 'teal'}">${esc(pillText)}</span></div>
@@ -1634,7 +1758,7 @@
         <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
         <p class="small" style="margin-top:10px">${esc(r.summary)}</p>
         <div class="row wrap small muted" style="margin-top:9px">
-          <span>Current dasha: <strong>${esc(r.dasha.maha)}–${esc(r.dasha.antara)}</strong></span>
+          <span>Current dasha: <strong>${r.dasha ? esc(r.dasha.maha) + '–' + esc(r.dasha.antara) : 'not available for this instant'}</strong></span>
           <span>·</span><span>Window: <strong class="num">${r.window.start} → ${r.window.end}</strong></span>
         </div>
       </div>
@@ -1647,6 +1771,7 @@
         </div>`).join('')}
       <div class="row wrap" style="margin-top:10px">
         <button class="btn primary grow" data-action="save-claims">Save ${r.claims.length} claims to Ledger</button>
+        <button class="btn" data-action="listen-reading">🔊 Listen</button>
         <button class="btn" data-action="verify-determinism">Verify determinism</button>
       </div>
       ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
@@ -1719,6 +1844,7 @@
           <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
           <div class="evidence"><code>${esc(e.evidence && e.evidence[0] ? e.evidence[0].ruleId : 'rule')}</code> · ${esc(e.evidence && e.evidence[0] ? e.evidence[0].fact : '')}</div>
           <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}</div>
+          ${e.profileName ? `<div class="tiny muted" style="margin-top:4px">Kundli: ${esc(e.profileName)}</div>` : ''}
           ${e.resolutionNote ? `<p class="small" style="margin-top:6px">Note: ${esc(e.resolutionNote)}</p>` : ''}
           <div class="entry-actions">
             <button class="btn sm" data-action="resolve" data-id="${esc(e.id)}" data-status="confirmed">✓ Happened</button>
@@ -2213,11 +2339,13 @@
     const rows = [
       ['Your birth profile', profile ? `stored — ${esc(profile.name || 'unnamed')}` : 'not stored (using defaults)'],
       ['Saved partner', partner ? `stored — ${esc(partner.name || 'unnamed')}, birth date and place` : 'none'],
+      ['Saved kundlis (family)', `${PROF.list().length} on this device`],
+      ['Current place for Today', state.todayPlace ? `stored — ${esc(todayCoords().label)}` : 'not set — Today uses your birth place'],
       ['Prediction ledger', `${L.getEntries().length} claims`],
       ['Interface language', esc(I18N.current())]
     ];
     return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
-      + `<p class="tiny muted" style="margin-top:7px">Four keys total: <code>satya.profile.v1</code>, <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.lang</code>. No account, no analytics, no ad identifier, and “Erase everything” deletes the three that say anything about a person.</p>`;
+      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.todayPlace.v1</code> (only if you asked for your current place), <code>satya.lang</code> (a display preference). No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person.</p>`;
   }
 
   function varshphalCard(v) {
@@ -2302,6 +2430,7 @@
         <div class="kv"><span class="k">Claims logged</span><span class="v num">${s.total}</span></div>
         <div class="row wrap" style="margin-top:11px">
           <button class="btn sm" data-action="edit-profile">Edit birth profile</button>
+          <button class="btn sm" data-action="manage-profiles">Your kundlis (family)</button>
           <button class="btn sm" data-action="export-kundli">Kundli page (PDF-ready)</button>
           <button class="btn sm" data-action="export-all">Export all data</button>
           <button class="btn sm danger" data-action="wipe-all">Erase everything</button>
@@ -2374,9 +2503,60 @@
     I18N.apply(document);
   }
 
-  /* ---------------- Profile sheet ---------------- */
-  function profileSheet() {
-    const p = state.profile;
+  /**
+   * Make a plain profile the active kundli everywhere: state, the mirror
+   * key older readers use, and every memoised card. Anything computed for
+   * the previous person is dropped rather than re-labelled.
+   */
+  function activateProfile(plainProfile, id) {
+    state.profile = plainProfile;
+    state.profileId = id || null;
+    state.profileFallback = null;
+    L.saveProfile(plainProfile);
+    state.today = null; state.next = null; state.calendar = null; state.numerology = null;
+    invalidateChartDerived();
+    lastGood = null;
+  }
+
+  /** The "Your kundlis" manager: list, switch, edit, copy, delete, add. */
+  function profilesSheet() {
+    const entries = PROF.list();
+    const aid = state.profileId || PROF.activeId();
+    const row = e => {
+      const isActive = e.id === aid;
+      let lagna = '—';
+      try { lagna = E.buildChart(PROF.plain(e)).ascendantSignName; } catch (err) { lagna = '—'; }
+      return `<div class="kv profile-row">
+        <span class="k"><strong>${esc(e.name)}</strong>${isActive ? ' <span class="pill gold">active</span>' : ''}<br><span class="tiny muted num">${esc((e.birthDateTime || '').replace('T', ' '))} · ${esc(e.place || '')} · Lagna ${esc(lagna)}${e.birthTimeCertainty ? ' · ' + esc(e.birthTimeCertainty) : ''}</span></span>
+        <span class="v row wrap">
+          ${isActive ? '' : `<button class="btn sm primary" type="button" data-action="switch-profile" data-id="${esc(e.id)}">Switch</button>`}
+          <button class="btn sm" type="button" data-action="edit-profile-for" data-id="${esc(e.id)}">Edit</button>
+          <button class="btn sm ghost" type="button" data-action="duplicate-profile" data-id="${esc(e.id)}">Copy</button>
+          <button class="btn sm ghost danger" type="button" data-action="delete-profile" data-id="${esc(e.id)}" ${entries.length <= 1 ? 'disabled title="Keep at least one kundli — edit it instead"' : ''}>Delete</button>
+        </span></div>`;
+    };
+    openSheet(`
+      <div class="sheet-head"><h2>Your kundlis</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <p class="tiny muted" style="margin-bottom:10px">Family, partner, children — each kundli stays on this device. Switching changes the chart on every screen; the Prediction Ledger is shared, and new claims record which kundli they were saved from. The Match tab's partner slot is unchanged.</p>
+      <div class="stack">${entries.length ? entries.map(row).join('') : '<p class="small muted">No saved kundli yet — the app is showing the sample chart.</p>'}</div>
+      <button class="btn primary block" type="button" style="margin-top:12px" data-action="new-profile">＋ New kundli</button>
+    `);
+  }
+
+  /* ---------------- Profile sheet ----------------
+   * One form, three jobs: edit the active kundli (header chip), edit a
+   * saved-but-inactive one (manager), or add a new person. The hidden
+   * profileId/isNew fields tell submit which job it is; only the active
+   * kundli (or a brand-new one) becomes the chart being shown. */
+  function profileSheet(opts) {
+    const o = opts || {};
+    const isNew = !!o.isNew;
+    const savedEntry = isNew ? null : (o.id ? PROF.get(o.id) : null);
+    const p = isNew ? Object.assign({}, DEFAULT_PROFILE, { name: '' })
+      : (savedEntry || (o.id ? null : state.profile));
+    if (!p) { toast('That kundli no longer exists'); return; }
+    const targetId = isNew ? '' : (o.id || state.profileId || '');
+    const editingInactive = targetId && targetId !== state.profileId;
     const known = PLACES.some(([name]) => name === p.place);
     const placeOptions = PLACES.map(([name]) => `<option value="${esc(name)}" ${name === p.place ? 'selected' : ''}>${esc(name)}</option>`).join('')
       + `<option value="__custom" ${known ? '' : 'selected'}>Custom location…</option>`;
@@ -2384,13 +2564,17 @@
     const zoneId = p.zoneId || (preset ? preset[4] : '');
     const dstOn = p.autoDst !== false;
     openSheet(`
-      <div class="sheet-head"><h2>Birth profile</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <div class="sheet-head"><h2>${isNew ? 'New kundli' : 'Birth profile'}</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      ${editingInactive ? '<p class="tiny muted" style="margin-bottom:10px">You are editing a saved kundli that is not on screen. Saving keeps it saved; tap <strong>Switch</strong> in “Your kundlis” to view its chart.</p>' : ''}
       <form id="profileForm">
+        <input type="hidden" name="profileId" value="${esc(targetId)}">
+        ${isNew ? '<input type="hidden" name="isNew" value="1">' : ''}
         <label class="field"><span>Name</span><input name="name" value="${esc(p.name)}" required maxlength="40"></label>
         <div class="grid2">
           <label class="field"><span>Birth date</span><input name="date" type="date" value="${esc((p.birthDateTime || '').slice(0, 10))}" required></label>
           <label class="field"><span>Birth time (local)</span><input name="time" type="time" value="${esc((p.birthDateTime || '').slice(11, 16) || '12:00')}"></label>
         </div>
+        <label class="field"><span>Search ${PLACES.length} cities</span><input id="placeFilter" type="search" placeholder="Type to filter (e.g. “cuttack”, “lon”) — picking a city fills its time zone" autocomplete="off"></label>
         <label class="field"><span>Place (${PLACES.length} cities)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
         <input type="hidden" name="zoneId" id="zoneId" value="${esc(zoneId)}">
         <label class="field"><span>Place name as you want it saved</span><input name="placeName" maxlength="60" value="${esc(known ? p.place : p.place || '')}" placeholder="e.g. Cuttack, Odisha"></label>
@@ -2409,7 +2593,7 @@
             ${['Exact', '±15 min', '±1 hour', 'Unknown'].map(a => `<option ${a === p.birthTimeCertainty ? 'selected' : ''}>${a}</option>`).join('')}
           </select></label>
         </div>
-        <button class="btn primary block" type="submit">Save profile & recompute chart</button>
+        <button class="btn primary block" type="submit">${isNew ? 'Save kundli & show its chart' : 'Save profile & recompute chart'}</button>
         <p class="tiny muted" style="margin-top:8px">Don't know your birth time? Clear the time field: Satya will use 12:00 and mark the profile <strong>Unknown</strong>, then keep the uncertainty visible in every reading instead of pretending to be exact.</p>
       </form>
       <p class="tiny muted" style="margin-top:10px">All values stay on this device. Coordinates come from the selected city preset; edit them manually if needed.</p>
@@ -2475,8 +2659,17 @@
           URL.revokeObjectURL(url);
           if (canvas.toBlob) canvas.toBlob(blob => {
             if (!blob) { toast('Could not render the chart image'); return; }
-            downloadBlob(blob, `satya-chart-${kundliSlug()}-${(state.profile.birthDateTime || '').slice(0, 10)}-${state.varga || 'D1'}.png`);
-            toast('Chart image downloaded');
+            const fname = `satya-chart-${kundliSlug()}-${(state.profile.birthDateTime || '').slice(0, 10)}-${state.varga || 'D1'}.png`;
+            let file = null;
+            try { file = new File([blob], fname, { type: 'image/png' }); } catch (err) { file = null; }
+            if (file && typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+              navigator.share({ files: [file], title: 'Satya kundli' })
+                .then(() => toast('Chart image shared'))
+                .catch(err => { if (!(err && err.name === 'AbortError')) { downloadBlob(blob, fname); toast('Chart image downloaded'); } });
+            } else {
+              downloadBlob(blob, fname);
+              toast('Chart image downloaded');
+            }
           }, 'image/png');
           else toast('Image export is not supported in this browser');
         } catch (err) { toast('Could not render the chart image'); }
@@ -2490,10 +2683,123 @@
       b.style.display = deferredInstall ? '' : 'none';
     });
   }
+
+  /* ---------------- Listen (on-device voice) & share ----------------
+   * Reading aloud uses the browser's built-in speech synthesis: no audio
+   * leaves the device, no voice is rented by the minute — the exact
+   * opposite of a paid "talk to an astrologer" call, for the text Satya
+   * already computed deterministically. Where the platform has no voice,
+   * the button says so instead of silently doing nothing. */
+  const SPEECH_LANGS = { en: 'en-IN', hi: 'hi-IN', od: 'or-IN', ta: 'ta-IN', te: 'te-IN', bn: 'bn-IN' };
+  function speakText(text) {
+    const clean = String(text || '')
+      .replace(/℞/g, 'retrograde').replace(/→/g, ' to ').replace(/[·•]/g, ', ')
+      .replace(/\s+/g, ' ').trim();
+    if (!clean) { toast('Nothing to read yet — generate a reading first'); return; }
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') {
+      toast('No on-device voice in this browser — speech is unsupported here, the text is all on screen');
+      return;
+    }
+    if (state.speaking) { window.speechSynthesis.cancel(); state.speaking = false; toast('Stopped'); return; }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(clean.slice(0, 4000));
+    u.lang = SPEECH_LANGS[I18N.current()] || 'en-IN';
+    u.rate = 1;
+    u.onend = () => { state.speaking = false; };
+    u.onerror = () => { state.speaking = false; };
+    state.speaking = true;
+    window.speechSynthesis.speak(u);
+    toast('Reading aloud on this device — tap Listen again to stop');
+  }
+
+  /** Share text via the platform sheet when there is one; copy otherwise. A cancelled share sheet is not an error. */
+  function shareText(text, title) {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      navigator.share({ title: title || 'Satya', text }).catch(err => {
+        if (err && err.name === 'AbortError') return;
+        copyText(text, 'Chart receipt copied');
+      });
+      return;
+    }
+    copyText(text, 'Chart receipt copied');
+  }
+
+  /* ---------------- Find anything (Ctrl+K) ----------------
+   * The More tab is a reference shelf of fifteen sections; scrolling to
+   * "Sade Sati" inside it is a chore no incumbent solves either. This is a
+   * plain index over destinations that already exist — every hit lands on
+   * a computed screen, never on an ad or an unlock wall. */
+  const SEARCH_INDEX = [
+    { title: "Today's panchang & Rahu Kaal", hint: 'Today', tab: 'today', target: 'today-panchang', q: 'panchang rahu kaal tithi sunrise sunset daily today' },
+    { title: 'The sky right now', hint: 'Today · live transit positions', tab: 'today', target: 'today-sky', q: 'sky now transit graha gochar live positions planets' },
+    { title: 'What changed since yesterday', hint: 'Today', tab: 'today', target: 'today-changed', q: 'changed yesterday sign retrograde flip news' },
+    { title: 'Transit flags (Sade Sati & co.)', hint: 'Today · rule-named', tab: 'today', target: 'today-flags', q: 'sade sati flags transit classical kantaka jupiter gochar rules' },
+    { title: 'Rashifal — all twelve Moon signs', hint: 'Today · Phaladeepika table', tab: 'today', target: 'today-rashifal', q: 'rashifal daily horoscope moon sign rashi twelve signs favourable' },
+    { title: 'Panchang calendar (month view)', hint: 'Today', tab: 'today', target: 'today-calendar', q: 'calendar month grid panchang festivals tithi nakshatra day' },
+    { title: 'Next exact dates', hint: 'Today · next 2 months', tab: 'today', target: 'today-next', q: 'next dates contacts upcoming exact when antardasha' },
+    { title: 'Sky at any moment', hint: 'Today · time explorer', tab: 'today', target: 'today-sky-explorer', q: 'sky at moment time travel date past future transit then' },
+    { title: 'Birth chart D1', hint: 'Chart', tab: 'chart', q: 'kundli chart d1 rashi lagna birth north south east wheel' },
+    { title: 'Navamsa D9', hint: 'Chart · divisional', tab: 'chart', varga: 'D9', q: 'navamsa d9 divisional spouse soul chart' },
+    { title: 'Career chart D10', hint: 'Chart · divisional', tab: 'chart', varga: 'D10', q: 'career d10 dasamsa karma profession chart' },
+    { title: 'All sixteen divisional charts (D1–D60)', hint: 'Chart · Shodashavarga', tab: 'chart', q: 'vargas divisional charts all shodashavarga d2 d3 d4 d7 d12 d16 d20 d24 d27 d30 d40 d45 d60' },
+    { title: 'Numerology', hint: 'Chart · numbers with working', tab: 'chart', target: 'chart-numerology', q: 'numerology number name janma bhagya destiny lucky number' },
+    { title: 'Yogas & doshas', hint: 'Chart · cited rules', tab: 'chart', target: 'chart-yogas', q: 'yoga dosha manglik kaal sarp gajakesari formed rules' },
+    { title: 'Sidereal wheel chart', hint: 'Chart · style', tab: 'chart', style: 'wheel', q: 'wheel round chart style zodiac circle aspects chords western' },
+    { title: 'South Indian chart', hint: 'Chart · style', tab: 'chart', style: 'south', q: 'south indian chart style tamil telugu malayalam layout' },
+    { title: 'East Indian chart', hint: 'Chart · style', tab: 'chart', style: 'east', q: 'east indian bengali odia chart style layout' },
+    { title: 'Match kundli (Ashtakoota, 36 gunas)', hint: 'Match', tab: 'match', q: 'match kundli milan ashtakoota guna compatibility marriage partner manglik' },
+    { title: 'Marriage muhurta', hint: 'Match · real windows', tab: 'match', target: 'match-vivaha', q: 'marriage muhurta wedding shubh vivaha dates lagna benefic' },
+    { title: 'Relationship overlay & composite', hint: 'Match · synastry', tab: 'match', q: 'synastry overlay composite davison relationship two charts cross aspects' },
+    { title: 'Ask your chart (reading)', hint: 'Ask · evidence-backed', tab: 'ask', q: 'ask reading career marriage finance home mind question prediction' },
+    { title: 'Prashna — chart of this moment', hint: 'Ask · no birth time needed', tab: 'ask', q: 'prashna horary question moment unknown birth time cast now' },
+    { title: 'Prediction Ledger & your accuracy', hint: 'Ledger', tab: 'ledger', q: 'ledger predictions accuracy scorecard track record claims happened outcome' },
+    { title: 'Reading Audit — check another app’s reading', hint: 'Audit', tab: 'audit', q: 'audit check other app reading fake manipulation fear remedy astrologer genuine' },
+    { title: 'Dasha — five levels, Yogini, KP chain', hint: 'More · timing', tab: 'more', target: 'more-dasha', q: 'dasha vimshottari five levels mahadasha antardasha yogini timing period when lords' },
+    { title: 'KP sub-lords & significators', hint: 'More', tab: 'more', target: 'more-kp', q: 'kp krishnamurti sub lord significators ruling planets star lord cusp' },
+    { title: 'Shadbala — six-fold strength', hint: 'More', tab: 'more', target: 'more-shadbala', q: 'shadbala strength sixfold rupas bala planets strong weak' },
+    { title: 'Vimshopaka — twenty-point strength', hint: 'More', tab: 'more', target: 'more-vimshopaka', q: 'vimshopaka twenty point varga strength satya' },
+    { title: 'Udu dashas — Ashtottari & Shodashottari', hint: 'More', tab: 'more', target: 'more-udu', q: 'udu ashtottari shodashottari conditional dasha nakshatra' },
+    { title: 'Transits, Sade Sati windows & Varshphal', hint: 'More', tab: 'more', target: 'more-gochar', q: 'gochar transit sade sati windows saturn jupiter varshphal annual chart muntha' },
+    { title: 'Year ahead — the next 12 months, dated', hint: 'More · exact contacts + calendar export', tab: 'more', target: 'more-year', q: 'year ahead 12 months dated contacts ingresses calendar ics forecast when' },
+    { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran' },
+    { title: 'Festival calendar (computed)', hint: 'More', tab: 'more', target: 'more-festivals', q: 'festivals calendar dates computed diwali holi ram navami year' },
+    { title: 'Full panchang — Choghadiya, Hora, Abhijit', hint: 'More', tab: 'more', target: 'more-panchang', q: 'panchang full choghadiya hora abhijit gulika yamaganda day night timings' },
+    { title: 'Birth-time certainty & sensitivity', hint: 'More · honesty about time', tab: 'more', target: 'more-certainty', q: 'birth time unknown certainty sensitivity lagna window minutes flips provisional rectification' },
+    { title: 'Language / interface language', hint: 'More', tab: 'more', target: 'more-language', q: 'language hindi odia tamil telugu bengali translate interface' },
+    { title: 'Your kundlis (family)', hint: 'Saved charts on this device', action: 'manage-profiles', q: 'family kundlis multiple profiles saved people partner children switch new add delete yours' },
+    { title: 'Export, backup & erase', hint: 'More · your data', tab: 'more', target: 'more-data', q: 'export pdf backup download share print report json erase privacy data delete all' }
+  ];
+
+  function renderSearchResults(query) {
+    const host = document.getElementById('searchResults');
+    if (!host) return;
+    const terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = terms.length
+      ? SEARCH_INDEX.filter(e => terms.every(t => (e.title + ' ' + e.hint + ' ' + e.q).toLowerCase().includes(t)))
+      : SEARCH_INDEX.slice(0, 14);
+    host.innerHTML = hits.length ? `<div class="stack">${hits.map(e => {
+      const attrs = e.action
+        ? `data-action="${esc(e.action)}"`
+        : `data-action="goto" data-tab="${esc(e.tab || 'today')}"${e.target ? ` data-target="${esc(e.target)}"` : ''}${e.varga ? ` data-varga="${esc(e.varga)}"` : ''}${e.style ? ` data-style="${esc(e.style)}"` : ''}${e.topic ? ` data-topic="${esc(e.topic)}"` : ''}`;
+      return `<button class="btn block search-hit" type="button" ${attrs}><span><strong>${esc(e.title)}</strong><br><span class="tiny muted">${esc(e.hint)}</span></span><span aria-hidden="true">→</span></button>`;
+    }).join('')}</div>`
+      : `<p class="small muted">Nothing matches “${esc(query)}”. Try a tool (“panchang”), a chart (“d9”), or a worry (“sade sati”).</p>`;
+  }
+
+  function searchSheet() {
+    openSheet(`
+      <div class="sheet-head"><h2>Find anything</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <label class="field"><span>Search every tool, chart and report in Satya</span><input id="searchInput" type="search" placeholder="Try “sade sati”, “d9”, “muhurat”, “export”…" autocomplete="off"></label>
+      <div id="searchResults" style="margin-top:10px"></div>
+      <p class="tiny muted" style="margin-top:10px">Every result is a real computed screen already in this app — no ads, no unlock wall. Press Ctrl+K anywhere to open this.</p>
+    `);
+    renderSearchResults('');
+  }
+
   function shortcutsSheet() {
     openSheet(`<div class="sheet-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
       <div class="stack">
-        ${[['1', 'Today'], ['2', 'Chart'], ['3', 'Match'], ['4', 'Ask'], ['5', 'Ledger'], ['6', 'Audit'], ['7', 'Sky Lab'], ['8', 'More'], ['← →', 'Walk the tab bar (when a tab is focused)'], ['Enter / Space', 'Select the focused chart house'], ['?', 'This list'], ['Esc', 'Close dialogues/sheets']].map(([k, v]) => `<div class="kv"><span class="k"><code>${esc(k)}</code></span><span class="v">${esc(v)}</span></div>`).join('')}
+        ${[['Ctrl+K', 'Find anything — search every tool and chart'], ['1', 'Today'], ['2', 'Chart'], ['3', 'Match'], ['4', 'Ask'], ['5', 'Ledger'], ['6', 'Audit'], ['7', 'Sky Lab'], ['8', 'More'], ['← →', 'Walk the tab bar (when a tab is focused)'], ['Enter / Space', 'Select the focused chart house'], ['?', 'This list'], ['Esc', 'Close dialogues/sheets']].map(([k, v]) => `<div class="kv"><span class="k"><code>${esc(k)}</code></span><span class="v">${esc(v)}</span></div>`).join('')}
         <p class="tiny muted">Number keys never fire while you are typing in a field.</p>
       </div>`);
   }
@@ -2526,6 +2832,93 @@
     const a = el.dataset.action;
     switch (a) {
       case 'edit-profile': profileSheet(); break;
+      case 'manage-profiles': profilesSheet(); break;
+      case 'new-profile': profileSheet({ isNew: true }); break;
+      case 'edit-profile-for': profileSheet({ id: el.dataset.id }); break;
+      case 'switch-profile': {
+        const plainP = PROF.setActive(el.dataset.id);
+        if (!plainP) { toast('That kundli no longer exists'); break; }
+        activateProfile(plainP, el.dataset.id);
+        closeSheet(); render();
+        toast('Now showing ' + plainP.name + ' — every screen recomputed');
+        break;
+      }
+      case 'duplicate-profile': {
+        const copy = PROF.duplicate(el.dataset.id);
+        toast(copy ? 'Kundli copied — edit the copy for the other person' : 'Could not copy that kundli');
+        if (copy) profilesSheet();
+        break;
+      }
+      case 'delete-profile': {
+        const victim = PROF.get(el.dataset.id);
+        if (!victim) { profilesSheet(); break; }
+        if (!confirm('Delete ' + victim.name + "'s kundli from this device? This cannot be undone (your ledger claims are kept).")) break;
+        const res = PROF.removeEntry(el.dataset.id);
+        if (!res.removed) { toast(res.reason || 'Could not delete that kundli'); break; }
+        if (res.wasActive && res.active) {
+          activateProfile(res.active, PROF.activeId());
+          closeSheet(); render();
+          toast(victim.name + "'s kundli deleted — now showing " + res.active.name);
+        } else {
+          profilesSheet();
+          toast(victim.name + "'s kundli deleted");
+        }
+        break;
+      }
+      case 'today-place-current': {
+        if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
+          toast('Geolocation is not available in this browser — enter coordinates in your birth profile instead');
+          break;
+        }
+        toast('Asking the browser for your current place…');
+        navigator.geolocation.getCurrentPosition(pos => {
+          const lat = Math.round(pos.coords.latitude * 10000) / 10000;
+          const lon = Math.round(pos.coords.longitude * 10000) / 10000;
+          // The device's own zone offset: the place the browser reports is
+          // in the zone the browser is in, so this is the honest conversion.
+          const off = -new Date().getTimezoneOffset();
+          saveTodayPlace({
+            label: 'Current place (' + lat.toFixed(2) + ', ' + lon.toFixed(2) + ')',
+            latitude: lat, longitude: lon, utcOffsetMinutes: off,
+            savedAt: new Date().toISOString()
+          });
+          render();
+          toast('Today is now measured at your current place — coordinates stay on this device');
+        }, err => {
+          toast('Could not use your current place: ' + (err && err.message ? err.message : 'permission declined'));
+        }, { maximumAge: 600000, timeout: 10000 });
+        break;
+      }
+      case 'today-place-birth':
+        clearTodayPlace();
+        render();
+        toast('Today is measured at your birth place again');
+        break;
+      case 'listen-today':
+        speakText(state.todaySpeak || '');
+        break;
+      case 'listen-reading': {
+        const r = state.reading;
+        if (!r) break;
+        speakText(r.summary + ' ' + r.claims.map((cl, i) => 'Claim ' + (i + 1) + '. ' + cl.statement + ' Checkable window: ' + cl.window.start + ' to ' + cl.window.end + '.').join(' '));
+        break;
+      }
+      case 'open-search': searchSheet(); break;
+      case 'goto': {
+        closeSheet();
+        state.tab = el.dataset.tab || state.tab;
+        if (el.dataset.varga) { state.varga = el.dataset.varga; state.rotate = 1; state.selectedHouse = 1; }
+        if (el.dataset.style) state.chartStyle = el.dataset.style;
+        if (el.dataset.topic) { state.topic = el.dataset.topic; state.reading = null; }
+        render();
+        const targetId = el.dataset.target || '';
+        const target = targetId ? document.getElementById(targetId) : null;
+        if (target) {
+          if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+          if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+        }
+        break;
+      }
       case 'dismiss-welcome': markWelcomed(); render(); break;
       case 'open-sky': state.tab = 'sky'; render(); break;
       case 'lab-now': state.labAt = null; render(); break;
@@ -2660,7 +3053,7 @@
           `Birth-time check: ${sens.verdict}`,
           `Rules cited, zero remedies sold. Computed offline.`
         ];
-        copyText(lines.join('\n'), 'Chart receipt copied');
+        shareText(lines.join('\n'), 'Satya kundli — ' + state.profile.name);
         break;
       }
       case 'toggle-degrees': state.showDegrees = !state.showDegrees; render(); break;
@@ -2758,7 +3151,8 @@
       case 'save-claims': {
         if (!state.reading) break;
         const before = L.getEntries().length;
-        const added = L.addClaims(state.reading.claims);
+        const tagged = state.reading.claims.map(cl => Object.assign({}, cl, { profileName: state.profile.name, profileKey: profileKey(state.profile) }));
+        const added = L.addClaims(tagged);
         const fresh = Array.isArray(added) ? added.length : L.getEntries().length - before;
         toast(fresh ? `${fresh} new claims saved to Ledger` : 'These claims are already in your Ledger');
         state.tab = 'ledger'; render();
@@ -2796,13 +3190,14 @@
       // what the app holds on them got an incomplete answer.
       case 'export-all': download('satya-backup.json', JSON.stringify({
         app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
-        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries()
-      }, null, 2)); toast('Backup exported (profile, partner, ledger)'); break;
+        profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(),
+        profiles: PROF.list(), activeProfileId: PROF.activeId()
+      }, null, 2)); toast('Backup exported (all kundlis, partner, ledger)'); break;
       case 'import-ledger': {
         openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
           <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
           <button class="btn primary block" type="submit">Import</button></form>
-          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, the saved partner and the ledger claims. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
+          <p class="tiny muted" style="margin-top:8px">Restores the birth profile, every saved kundli, the saved partner and the ledger claims. A pasted profile is validated the same way the form validates one — bad coordinates are refused rather than loaded. Anything the file does not carry is left exactly as it is.</p>`);
         document.getElementById('importForm').addEventListener('submit', e => {
           e.preventDefault();
           let parsed;
@@ -2821,6 +3216,17 @@
           };
           restore(parsed.profile, 'profile', p => L.saveProfile(p), p => { state.profile = Object.assign({}, p); });
           restore(parsed.partner, 'partner', p => L.savePartner(p), p => { state.partner = p; });
+          if (Array.isArray(parsed.profiles) && parsed.profiles.length) {
+            const valid = parsed.profiles.filter(obj => { try { E.buildChart(obj); return true; } catch (err) { return false; } });
+            if (valid.length) {
+              const rr = PROF.replaceAll(valid, parsed.activeProfileId);
+              const act = PROF.active();
+              if (act) { state.profile = act; state.profileId = rr.activeId; }
+              notes.push(rr.restored + (rr.restored === valid.length ? '' : ' of ' + parsed.profiles.length) + ' kundlis');
+            } else {
+              notes.push('kundlis rejected (invalid birth details)');
+            }
+          }
           const hasEntries = Array.isArray(parsed) || Array.isArray(parsed.entries);
           if (hasEntries) { const r = L.importEntries(String(new FormData(e.target).get('json'))); notes.push(`${r.added} claims`); }
           invalidateChartDerived();
@@ -2844,12 +3250,16 @@
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase your birth profile, the saved partner, and all ledger claims from this device?')) {
+        if (confirm('Erase every saved kundli, the saved partner, your current-place coordinates, and all ledger claims from this device?')) {
           // one call owns every key that stores a fact about a person, so a new
           // kind of stored data cannot be left behind by this button
           L.eraseAll();
+          PROF.eraseAll();
           state.profile = Object.assign({}, DEFAULT_PROFILE);
+          state.profileId = null;
+          clearTodayPlace();
           state.partner = null;
+          state.synastry = null;
           state.profileFallback = null;
           invalidateChartDerived();
           lastGood = null;
@@ -2972,21 +3382,41 @@
     try { E.buildChart(next); }
     catch (err) { toast('Check the birth details: ' + err.message); return; }
 
-    state.profile = next;
-    state.profileFallback = null;
-    L.saveProfile(state.profile);
-    // Anything computed from the previous chart is now a claim about a different
-    // person. The memoised modules key themselves on the profile and re-derive,
-    // but the results a submit button produced are plain state — if they are not
-    // cleared here the Match tab keeps certifying an old couple with a hash that
-    // says "same inputs always give N", for inputs the user just replaced.
-    invalidateChartDerived();
+    // Which kundli did this form mean? Hidden fields: profileId (the entry
+    // being edited, '' when there is no saved entry yet) and isNew (only
+    // rendered for a brand-new person). An inactive edit must never silently
+    // become the on-screen chart; a new kundli always does.
+    const targetId = String(f.get('profileId') || '');
+    const isNew = f.get('isNew') !== null;
+    const becomesActive = isNew || !targetId || targetId === state.profileId;
+    if (!isNew && targetId) {
+      PROF.update(targetId, next);
+    } else {
+      const entry = PROF.add(next);
+      if (entry) { PROF.setActive(entry.id); state.profileId = entry.id; }
+    }
+    if (becomesActive) {
+      // Anything computed from the previous chart is now a claim about a
+      // different person. The memoised modules key themselves on the
+      // profile and re-derive, but the results a submit button produced are
+      // plain state — if they are not cleared here the Match tab keeps
+      // certifying an old couple with a hash that says "same inputs always
+      // give N", for inputs the user just replaced.
+      activateProfile(next, state.profileId);
+    }
     closeSheet(); render();
-    toast(certainty === 'Unknown' ? 'Chart computed for 12:00 — birth time unknown' : 'Chart recomputed');
+    toast(!becomesActive ? 'Kundli saved — tap Switch to view it'
+      : certainty === 'Unknown' ? 'Chart computed for 12:00 — birth time unknown'
+      : isNew ? 'Kundli saved and shown' : 'Chart recomputed');
   });
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') closeSheet();
     trapSheetFocus(ev);
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'k' || ev.key === 'K')) {
+      ev.preventDefault();
+      searchSheet();
+      return;
+    }
     // chart houses are SVG groups, not buttons: Enter/Space mirrors the click for them
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest) {
       const house = ev.target.closest('[data-action="select-house"]');
@@ -3023,6 +3453,24 @@
     }
   });
   document.addEventListener('input', ev => {
+    if (ev.target.id === 'searchInput') renderSearchResults(ev.target.value);
+    if (ev.target.id === 'placeFilter') {
+      const q = String(ev.target.value || '').trim().toLowerCase();
+      const selEl = document.getElementById('placeSelect');
+      if (selEl) {
+        let firstVisible = null;
+        [...selEl.options].forEach(op => {
+          const hide = !!q && op.value !== '__custom' && !op.value.toLowerCase().includes(q);
+          op.hidden = hide;
+          if (!hide && op.value !== '__custom' && !firstVisible) firstVisible = op.value;
+        });
+        const current = [...selEl.options].find(o => o.value === selEl.value);
+        if (q && firstVisible && current && current.hidden) {
+          selEl.value = firstVisible;
+          selEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    }
     if (ev.target.id === 'questionInput') state.question = ev.target.value;
     if (ev.target.id === 'auditInput') state.auditText = ev.target.value;
     if (ev.target.id === 'skyAtInput') state.skyAt = ev.target.value || null;
