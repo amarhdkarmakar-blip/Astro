@@ -3,11 +3,15 @@ name: Test & Build Android APK
 on:
   push:
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach the verified APK to GitHub Releases
     steps:
       - uses: actions/checkout@v4
 
@@ -85,3 +89,32 @@ jobs:
         with:
           name: satya-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      # Only runs after the APK has been verified (offline assets bundled, no
+      # INTERNET permission), so a broken build is never published to Releases.
+      - name: Attach APK to GitHub Release
+        if: >-
+          github.event_name == 'release' ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" android/app/build.gradle)
+          NAME="satya-android-${VERSION}.apk"
+          mkdir -p /tmp/satya-release
+          cp "$APK" "/tmp/satya-release/$NAME"
+          ASSET="/tmp/satya-release/$NAME"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="$RELEASE_TAG"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --generate-notes --verify-tag
+          fi
+          echo "::notice::Attached $NAME to release $TAG"

@@ -420,7 +420,7 @@ www/                     # Single source of truth for the UI + engine (offline-c
 android/                 # Native Android WebView host (Gradle project, Java 17)
   app/src/main/assets    # Bundled from www/ at build time — zero network needed
   app/src/main/java/.../MainActivity.java
-.github/workflows/android.yml   # CI: runs tests, builds & uploads app-debug.apk
+.github/workflows/android.yml   # CI: runs tests, builds, verifies & releases app-debug.apk
 tests/engine.test.js     # engine tests: determinism, rules, ledger, panchang, validation
   tests/question.test.js   # question parsing: topics, houses, dates, refusals, dated evidence
   tests/ask-question.test.js # UI: typed question -> parse -> dated reading, refusals
@@ -497,7 +497,7 @@ Install on a device:
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Or open the `android/` folder in Android Studio and press **Run**. GitHub Actions builds the APK automatically on every push, verifies that the web assets are bundled and that the manifest declares **no `INTERNET` permission**, then publishes it as the `satya-android-debug` artifact.
+Or open the `android/` folder in Android Studio and press **Run**. GitHub Actions builds the APK automatically on every push, verifies that the web assets are bundled and that the manifest declares **no `INTERNET` permission**, then publishes it as the `satya-android-debug` artifact. When a `v*` tag is pushed or a GitHub Release is published, the same verified APK is attached to that release as `satya-android-<version>.apk` (e.g. `satya-android-1.4.0.apk`), ready to download and install.
 
 **Run locally in the browser / as a PWA:**
 ```bash
