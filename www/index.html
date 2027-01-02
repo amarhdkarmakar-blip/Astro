@@ -31,6 +31,8 @@
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/><path d="m17 3 .6 1.4L19 5l-1.4.6L17 7l-.6-1.4L15 5l1.4-.6L17 3Z"/></symbol>
       <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
       <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2Z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+      <symbol id="i-profiles" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 20v-2a5.5 5.5 0 0 1 11 0v2M14 14.5a4.5 4.5 0 0 1 6.5 4v1.5"/></symbol>
     </defs>
   </svg>
 
@@ -62,6 +64,8 @@
         <div class="topbar-title"><span class="topbar-eyebrow">YOUR PERSONAL SKY</span><span id="pageTitle">Today</span></div>
         <div class="topbar-actions">
           <span class="privacy-badge"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"></use></svg>On-device</span>
+          <button class="icon-btn topbar-icon" id="searchBtn" type="button" data-action="open-search" title="Find anything (Ctrl+K)" aria-label="Find anything"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg></button>
+          <button class="icon-btn topbar-icon" id="profilesBtn" type="button" data-action="manage-profiles" title="Your kundlis — family, partner, children" aria-label="Your kundlis"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-profiles"></use></svg></button>
           <button class="icon-btn desktop-action" type="button" data-action="shortcuts-help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
           <button class="profile-chip" id="profileChip" type="button" data-action="edit-profile" title="Edit birth profile"></button>
         </div>
@@ -107,6 +111,7 @@
   <script src="js/i18n-data.js" defer></script>
   <script src="js/i18n.js" defer></script>
   <script src="js/ledger.js" defer></script>
+  <script src="js/profiles.js" defer></script>
   <script src="js/certainty.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
