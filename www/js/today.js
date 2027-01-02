@@ -10,8 +10,9 @@
  *     sunset and Rahu Kaal, computed from the sky rather than read from a table;
  *   • where every graha actually is at this moment, in the sidereal zodiac, and
  *     which house of *your* Moon and *your* Lagna it occupies;
- *   • what changed since yesterday — a sign change or a retrograde flip, which
- *     are the events that make a day different from the day before;
+ *   • what changed since your last visit (or since yesterday, on a first
+ *     visit) — a sign change or a retrograde flip, which are the events that
+ *     make a day different from the day before;
  *   • the classical transit flags (Sade Sati phase, Kantaka Shani, Jupiter's
  *     gochar) named with the rule that produced them, or nothing if nothing
  *     applies;
@@ -39,6 +40,8 @@
     Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध',
     Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु'
   };
+  const MOON_PHASES = ['New Moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full Moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  const SYNODIC_REL_SPEED = 360 / 29.530588;   // Moon-minus-Sun degrees per day, on average
 
   function hash(str) {
     let h = 0x811c9dc5;
@@ -56,12 +59,94 @@
 
   const houseFrom = (sign, baseSign) => mod(sign - baseSign, 12) + 1;
 
+  /** Local clock label and minute-of-day (float) at an instant, for an offset. */
+  function localClock(atMs, offsetMinutes) {
+    const d = new Date(atMs + (offsetMinutes || 0) * 60000);
+    const minutes = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+    return {
+      minutes: Math.round(minutes * 10) / 10,
+      label: `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+    };
+  }
+
+  /**
+   * Moon phase from the Sun–Moon elongation. The illuminated fraction is the
+   * geometric (1 − cos elongation) / 2 used elsewhere in Satya; the phase name
+   * is the 45° sector centred on the exact phase. `daysToNextExact` is the
+   * average-speed estimate to the next new/quarter/full — a calendar fact
+   * about the geometry, never a claim about the day.
+   */
+  function moonPhase(sunLongitude, moonLongitude) {
+    const elongation = mod(moonLongitude - sunLongitude, 360);
+    const illumination = (1 - Math.cos(elongation * Math.PI / 180)) / 2;
+    const sector = Math.floor(mod(elongation + 22.5, 360) / 45) % 8;
+    const exactAt = sector * 45;
+    let toExact = mod(exactAt - elongation, 360);
+    if (toExact > 180) toExact -= 360;              // nearest exact phase, either side
+    return {
+      name: MOON_PHASES[sector],
+      elongation: Math.round(elongation * 100) / 100,
+      illumination: Math.round(illumination * 1000) / 10,
+      waxing: elongation < 180,
+      daysToNextExact: Math.round(Math.abs(toExact) / SYNODIC_REL_SPEED * 10) / 10,
+      exactPhase: MOON_PHASES[sector]
+    };
+  }
+
+  /** Sunrise→sunset (or sunset→next sunrise) progress at an instant. */
+  function liveArc(panchang, atMs, offsetMinutes) {
+    const clock = localClock(atMs, offsetMinutes);
+    const out = {
+      localMinutes: clock.minutes,
+      localTime: clock.label,
+      segment: null,
+      percent: null,
+      endsAt: null,
+      minutesToEnd: null
+    };
+    if (!panchang || panchang.sunriseMin == null || panchang.sunsetMin == null) {
+      out.segment = 'unavailable';
+      return out;
+    }
+    const sunrise = panchang.sunriseMin;
+    const sunset = panchang.sunsetMin;
+    const nextSunrise = panchang.nextSunriseMin;
+    const finish = (segment, start, end, endsAt) => {
+      out.segment = segment;
+      out.endsAt = endsAt;
+      if (isFinite(end) && end > start) {
+        out.percent = Math.max(0, Math.min(100, Math.round((clock.minutes - start) / (end - start) * 1000) / 10));
+        out.minutesToEnd = Math.max(0, Math.round(end - clock.minutes));
+      }
+      return out;
+    };
+    if (clock.minutes >= sunrise && clock.minutes < sunset) {
+      return finish('day', sunrise, sunset, panchang.sunset || PP.toClock(sunset));
+    }
+    if (clock.minutes >= sunset) {
+      if (nextSunrise != null && nextSunrise > sunset) {
+        return finish('night', sunset, nextSunrise, panchang.nextSunrise || PP.toClock(nextSunrise));
+      }
+      out.segment = 'night';
+      out.endsAt = panchang.nextSunrise || null;
+      return out;
+    }
+    // Before today's sunrise: night is still running, but its start (yesterday's
+    // sunset) is not part of this panchang, so report the wait, not a fake %.
+    out.segment = 'night';
+    out.endsAt = panchang.sunrise;
+    out.minutesToEnd = Math.max(0, Math.round(sunrise - clock.minutes));
+    return out;
+  }
+
   /**
    * Everything the Today screen shows.
    * @param {object} chart  buildChart output (the birth chart)
    * @param {number} atMs   the instant to report on (defaults to now)
+   * @param {number} [sinceMs]  the instant to compare against — the caller's
+   *   last visit. When absent or implausible the window is the last 24 hours.
    */
-  function brief(chart, atMs) {
+  function brief(chart, atMs, sinceMs) {
     const at = isFinite(atMs) ? atMs : Date.now();
     const p = chart.profile || {};
     const off = Number(p.utcOffsetMinutes) || 0;
@@ -78,7 +163,13 @@
     }
 
     const now = G.positionsAt(at, ay).positions;
-    const before = G.positionsAt(at - DAY, ay).positions;
+    // The "changed since" window: the last visit when it is in the past and
+    // not absurdly old, else 24 hours. A corrupted or future timestamp must
+    // never widen the window into nonsense.
+    const MAX_WINDOW = 400 * DAY;
+    const visitOk = isFinite(sinceMs) && sinceMs < at && (at - sinceMs) <= MAX_WINDOW;
+    const since = visitOk ? sinceMs : at - DAY;
+    const before = G.positionsAt(since, ay).positions;
     const moonSign = chart.byName.Moon.sign;
     const lagnaSign = chart.ascendantSign;
 
@@ -108,13 +199,32 @@
     const nak = E.nakshatraFor(now.Moon.longitude);
     const natalNak = chart.byName.Moon.nakshatra || E.nakshatraFor(chart.byName.Moon.longitude);
 
+    // The measured "now" strip: where this instant sits inside the local day,
+    // which classical day-part (hora / choghadiya) is running, whether Rahu
+    // Kaal is actually in force at this minute, and the Moon's phase geometry.
+    // Every field is a clock or ephemeris fact — none of it is an outlook.
+    const arc = liveArc(panchang, at, off);
+    const rahu = panchang && panchang.kaal ? panchang.kaal.rahu : null;
+    const live = Object.assign({}, arc, {
+      moonPhase: moonPhase(now.Sun.longitude, now.Moon.longitude),
+      hora: (panchang && panchang.hora && panchang.hora.current) || null,
+      choghadiya: (panchang && panchang.choghadiya && panchang.choghadiya.current) || null,
+      choghadiyaPeriod: (panchang && panchang.choghadiya && panchang.choghadiya.currentPeriod) || null,
+      rahuKaalActive: !!(rahu && arc.localMinutes >= rahu.startMin && arc.localMinutes < rahu.endMin),
+      rahuKaal: panchang ? panchang.rahuKaal : null
+    });
+
     const result = {
       at, date, offsetMinutes: off,
       weekday: new Date(at + off * 60000).getUTCDay(),
       place: p.place || 'the birth place',
       panchang,
+      live,
       sky,
       changed,
+      since,
+      sinceIsVisit: visitOk,
+      windowHours: Math.round(((at - since) / 3600000) * 10) / 10,
       labels,
       moon: {
         sign: now.Moon.sign, signName: E.SIGNS[now.Moon.sign].name,
@@ -135,10 +245,18 @@
     };
     result.determinismHash = hash(JSON.stringify({
       date, off, asc: Math.round(chart.ascendant * 1e6), moon: moonSign,
-      sky: sky.map(r => [r.graha, r.sign, Math.round(r.degree)])
+      sky: sky.map(r => [r.graha, r.sign, Math.round(r.degree)]),
+      live: [live.moonPhase.name, Math.round(live.moonPhase.illumination), live.percent, live.rahuKaalActive]
     }));
     return result;
   }
 
-  return { brief, localDate, houseFrom, hash, GRAHAS, DEVA };
+  /** The phase at an instant, from the same ephemeris as the rest of the sky. */
+  function moonPhaseAt(atMs, ayanamsa) {
+    const at = isFinite(atMs) ? atMs : Date.now();
+    const pos = G.positionsAt(at, ayanamsa || 'Lahiri').positions;
+    return moonPhase(pos.Sun.longitude, pos.Moon.longitude);
+  }
+
+  return { brief, localDate, houseFrom, hash, GRAHAS, DEVA, MOON_PHASES, moonPhase, moonPhaseAt, localClock, liveArc };
 });

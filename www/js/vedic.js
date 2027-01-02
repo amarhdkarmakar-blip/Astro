@@ -295,9 +295,12 @@
     const houses = TOPICS[topic] ? TOPICS[topic].houses : [1];
     const horizon = nowMs + 30 * MS_YEAR;
     const current = E.dashaAt(chart.dasha, nowMs);
-    const touches = lord => houses.includes(chart.byName[lord].house)
-      || houses.some(h => chart.houses[E.mod(h - 1, 12)].lord === lord);
     const clip = end => iso(Math.min(end, nowMs + MAX_WINDOW));
+    if (!current) {
+      return { start: iso(nowMs), end: clip(nowMs + MAX_WINDOW), dasha: 'No computed dasha', active: false };
+    }
+    const touches = lord => !!chart.byName[lord] && (houses.includes(chart.byName[lord].house)
+      || houses.some(h => chart.houses[E.mod(h - 1, 12)].lord === lord));
 
     if (current.antara && (touches(current.antara) || current.antaraEnd - nowMs <= MAX_WINDOW)) {
       return { start: iso(nowMs), end: clip(current.antaraEnd), dasha: `${current.maha}–${current.antara}`, active: true };
@@ -351,14 +354,16 @@
       confidence: m.strength >= 1.3 ? 'Moderate' : 'Low–moderate',
       evidence: [{ ruleId: m.id, title: m.title, fact: m.fact }],
       window: { start: window.start, end: window.end },
-      falsifiable: `In the ${window.start} → ${window.end} window (${window.dasha} dasha), expect a measurable shift toward: ${TOPICS[key].label.toLowerCase()}.`,
+      falsifiable: dasha
+        ? `In the ${window.start} → ${window.end} window (${window.dasha} dasha), expect a measurable shift toward: ${TOPICS[key].label.toLowerCase()}.`
+        : 'No dasha-based prediction is made for this instant; only the chart placements are shown.',
       createdAt: new Date(at).toISOString(),
       status: 'pending',
       resolutionNote: ''
     }));
 
-    // Add one explicit, trackable dasha-window claim.
-    claims.push({
+    // Add one explicit, trackable dasha-window claim when a period exists.
+    if (dasha) claims.push({
       id: `${key}-window-${window.dasha.replace(/\W/g, '')}`,
       topic: key,
       statement: `The ${window.dasha} dasha window (${window.start} to ${window.end}) ${window.active ? 'is running now and' : 'is the next one that'} classically emphasises ${TOPICS[key].label.toLowerCase()}. Write down one concrete, observable goal for this period so the reading becomes checkable.`,
@@ -432,6 +437,8 @@
       { id: 'fear', label: 'Fear framing', weight: 6, words: ['curse', 'kaal sarp', 'manglik', 'doom', 'suffer', 'danger', 'bad luck', 'unfortunate', 'obstacle after obstacle', 'will fail', 'destined to'] },
       { id: 'upsell', label: 'Remedy / spend pressure', weight: 8, words: ['remedy', 'puja', 'gemstone', 'rudraksha', 'donate', 'purchase', 'package', 'recharge', 'top-up', 'wallet', 'per minute', '₹', 'rs.', 'rupees', 'free chat', 'offer'] },
       { id: 'certainty', label: 'Unsupported certainty', weight: 5, words: ['definitely', 'guaranteed', '100%', 'surely', 'certain', 'will surely', 'no doubt'] },
+      { id: 'urgency', label: 'Urgency pressure', weight: 5, words: ['act now', 'last chance', 'only today', 'limited time', 'hurry', 'too late', 'expires', 'before it is too late', 'before it\'s too late'] },
+      { id: 'karma-blame', label: 'Karmic blame / unfalsifiable past', weight: 5, words: ['past life', 'past lives', 'karmic debt', 'your sins', 'bad karma', 'paap', 'because of your past', 'ancestors are angry', 'pitru dosha'] },
       { id: 'vague', label: 'Unfalsifiable / vague', weight: 2, words: ['sometime', 'soon', 'somehow', 'likely', 'maybe', 'various possibilities', 'in due course'] }
     ];
     for (const cat of categories) {

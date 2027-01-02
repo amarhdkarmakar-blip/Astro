@@ -74,6 +74,28 @@ test('today: only real changes are reported, and the Moon is not treated as news
   }
 });
 
+test('today: the changed window follows the last-visit instant when one is given', () => {
+  const DAY = 86400000;
+  // no visit given: the plain 24-hour window, exactly as before
+  assert.equal(b.sinceIsVisit, false);
+  assert.equal(b.windowHours, 24);
+  assert.equal(b.since, AT - DAY);
+  // a visit 40 days ago: the Sun travels ~40 degrees in 40 days, so it has
+  // certainly changed sign and must be reported, in a visit-sized window
+  const back = T.brief(chart, AT, AT - 40 * DAY);
+  assert.equal(back.sinceIsVisit, true);
+  assert.equal(back.since, AT - 40 * DAY);
+  assert.equal(back.windowHours, 40 * 24);
+  const sun = back.changed.find(r => r.graha === 'Sun');
+  assert.ok(sun && sun.movedSign, 'the Sun changed sign in 40 days and is reported');
+  // the window changes what is compared, never what the sky is
+  assert.equal(back.determinismHash, b.determinismHash);
+  // implausible instants fall back to 24 hours rather than widening forever
+  assert.equal(T.brief(chart, AT, AT + DAY).sinceIsVisit, false, 'a future "visit" is ignored');
+  assert.equal(T.brief(chart, AT, AT - 500 * DAY).sinceIsVisit, false, 'an absurdly old visit is ignored');
+  assert.equal(T.brief(chart, AT, NaN).sinceIsVisit, false);
+});
+
 test('today: transit flags are the classical rules, or nothing', () => {
   const saturnSign = G.positionsAt(AT, 'Lahiri').positions.Saturn.sign;
   const jupiterSign = G.positionsAt(AT, 'Lahiri').positions.Jupiter.sign;
@@ -111,6 +133,32 @@ test('today: the local date follows the offset, including across midnight', () =
   assert.equal(T.localDate(Date.UTC(2026, 11, 31, 20, 0), 780), '2027-01-01');
 });
 
+test('today: moonPhase is the elongation identity, bucketed honestly', () => {
+  // elongation 0 = new (0% lit), 90 = first quarter (50%), 180 = full (100%),
+  // 270 = last quarter (50%); waxing below 180, waning above.
+  const at = (elong) => T.moonPhase(10, 10 + elong);
+  assert.deepEqual([at(0).illumination, at(0).name, at(0).waxing], [0, 'New Moon', true]);
+  assert.deepEqual([at(90).illumination, at(90).name], [50, 'First quarter']);
+  assert.deepEqual([at(180).illumination, at(180).name, at(180).waxing], [100, 'Full Moon', false]);
+  assert.deepEqual([at(270).illumination, at(270).name, at(270).waxing], [50, 'Last quarter', false]);
+  assert.equal(at(45).name, 'Waxing crescent');
+  assert.equal(at(135).name, 'Waxing gibbous');
+  assert.equal(at(225).name, 'Waning gibbous');
+  assert.equal(at(315).name, 'Waning crescent');
+  // illumination is symmetric and monotonic out to full — no invented shape
+  assert.equal(at(60).illumination, at(300).illumination);
+  assert.ok(at(120).illumination > at(60).illumination);
+  assert.ok(at(179).illumination > 99);
+});
+
+test('today: moonPhaseAt agrees with the ephemeris sky at the same instant', () => {
+  const ph = T.moonPhaseAt(AT, 'Lahiri');
+  const pos = E.siderealPositions(E.julianDay(AT), 'Lahiri');
+  const elong = mod(pos.Moon - pos.Sun, 360);
+  assert.ok(Math.abs(ph.elongation - Math.round(elong * 100) / 100) < 0.6, 'elongation from the same sky, rounded');
+  assert.ok(ph.illumination >= 0 && ph.illumination <= 100);
+});
+
 test('today: the screen refuses to predict', () => {
   const text = b.notes.join(' ');
   assert.match(text, /No sentence on this screen predicts/);
@@ -121,4 +169,37 @@ test('today: the screen refuses to predict', () => {
   for (const banned of ['"luck"', '"good day"', '"bad day"', '"forecast"', '"prediction"']) {
     assert.ok(!flat.includes(banned), 'no ' + banned + ' in the payload');
   }
+});
+
+test('today: the live strip measures this moment inside the local day', () => {
+  assert.equal(b.live.localTime, '08:30', 'the local clock follows the birth time zone');
+  assert.equal(b.live.segment, 'day');
+  assert.ok(b.live.percent > 0 && b.live.percent < 100, 'daylight elapsed is a real percentage');
+  assert.equal(b.live.endsAt, b.panchang.sunset, 'the day segment ends at this place\u2019s sunset');
+  assert.ok(b.live.minutesToEnd > 0, 'and says how long is left');
+  assert.ok(b.live.hora && b.live.hora.lord, 'the running hora is named');
+  assert.ok(b.live.choghadiya && b.live.choghadiya.name && b.live.choghadiya.quality, 'the running choghadiya is named with its quality');
+  assert.equal(b.live.rahuKaalActive, false, '08:30 is outside Friday\u2019s Rahu Kaal');
+  assert.ok(b.live.moonPhase.illumination >= 0 && b.live.moonPhase.illumination <= 100);
+  assert.ok(T.MOON_PHASES.includes(b.live.moonPhase.name));
+});
+
+test('today: moonPhase geometry is exact at the cardinal phases', () => {
+  assert.deepEqual([T.moonPhase(10, 10).name, T.moonPhase(10, 10).illumination], ['New Moon', 0]);
+  assert.deepEqual([T.moonPhase(10, 100).name, T.moonPhase(10, 100).illumination], ['First quarter', 50]);
+  assert.deepEqual([T.moonPhase(10, 190).name, T.moonPhase(10, 190).illumination], ['Full Moon', 100]);
+  const crescent = T.moonPhase(0, 45);
+  assert.equal(crescent.name, 'Waxing crescent');
+  assert.ok(crescent.illumination > 10 && crescent.illumination < 20, '45\u00b0 of elongation is mostly dark');
+});
+
+test('today: night and Rahu Kaal are measured, not guessed', () => {
+  const night = T.brief(chart, Date.UTC(2027, 0, 1, 16, 0));   // 21:30 IST
+  assert.equal(night.live.segment, 'night');
+  assert.ok(night.live.percent != null && night.live.percent > 0, 'the night arc runs sunset \u2192 next sunrise');
+  assert.equal(night.live.rahuKaalActive, false);
+  // inside Friday\u2019s Rahu Kaal window for this place
+  const rahu = b.panchang.kaal.rahu;
+  const inside = Date.UTC(2027, 0, 1, 0, 0) + (rahu.startMin + 10 - 330) * 60000;
+  assert.equal(T.brief(chart, inside).live.rahuKaalActive, true, 'Rahu Kaal is flagged only while it runs');
 });
