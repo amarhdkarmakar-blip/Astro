@@ -23,7 +23,14 @@
     marriage: { house: 7, label: 'Marriage & partnerships' },
     finance: { house: 2, label: 'Money & stability' },
     home: { house: 4, label: 'Home & property' },
-    wellbeing: { house: 1, label: 'Mind & wellbeing' }
+    wellbeing: { house: 1, label: 'Mind & wellbeing' },
+    education: { house: 5, label: 'Education & study' },
+    children: { house: 5, label: 'Children & progeny' },
+    travel: { house: 9, label: 'Travel & life abroad' },
+    spirituality: { house: 9, label: 'Purpose & inner life' },
+    legal: { house: 6, label: 'Disputes & legal matters' },
+    siblings: { house: 3, label: 'Siblings & networks' },
+    general: { house: 1, label: 'Life direction' }
   };
 
   const BENEFICS = ['Jupiter', 'Venus'];
