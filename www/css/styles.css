@@ -424,6 +424,10 @@ h2 { font-size: 14.5px; color: var(--text); }
   border: 1px solid rgba(228,176,74,.20);
 }
 .notice strong { color: var(--gold-bright); }
+/* a card whose technique needs a birth time the profile does not have.
+   deliberately NOT --danger: an unsettled birth time is missing data, not bad
+   fortune, and this app reserves red for fear it refuses to sell. */
+.notice.hold { border-color: rgba(228,176,74,.42); background: rgba(228,176,74,.07); color: var(--muted); }
 
 .empty { padding: 34px 18px; text-align: center; color: var(--muted); font-size: 12.5px; }
 .empty .big { font-size: 30px; color: var(--gold-deep); margin-bottom: 8px; }

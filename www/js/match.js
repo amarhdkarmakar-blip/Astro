@@ -228,8 +228,11 @@
    * Full Ashtakoota.
    * @param {object} boyChart from Ephemeris.buildChart
    * @param {object} girlChart from Ephemeris.buildChart
+   * @param {object} [opts]  { boyLagna, girlLagna } — candidate Lagna signs from
+   *   SatyaSensitivity.lagnaWindow, so the Manglik line can state its own uncertainty.
+   *   The eight guna scores are untouched: they count from the Moon, not the Lagna.
    */
-  function ashtakoota(boyChart, girlChart) {
+  function ashtakoota(boyChart, girlChart, opts) {
     const boy = moonInfo(boyChart);
     const girl = moonInfo(girlChart);
     const kootas = [
@@ -245,28 +248,74 @@
     else { verdict = 'Below average'; verdictNote = 'Fewer than 12 gunas. This is a compatibility indicator, not a prohibition.'; }
 
     const weak = kootas.filter(k => k.points / k.max < 0.5).map(k => k.title);
-    const manglik = { boy: manglikOf(boyChart), girl: manglikOf(girlChart) };
+    const o = opts || {};
+    const manglik = { boy: manglikOf(boyChart, o.boyLagna), girl: manglikOf(girlChart, o.girlLagna) };
+    // A dosha neither chart can settle is not a match problem; say it once, plainly.
+    const manglikNote = (manglik.boy.provisional || manglik.girl.provisional)
+      ? 'Manglik status is provisional for at least one chart because its birth time is not settled. '
+        + 'The 36-guna score itself is unaffected — every koota here counts from the two Moons, not from a Lagna.'
+      : 'Both Manglik readings are settled by the birth times given. The 36-guna score counts from the Moons.';
 
     return {
       boy, girl, kootas, total, percent, verdict, verdictNote, weak,
-      manglik,
+      manglik, manglikNote,
       determinismHash: hash(JSON.stringify({ b: [boy.sign, boy.nakIndex], g: [girl.sign, girl.nakIndex], total })),
       disclaimer: 'Ashtakoota is a classical compatibility score, not a verdict on a relationship. It says nothing about respect, safety or consent — those are not in any chart.'
     };
   }
 
-  /** Manglik (Kuja dosha) from the lagna: Mars in 1, 2, 4, 7, 8 or 12. */
-  function manglikOf(chart) {
+  /** "1, 2 or 4" — a bare comma list reads like a typo in prose. */
+  function andList(list) {
+    const s = list.map(String);
+    return s.length === 1 ? s[0] : s.slice(0, -1).join(', ') + ' or ' + s[s.length - 1];
+  }
+
+  /**
+   * Manglik (Kuja dosha) from the lagna: Mars in 1, 2, 4, 7, 8 or 12.
+   *
+   * Mars's SIGN is a fact of the sky and does not care about the birth time;
+   * only its HOUSE does, because the house is counted from the Lagna. So when
+   * the time is uncertain this says so with the actual arithmetic: which houses
+   * Mars occupies across the Lagnas the profile admits to, and whether the
+   * dosha holds in all of them, none of them, or only some.
+   *
+   * @param {object} chart        buildChart output
+   * @param {number[]} [lagnaSigns] candidate Lagna signs (see SatyaSensitivity.lagnaWindow)
+   */
+  function manglikOf(chart, lagnaSigns) {
     const mars = chart.byName.Mars;
     const houses = [1, 2, 4, 7, 8, 12];
-    const manglik = houses.includes(mars.house);
+    const candidates = (Array.isArray(lagnaSigns) && lagnaSigns.length ? lagnaSigns : [chart.ascendantSign]);
+    // Mars's whole-sign house counted from each candidate Lagna
+    const perLagna = candidates.map(s => ({ lagna: s, house: mod(mars.sign - s, 12) + 1 }));
+    const possible = [...new Set(perLagna.map(p => p.house))].sort((a, b) => a - b);
+    const manglikNow = houses.includes(mars.house);
+    const yes = possible.filter(h => houses.includes(h));
+    const no = possible.filter(h => !houses.includes(h));
+    const settled = !yes.length || !no.length;   // in every candidate, or in none
+
+    if (settled) {
+      const manglik = !no.length;
+      return {
+        manglik, house: mars.house, houses: possible, settled: true, provisional: false,
+        label: manglik ? `Manglik (Mars in ${mars.house})` : `Non-Manglik (Mars in ${mars.house})`,
+        note: manglik
+          ? 'Kuja dosha is house-based and cancels under many classical conditions (Mars in own sign, aspects by Jupiter, etc.). Satya reports the raw placement — no puja, no gemstone, no fee.'
+          : 'Mars is outside the 1/2/4/7/8/12 houses counted for Kuja dosha.'
+      };
+    }
+
+    // The time is too uncertain to answer the question — say that instead of guessing.
     return {
-      manglik,
-      house: mars.house,
-      label: manglik ? `Manglik (Mars in ${mars.house})` : `Non-Manglik (Mars in ${mars.house})`,
-      note: manglik
-        ? 'Kuja dosha is house-based and cancels under many classical conditions (Mars in own sign, aspects by Jupiter, etc.). Satya reports the raw placement — no puja, no gemstone, no fee.'
-        : 'Mars is outside the 1/2/4/7/8/12 houses counted for Kuja dosha.'
+      manglik: manglikNow, house: mars.house, houses: possible, settled: false, provisional: true,
+      status: 'Indeterminate',
+      label: `Manglik undetermined (Mars could be in ${possible.length === 12 ? 'any house' : possible.join(' or ')})`,
+      note: `Mars sits in ${chart.byName.Mars.signName}, which is fixed. But Kuja dosha is counted from the `
+        + `Lagna, and this profile's birth-time confidence leaves ${candidates.length} possible Lagna`
+        + `${candidates.length === 1 ? '' : 's'}: Mars lands in house ${andList(yes)} (a dosha house) for some `
+        + `of them and house ${andList(no)} for others. The dosha cannot be settled without a better birth `
+        + `time. Satya says so rather than printing a confident "Manglik", which is the claim this app `
+        + `exists not to make. No puja, no gemstone, no fee.`
     };
   }
 
