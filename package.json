@@ -1,6 +1,6 @@
 {
   "name": "satya-astro",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Satya — explainable, deterministic Vedic astrology Android app with a Prediction Ledger and a deterministic question layer",
   "scripts": {
