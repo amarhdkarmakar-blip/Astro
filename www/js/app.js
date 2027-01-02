@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const E = window.SatyaEphemeris;
+  const PR = window.SatyaPrecision;   // measured cross-check against a second ephemeris
   const V = window.SatyaVedic;
   const ASK = window.SatyaAsk;      // deterministic 12-topic question router
   const Q = window.SatyaQuestion;   // six-script parser with a printable receipt
@@ -4164,6 +4165,34 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  /**
+   * "Accurate" is a claim; a measurement is a receipt. This card re-derives the
+   * same chart with a second, independent VSOP87/ELP implementation shipped on
+   * the device and prints the difference, graha by graha, in arcseconds. It
+   * also says what it did *not* compare: an ayanamsa is a model choice, so the
+   * check is tropical, with Lahiri reported separately.
+   */
+  function precisionCard() {
+    const c = safeChart();
+    const r = PR.compare(c);
+    if (r.unavailable) return `<div class="section-title">सटीकता · Precision receipt</div>
+      <div class="card"><div class="card-head"><h2>Measured agreement</h2><span class="pill">unavailable</span></div>
+      <p class="small muted">${esc(r.reason)}. No number is printed in its place.</p></div>`;
+    const rows = r.rows.map(x => `<div class="kv"><span class="k">${esc(x.name)}</span>
+      <span class="v num">${esc(x.deltaArcsec.toFixed(2))}″ <span class="tiny muted">${esc(x.ours.toFixed(4))}° vs ${esc(x.theirs.toFixed(4))}°</span></span></div>`).join('');
+    return `<div class="section-title">सटीकता · Precision receipt</div>
+      <div class="card">
+        <div class="card-head"><h2>How accurate is this chart, actually?</h2><span class="pill gold">max ${esc(r.maxDeltaArcsec.toFixed(2))}″ · ${esc(r.grade)}</span></div>
+        <p class="small muted">Satya does not ask you to trust its precision claim. Every graha below was recomputed with an independent implementation of the same published theory — <strong>${esc(r.engine)}</strong> — bundled into this app, and the difference is printed in arcseconds (3600″ = 1°).</p>
+        <div style="margin-top:8px">${rows}</div>
+        <div class="kv" style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><span class="k"><strong>Ascendant (tropical)</strong></span>
+          <span class="v num">${esc(r.lagna.deltaArcsec.toFixed(2))}″ <span class="tiny muted">${esc(r.lagna.ours.toFixed(4))}° vs ${esc(r.lagna.theirs.toFixed(4))}°</span></span></div>
+        <p class="tiny muted" style="margin-top:9px">${esc(r.note)}</p>
+        <div class="kv"><span class="k">Ayanamsa applied to your chart</span><span class="v num">${esc(r.ayanamsaSystem)} · ${esc(r.ayanamsa.toFixed(4))}°</span></div>
+        <div class="kv"><span class="k">Receipt hash</span><span class="v num">${esc(r.determinismHash)}</span></div>
+      </div>`;
+  }
+
   function viewMore() {
     const c = safeChart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
     const now = Date.now();
@@ -4266,6 +4295,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['kp', 'KP', kpCard()],
       ['dasha', 'Dasha', dashaBlock],
       ['sky', 'Sky Lab', `<div class="card gold"><div class="card-head"><h2>आकाश प्रयोगशाला · Sky Lab</h2><span class="pill gold">astronomy</span></div><p class="small muted">Exact Moon phases, moonrise/moonset and the bright planets above your horizon — measured locally, with no astrological interpretation attached.</p><button class="btn primary" data-action="open-sky">Open Sky Lab ☾</button></div>`],
+      ['precision', 'Precision', precisionCard()],
       ['promise', 'Our promise', promiseBlock],
       ['data', 'Your data', dataBlock]
     ];
@@ -4830,6 +4860,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
     { title: 'Sky Dome — the sky above you', hint: 'Sky · horizon map with natal house cusps', tab: 'sky', target: 'sky-dome', q: 'sky dome planetarium horizon map stars ecliptic above azimuth altitude natal cusps visualization' },
     { title: 'Evidence Lab & Sky Witness', hint: 'Ledger · Wilson intervals, calibrated rules, independent date check', tab: 'ledger', target: 'ledger-evidence', q: 'evidence lab sky witness wilson confidence interval bayesian calibration accuracy reliability verify date contact almanac independent check' },
+    { title: 'Precision receipt — measured arcseconds', hint: 'More · two independent ephemerides', tab: 'more', target: 'more-precision', q: 'precision accuracy arcsecond measured crosscheck independent astronomy engine ephemeris error delta hash' },
 
   ];
 
@@ -4875,6 +4906,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       .map(h => `H${h.house} ${h.signName}`);
     const nak = pl.nakshatra || E.nakshatraFor(pl.longitude);
     const kp = DSH.kpChain(pl.longitude);
+    const measured = (PR.compare(c).rows || []).find(x => x.name === name) || null;
 
     // Whole-sign Parashari drishti: every graha aspects the 7th from itself;
     // Mars adds the 4th and 8th, Jupiter the 5th and 9th, Saturn the 3rd and 10th.
@@ -4908,6 +4940,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${pl.retrograde ? '<span class="pill danger">℞ retrograde</span>' : '<span class="pill teal">direct</span>'}
       </div>
       ${row('Position', `${esc(pl.signName)} ${esc(pl.formattedDegree)} · ${esc((Math.round(pl.longitude * 100) / 100).toFixed(2))}° absolute`)}
+      ${measured ? row('Measured cross-check', `${esc(measured.deltaArcsec.toFixed(2))}″ from an independent VSOP87/ELP engine on this device`) : ''}
       ${row('House & lord', `House ${pl.house} (${esc(c.houses[pl.house - 1].signName)}) · lord ${esc(DEVA[houseLord] || '')} ${esc(houseLord)}${houseLordPl ? ` in ${esc(houseLordPl.signName)}, H${houseLordPl.house}` : ''}`)}
       ${row('Sign lord (dispositor)', `${esc(DEVA[signLord] || '')} ${esc(signLord)}${signLordPl ? ` in ${esc(signLordPl.signName)}, H${signLordPl.house}` : ''}`)}
       ${row('Rules', owns.length ? esc(owns.join(' · ')) : 'Rahu/Ketu rule no sign in this scheme')}

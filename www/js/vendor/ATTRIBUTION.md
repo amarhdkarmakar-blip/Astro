@@ -14,3 +14,10 @@ The generated file contains a truncated subset of those series plus the lunar an
 tables. `precise.js` is original code implementing the published algorithms.
 
 The MIT licence of the sources permits redistribution with attribution; this file provides it.
+
+`astronomy-engine.js` is the unmodified browser bundle of
+[`astronomy-engine`](https://github.com/cosinekitty/astronomy) 2.1.19 by Don Cross
+(© 2019–2023, MIT License). It is vendored so the precision receipt
+(`js/precision.js`) can re-derive the same seven longitudes with an independent
+implementation of VSOP87 / ELP-2000 entirely on the device. The MIT licence and
+copyright notice ship inside the bundle.
