@@ -24,10 +24,11 @@
   const isNode = typeof module === 'object' && module.exports;
   const E = isNode ? require('./ephemeris.js') : root.SatyaEphemeris;
   const G = isNode ? require('./gochar.js') : root.SatyaGochar;
-  const api = factory(E, G);
+  const Receipt = isNode ? require('./question-receipt.js') : root.SatyaQuestionReceipt;
+  const api = factory(E, G, Receipt);
   if (isNode) module.exports = api;
   else root.SatyaQuestion = api;
-})(typeof self !== 'undefined' ? self : this, function (E, G) {
+})(typeof self !== 'undefined' ? self : this, function (E, G, Receipt) {
   'use strict';
 
   const DAY = 86400000;
@@ -432,7 +433,7 @@
    * @param {string} raw
    * @param {object} opts { nowMs, refDate, utcOffsetMinutes, defaultTopic }
    */
-  function parse(raw, opts) {
+  function parseDated(raw, opts) {
     const o = opts || {};
     const text = String(raw || '').trim();
     const lower = text.toLowerCase();
@@ -609,5 +610,15 @@
     return out.slice(0, 4);
   }
 
-  return { parse, datedEvidence, detectHouse, TOPIC_KEYWORDS, MONTHS, REFUSALS, shortHash, localIso };
+  /** The original dated API, plus the incoming receipt API's array form. */
+  function parse(raw, opts, fallbackTopic) {
+    if (Array.isArray(opts)) return Receipt.parse(raw, opts, fallbackTopic);
+    return parseDated(raw, opts);
+  }
+
+  return {
+    parse, parseDated, datedEvidence, detectHouse, TOPIC_KEYWORDS, MONTHS, REFUSALS, shortHash, localIso,
+    LEXICON: Receipt.LEXICON, TIMEFRAMES: Receipt.TIMEFRAMES, FOCUS: Receipt.FOCUS,
+    TOPIC_ORDER: Receipt.TOPIC_ORDER, hashOf: Receipt.hashOf
+  };
 });

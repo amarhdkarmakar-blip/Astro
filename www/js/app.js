@@ -3,7 +3,7 @@
   'use strict';
   const E = window.SatyaEphemeris;
   const V = window.SatyaVedic;
-  const ASK = window.SatyaAsk;      // deterministic question understanding ("ask anything")
+  const ASK = window.SatyaAsk;      // deterministic 12-topic question router
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
   const MATCH = window.SatyaMatch;   // ashtakoota
@@ -24,7 +24,7 @@
   const KP = window.SatyaKP;           // KP sub-lords, Placidus cusps, significators
   const JAI = window.SatyaJaimini;
   const CDASHA = window.SatyaCharaDasha; // Jaimini Chara Dasha (sign-based timing)
-  const SUD = window.SatyaSudarshana;     // Sudarshana Chakra (three-ring house reading)     // Jaimini Chara Karakas + Karakamsa (the other classical school)
+  const SUD = window.SatyaSudarshana;     // Sudarshana Chakra (three-ring house reading)
   const RECT = window.SatyaRectify;    // birth-time rectification from dated life events
   const YEAR = window.SatyaYearAhead;
   const RET = window.SatyaReturns;   // life returns: Saturn / Jupiter / Rahu exact-degree returns
@@ -55,9 +55,11 @@
   const DP = window.SatyaDayPlanner;  // today planner (full day arc) + next-30-days outlook + .ics
   const EV = window.SatyaEvidence;    // calibrated accuracy + independent sky witness
   const DOME = window.SatyaSkyDome;   // horizon-accurate sky dome SVG
+  const REMIND = window.SatyaReminders; // factual on-device reminders
+  const VOICE = window.SatyaVoice;      // voice input for the Ask box
 
   const ATLAS = window.SatyaPlaces;
-  const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId]);
+  const PLACES = ATLAS.CITIES.map(([name, lat, lon, zoneId, region]) => [name, lat, lon, ATLAS.STANDARD[zoneId], zoneId, region || '']);
 
   const DEFAULT_PROFILE = {
     name: 'Aarav',
@@ -138,9 +140,11 @@
     outlookAll: false,
     topic: 'career',
     topicLocked: false,
+    topicOverride: null,
     routing: null,
     question: '',
     questionPlan: null,
+    questionParse: null,
     reading: null,
     auditText: '',
     auditResult: null,
@@ -201,6 +205,8 @@
     topicManual: false,      // user tapped a topic chip after routing (override wins)
     daily: null,
     companion: null,
+    listening: false,
+    voiceCtrl: null,
     domeOverlay: true,
     witnessText: '',
     witnessResult: null,
@@ -458,10 +464,9 @@
     return state.currentDasha.data;
   }
 
-  /** A ledger claim is due when its checkable window has fully passed. */
+  /** A ledger claim is due when its check date or classical window has passed. */
   function isDueEntry(e, today) {
-    const day = today || todayLocal();
-    return !!(e && e.status === 'pending' && e.window && e.window.end && e.window.end < day);
+    return L.isDue(e, today || todayLocal());
   }
   function dueEntries() {
     return L.getEntries().filter(e => isDueEntry(e));
@@ -1947,6 +1952,77 @@
       <div class="notice"><strong>Astronomy, not astrology.</strong> Sky Lab reports what the sky is doing; it does not turn a Moon phase or a planet above the horizon into a prediction about you. Positions are apparent geocentric VSOP87/ELP-2000 values with topocentric horizon correction. No network request is made.</div>`;
   }
 
+  /* ---------------- Reminders: dated facts, on this device ---------------- */
+  const REMINDER_KEY = 'satya.reminders.v1';
+  function reminderPrefs() {
+    try { return REMIND.normalisePrefs(JSON.parse(localStorage.getItem(REMINDER_KEY) || 'null')); }
+    catch (err) { return REMIND.normalisePrefs(null); }
+  }
+  function saveReminderPrefs(prefs) {
+    try { localStorage.setItem(REMINDER_KEY, JSON.stringify(REMIND.normalisePrefs(prefs))); } catch (err) { /* private mode */ }
+  }
+  function rahuReminderInput() {
+    try {
+      const day = panchangToday();
+      if (!day || !day.kaal || !day.kaal.rahu || day.polar) return null;
+      const win = day.kaal.rahu;
+      const nowMin = GL.localMinutes(Date.now(), todayOffset());
+      const startMs = Date.parse(todayLocal() + 'T00:00:00Z') - todayOffset() * 60000 + win.startMin * 60000;
+      return { atMs: startMs, endAtMs: startMs + (win.endMin - win.startMin) * 60000,
+               start: win.start, end: win.end, running: GL.todayWindows(day, nowMin).inRahuKaal };
+    } catch (err) { return null; }
+  }
+  function remindersData(c) {
+    let contacts = [], ingresses = [];
+    try { const y = yearAheadData(c); contacts = y.contacts || []; ingresses = y.ingresses || []; }
+    catch (err) { /* year-ahead unavailable: dasha, ledger and Rahu Kaal still answer */ }
+    return REMIND.build({
+      majors: (c.dasha && c.dasha.major) || [],
+      entries: L.getEntries(),
+      contacts, ingresses,
+      rahu: rahuReminderInput()
+    }, Date.now(), reminderPrefs());
+  }
+  function fireDueNotifications(c) {
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const prefs = reminderPrefs();
+      if (!prefs.notify) return;
+      const due = REMIND.notifiable(remindersData(c), prefs);
+      if (!due.length) return;
+      for (const it of due) { try { new Notification('Satya · ' + it.title, { body: it.detail }); } catch (err) { /* headless */ } }
+      saveReminderPrefs(REMIND.recordNotified(prefs, due));
+    } catch (err) { /* notifications are an enhancement; the Today list is the feature */ }
+  }
+  function remindersCard(c) {
+    let res;
+    try { res = remindersData(c); }
+    catch (err) { return computeError('सूचना · Reminders', err); }
+    const prefs = reminderPrefs();
+    const kindLabel = { dasha: 'Dasha changes', ledger: 'Ledger due', rahu: 'Rahu Kaal today', contacts: 'Transits & ingresses' };
+    const shown = res.items.slice(0, 6);
+    const rows = shown.length ? shown.map(it => `<div class="kv"><span class="k num">${esc(it.dateISO)}${it.due ? ' · <em class="deva">due</em>' : ''}<br><strong>${esc(it.title)}</strong></span><span class="v tiny" style="text-align:right;max-width:62%">${esc(it.detail)}<br><span class="muted">${esc(it.source)}</span></span></div>`).join('')
+      : '<p class="small muted">Nothing dated is due. When a dasha changes, a ledger window closes, Rahu Kaal begins or a slow graha reaches your chart, it will be listed here with its date and its source.</p>';
+    const notifyState = typeof Notification === 'undefined' ? 'unsupported'
+      : Notification.permission === 'granted' ? 'on' : Notification.permission === 'denied' ? 'denied' : 'off';
+    return `<div class="card jump-target" id="today-reminders" tabindex="-1">
+        <div class="card-head"><h2>सूचना · Reminders</h2><span class="pill ${res.due.length ? 'gold' : ''}">${res.due.length ? res.due.length + ' due' : res.count + ' upcoming'}</span></div>
+        ${rows}
+        <div class="row wrap" style="margin-top:10px" role="group" aria-label="Reminder kinds">
+          ${REMIND.KINDS.map(k => `<button class="btn sm ${prefs[k] ? 'primary' : 'ghost'}" type="button" data-action="reminder-toggle" data-value="${k}" aria-pressed="${!!prefs[k]}">${esc(kindLabel[k] || k)} ${prefs[k] ? 'on' : 'off'}</button>`).join('')}
+        </div>
+        <div class="row wrap" style="margin-top:7px">
+          <span class="tiny muted">Look ahead:</span>
+          ${[30, 90, 180].map(d => `<button class="btn sm ${prefs.horizonDays === d ? 'primary' : 'ghost'}" type="button" data-action="reminder-horizon" data-value="${d}" aria-pressed="${prefs.horizonDays === d}">${d} days</button>`).join('')}
+          ${notifyState === 'on' ? '<span class="pill teal">Notifications on · once per item</span>'
+            : notifyState === 'unsupported' ? '<span class="tiny muted">This browser has no Notification API — this list still works.</span>'
+            : notifyState === 'denied' ? '<span class="tiny muted">Notifications are blocked in this browser — this list still works.</span>'
+            : '<button class="btn sm" type="button" data-action="reminder-notify">Enable notifications</button>'}
+        </div>
+        <p class="tiny muted" style="margin-top:8px">Dated facts computed on this device — a dasha boundary, a ledger window closing, Rahu Kaal at your place, an exact transit. Nothing is pushed from a server, nothing is marked scary, and each item fires at most once. Hash <code>${esc(res.hash)}</code>.</p>
+      </div>`;
+  }
+
   function viewToday() {
     const c = safeChart();
     const t = todayData(c);
@@ -2156,6 +2232,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${bigThreeCard(c, comp)}
       ${glanceCard(c, t)}
       ${liveCard}
+      ${remindersCard(c)}
       ${rashifalCard(c)}
       ${plannerCard()}
       ${dayPlanCard(c, comp, t)}
@@ -2519,6 +2596,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const overlayRows = s.overlay.aInB.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
     const overlayBack = s.overlay.bInA.map(x => `${ABBR[x.graha]} ${x.house}`).join(' \u00b7 ');
     const wheel = synWheelSvg(c, b, s);
+    // Keep the original side-by-side view available as a reference while the
+    // new two-ring wheel is the primary overlay. Both are non-interactive.
+    const natalPair = relKind === 'overlay' ? `
+      <details class="natal-pair">
+        <summary>side by side natal charts</summary>
+        <div class="grid2" style="gap:10px;margin-top:8px">
+          <div><div class="tiny muted" style="margin-bottom:4px">${esc(state.profile.name || 'You')} · ${esc(c.ascendantSignName)} lagna</div>${chartSvg(c, { style: 'north', rotate: 1, interactive: false })}</div>
+          <div><div class="tiny muted" style="margin-bottom:4px">${esc((state.partner && state.partner.name) || 'Partner')} · ${esc(E.SIGNS[b.ascendantSign].name)} lagna</div>${chartSvg(b, { style: 'north', rotate: 1, interactive: false })}</div>
+        </div>
+      </details>` : '';
     return `
       <div class="section-title">आकृति मिलान \u00b7 Chart overlay</div>
       <div class="card">
@@ -2548,6 +2635,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <p class="tiny muted" style="margin-top:9px">${counts || 'No major cross-aspects within orb.'}</p>
         ${pairRows || '<p class="small muted">No contacts inside the orbs. That is a result too, not an error.</p>'}
         ${s.cross.pairs.length > 14 ? `<p class="tiny muted">Showing the 14 tightest of ${s.cross.pairs.length}; the rest are wider.</p>` : ''}
+        ${natalPair}
       </div>
 
       ${relCard}
@@ -2825,6 +2913,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const inp = document.getElementById('questionInput');
     if (typeof explicitQuestion === 'string') {
       state.question = explicitQuestion;
+      state.topicOverride = null;
       state.topicManual = false;
       state.topicLocked = false;
       if (inp) inp.value = explicitQuestion;
@@ -2833,9 +2922,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     }
 
     const route = currentAskRoute(state.question);
-    const routedTopic = route && !route.fallback && V.TOPICS[route.topic] ? route.topic : null;
     const manual = !!(state.topicManual || state.topicLocked);
-    const fallbackTopic = routedTopic || (manual && V.TOPICS[state.topic] ? state.topic : null);
+    const guide = GUIDE && state.question.trim()
+      ? GUIDE.classify(state.question, { birthTimeCertainty: state.profile.birthTimeCertainty }) : null;
+    const receipt = Q.parse(state.question, Object.keys(V.TOPICS), state.topic);
+    const legacyTopic = receipt.matched.length && V.TOPICS[receipt.topic] ? receipt.topic : null;
+    const routedTopic = route && !route.fallback && V.TOPICS[route.topic]
+      ? route.topic : legacyTopic;
+    const guideTopic = !manual && !routedTopic && guide && guide.topic && V.TOPICS[guide.topic]
+      ? guide.topic : null;
+    const fallbackTopic = routedTopic || guideTopic || (manual && V.TOPICS[state.topic] ? state.topic : null);
     let plan = Q.parse(state.question, questionOpts(fallbackTopic));
 
     if (!plan.refusal && !plan.invalidDate) {
@@ -2845,12 +2941,24 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         plan = withPlanTopic(plan, state.topic, 0);
       } else if (!plan.house && routedTopic && plan.topic !== routedTopic) {
         plan = withPlanTopic(plan, routedTopic, route.score || 0);
-      } else if (route.fallback && !plan.topicScore && !plan.house && V.TOPICS[state.topic] && plan.topic !== state.topic) {
+      } else if (!plan.house && guideTopic && plan.topic !== guideTopic) {
+        // The guide covers transliterated vocabulary missing from the other
+        // routers; it only supplies a topic, never a chart claim.
+        plan = withPlanTopic(plan, guideTopic, 0);
+      } else if (route.fallback && !guideTopic && !plan.topicScore && !plan.house && V.TOPICS[state.topic] && plan.topic !== state.topic) {
         plan = withPlanTopic(plan, state.topic, 0);
       }
     }
 
     state.questionPlan = plan;
+    state.questionParse = parseQuestion(state.question);
+    if (state.questionParse) {
+      state.questionParse.topic = plan.topic;
+      state.questionParse.overridden = manual;
+      if (!manual && guideTopic && !routedTopic && !state.questionParse.matched.length && guide) {
+        state.questionParse.matched = (guide.matchedTerms || []).slice();
+      }
+    }
     state.reading = null;
     state.determinismOk = null;
     state.routing = null;
@@ -2864,14 +2972,16 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       return;
     }
 
-    const textTopic = routedTopic || (plan.topicScore > 0 ? plan.topic : null);
+    const textTopic = routedTopic || guideTopic || (plan.topicScore > 0 ? plan.topic : null);
+    const matched = route && route.matched && route.matched.length
+      ? route.matched : (guideTopic && guide ? guide.matchedTerms || [] : receipt.matched || []);
     state.routing = Object.assign({}, route, {
       topic: plan.topic,
       routedTopic: textTopic || plan.topic,
       manual: manual && !!textTopic && plan.topic !== textTopic,
-      fallback: route ? route.fallback : true,
-      matched: route && route.matched ? route.matched : [],
-      confidence: route ? route.confidence : 'Unclear'
+      fallback: route ? (route.fallback && !guideTopic) : true,
+      matched,
+      confidence: route && route.confidence !== 'Unclear' ? route.confidence : (guide ? guide.confidence : 'Unclear')
     });
 
     // Keep an explanation explicitly requested with "Understand my question".
@@ -2881,7 +2991,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       state.askGuide = null;
       state.askGuideText = '';
     } else if (!state.askGuide || state.askGuideText !== state.question) {
-      state.askGuide = guideFromRoute(state.question, route);
+      state.askGuide = guideFromRoute(state.question, state.routing);
       state.askGuideText = state.question;
     }
 
@@ -2920,6 +3030,44 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ${plan.person ? `<div class="kv"><span class="k">Person</span><span class="v">${esc(plan.person.label)} (active kundli)</span></div>` : ''}
       ${plan.caveats.map(c => `<p class="tiny muted" style="margin-top:6px">${esc(c)}</p>`).join('')}
       <p class="tiny muted" style="margin-top:6px">Deterministic parse — the same words at the same date always resolve to the same topic and window.</p>
+    </div>`;
+  }
+
+  /** Parse with the six-script receipt, while the 12-topic router covers
+   * newer areas such as travel, education, legal and siblings. Manual taps
+   * are applied last and therefore always win over either router. */
+  function parseQuestion(text) {
+    if (!Q) return null;
+    const p = Q.parse(text, Object.keys(V.TOPICS), state.topic);
+    const ask = ASK ? ASK.route(text || '') : null;
+    if (ask && !ask.fallback && (!Q.TOPIC_ORDER.includes(ask.topic) || !p.matched.length)) {
+      p.topic = ask.topic;
+      p.matched = ask.matched.slice();
+      p.askRoute = ask;
+    }
+    if (state.topicLocked || state.topicManual && V.TOPICS[state.topic]) {
+      p.topic = state.topic;
+      p.overridden = true;
+      p.explanation = 'Manual topic override — keywords did not choose this topic.';
+    }
+    return p;
+  }
+
+  function parseReceiptHtml(p) {
+    if (!p) return '';
+    const label = V.TOPICS[p.topic] ? V.TOPICS[p.topic].label : p.topic;
+    const kv = (k, v) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`;
+    const amb = p.ambiguous && p.ambiguous.length
+      ? kv('Also matched (not used)', p.ambiguous.map(a => `${esc(V.TOPICS[a.topic] ? V.TOPICS[a.topic].label : a.topic)}: ${esc(a.matched.join(', '))}`).join(' · '))
+      : '';
+    return `<div class="card" id="parseReceipt">
+      <div class="card-head"><h2>How Satya read your question</h2><span class="pill teal">${p.overridden ? 'Manual override' : 'Keywords'} · <code>${esc(p.parseHash)}</code></span></div>
+      ${kv('Topic routed to', `<strong>${esc(label)}</strong>${p.overridden ? ' <span class="muted">(chosen by you)</span>' : ''}`)}
+      ${kv('Words matched', p.matched.length ? esc(p.matched.join(', ')) : '<span class="muted">none — manual topic kept</span>')}
+      ${amb}
+      ${p.timeframe ? kv('Timeframe noticed', esc(p.timeframe.label) + ' <span class="muted">(no calendar-year forecast is invented)</span>') : ''}
+      ${p.focus ? kv('Question focus', esc(p.focus.label)) : ''}
+      <p class="tiny muted" style="margin-top:8px"><strong>No AI:</strong> only the exact words above were used to pick a topic and order the cards. Nothing in your question changes a chart rule or the reading's determinism hash. You can override the topic with the buttons above.</p>
     </div>`;
   }
 
@@ -3000,12 +3148,28 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   /** Decide the area for Prashna without changing the natal Generate path. */
   function effectiveAskTopic(text) {
     const route = currentAskRoute(text || '');
-    const locked = state.topicLocked || state.topicManual;
-    const topic = (!route.fallback && !locked) ? route.topic : state.topic;
+    let routedTopic = route.topic;
+    let matched = route.matched || [];
+    let fallback = route.fallback;
+    // The twelve-area router is primary; the six-script receipt is a fallback
+    // for its vocabulary. Neither can bypass the dated parser's safeguards.
+    if (Q && fallback) {
+      const parsed = Q.parse(text, Object.keys(V.TOPICS), state.topic);
+      if (parsed.matched.length) {
+        routedTopic = parsed.topic;
+        matched = parsed.matched;
+        fallback = false;
+      }
+    }
+    const locked = !!(state.topicLocked || state.topicManual);
+    const topic = locked ? state.topic : (fallback ? state.topic : routedTopic);
     const receipt = Object.assign({}, route, {
       topic,
-      routedTopic: route.topic,
-      manual: topic !== route.topic
+      routedTopic,
+      matched,
+      fallback,
+      manual: topic !== routedTopic,
+      parse: parseQuestion(text)
     });
     return { topic, route: receipt };
   }
@@ -3030,11 +3194,18 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${g.alternatives && g.alternatives.length ? `<div class="tiny" style="margin-top:3px">Also possible: ${g.alternatives.map(a => esc((GUIDE && GUIDE.TOPIC_LABELS[a]) || topicLabel(a))).join(' · ')}</div>` : ''}
       </div>` : '';
     const r = state.reading;
+    const parse = state.questionParse || parseQuestion('');
+    // A "when" question puts the dated dasha-window claim first — the same
+    // claims and the same hash, only a different presentation order.
+    const claims = r ? (parse && parse.focus && parse.focus.id === 'timing'
+      ? r.claims.slice().sort((a, b) => (b.evidence[0].ruleId === 'BPHS-5.2' ? 1 : 0) - (a.evidence[0].ruleId === 'BPHS-5.2' ? 1 : 0))
+      : r.claims) : [];
     const readingHtml = r ? `
       <div class="section-title">फलादेश · Your evidence-backed reading</div>
       ${planPreviewCard(r.questionPlan || livePlan)}
       <div class="card teal">
         <div class="row between wrap"><span class="pill teal">${esc(r.orientation)}</span><span class="pill">Confidence: ${esc(r.confidence)}</span></div>
+        ${parse ? `<p class="tiny muted" style="margin-top:7px">Question routed to <strong>${esc(V.TOPICS[r.topic] ? V.TOPICS[r.topic].label : r.topic)}</strong>${parse.focus && parse.focus.id === 'timing' ? ' · timing claim shown first' : ''}</p>` : ''}
         <p class="small" style="margin-top:10px">${esc(r.summary)}</p>
         <div class="row wrap small muted" style="margin-top:9px">
           <span>Current dasha: <strong>${r.dasha ? esc(r.dasha.maha) + '–' + esc(r.dasha.antara) : 'not available for this instant'}</strong></span>
@@ -3043,7 +3214,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${routingLineHtml(state.routing)}
         ${r.dated ? '<p class="tiny" style="margin-top:7px">Dated measurements below are computed from the sky and dasha table for the window you asked about — not prose generated for a sign.</p>' : ''}
       </div>
-      ${r.claims.map((cl, i) => `
+      ${claims.map((cl, i) => `
         <div class="claim split">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
           <p style="margin-top:8px;font-size:12.5px">${esc(cl.statement)}</p>
@@ -3072,6 +3243,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <p class="small muted" style="margin-top:5px">Type a real question as you would say it — a job, a visa, a baby, a court case. A date is optional: Satya shows how it understood your words, then computes the dasha and sky for that window and prints its evidence. No AI persona, no per-minute timer, no guaranteed event.</p>
         <label class="field" style="margin-top:12px"><span>Ask in your own words (English, हिन्दी or ଓଡ଼ିଆ — a date is optional)</span>
           <textarea id="questionInput" placeholder="e.g. “Should I change jobs this year?”, “Will I get a visa?”, “Kab milega paisa?”">${esc(state.question)}</textarea></label>
+        ${VOICE && VOICE.supported(window)
+          ? `<div class="row wrap" style="margin-top:8px"><button class="btn sm ghost" type="button" data-action="voice-input" aria-pressed="${!!state.listening}">${state.listening ? '⏹ Listening… tap to stop' : '🎤 Ask by voice'}</button><span class="tiny muted">Your browser's speech service may process the audio — Satya itself sends and stores nothing beyond the transcript in this box.</span></div>`
+          : `<p class="tiny muted" style="margin-top:6px">Voice input needs a browser with speech recognition (Chrome or Edge); typing works everywhere, and nothing extra is sent either way.</p>`}
         <div id="askRouteLive" style="margin-top:6px">${askRouteHtml(liveRoute)}</div>
         <div class="row wrap" style="margin-top:8px">
           <button class="btn grow" type="button" data-action="understand-ask">Understand my question first</button>
@@ -3087,10 +3261,30 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <p class="tiny muted" style="margin-top:6px">Prashna reads the chart of the moment you ask, at your place — the classical answer when the birth time is unknown. It is a different tradition from the natal reading, and it says so.</p>
       </div>
       <div id="askPlanPreview">${livePlan && !r ? planPreviewCard(livePlan) : ''}</div>
+      ${parseReceiptHtml(parse)}
       ${prashnaCard(state.prashna)}
       ${readingHtml}
       <div class="notice" style="margin-top:10px"><strong>Honest limits:</strong> Astrology is interpretive, not science. Confidence is deliberately capped at "Moderate". Medical, legal and guaranteed-investment questions are refused rather than answered from a chart. Nothing here predicts a guaranteed event or recommends paid remedies.</div>
     `;
+  }
+
+  /** Write down what would count as "happened" before the window closes. */
+  function criterionSheet(id) {
+    const e = L.getEntries().find(x => x.id === id);
+    if (!e) { toast('That claim is no longer in your Ledger'); return; }
+    const defaultDate = e.checkDate || (e.window && e.window.end) || todayLocal();
+    openSheet(`
+      <div class="sheet-head"><h2>Define the test</h2><button class="icon-btn" data-action="close-sheet" aria-label="Close">×</button></div>
+      <p class="small muted">Claim: “${esc(e.statement)}”</p>
+      <form id="criterionForm">
+        <input type="hidden" name="id" value="${esc(e.id)}">
+        <label class="field"><span>What concrete, observable outcome would count as “happened”?</span>
+          <textarea name="criterion" required maxlength="300" placeholder="e.g. I receive a written offer in my field before this date">${esc(e.criterion || '')}</textarea></label>
+        <label class="field"><span>Check on this date</span><input name="checkDate" type="date" value="${esc(defaultDate)}"></label>
+        <button class="btn primary block" type="submit">Save the test</button>
+      </form>
+      <p class="tiny muted" style="margin-top:9px">Write this before the window passes, while you still do not know the outcome. It is self-reported on this device — Satya never claims to verify your life — but it makes hindsight much harder.</p>
+    `);
   }
 
   const pct = x => x == null || !isFinite(x) ? '—' : Math.round(x * 100) + '%';
@@ -3205,6 +3399,12 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
         ${s.resolved ? `<div class="bar" style="margin-top:12px"><span style="width:${s.accuracy}%"></span></div><p class="tiny muted" style="margin-top:5px">${s.correct} of ${s.resolved} resolved claims confirmed by you.</p>` : ''}
       </div>
+      <div class="card" id="ledger-criteria">
+        <div class="card-head"><h2>Make each claim testable</h2><span class="pill">${s.pendingWithCriterion}/${s.pending} awaiting · <code>${s.overdue}</code> due</span></div>
+        <p class="small muted" style="margin-top:5px">A classical window alone is vague. Before the date passes, write down one concrete, observable outcome that would count as “happened” — so hindsight cannot rewrite the claim later.</p>
+        ${s.total ? `<div class="bar" style="margin-top:9px"><span style="width:${Math.round(100 * s.withCriterion / s.total)}%"></span></div><p class="tiny muted" style="margin-top:5px">${s.withCriterion} of ${s.total} claims have an explicit test written down.</p>` : ''}
+        <p class="tiny muted" style="margin-top:6px">Self-reported on this device: Satya cannot verify your life, and never claims to.</p>
+      </div>
       ${evidenceLabCard()}
       ${byTopic ? `<div class="card"><div class="card-head"><h2>Accuracy by topic</h2><span class="pill teal">Self-reported</span></div>${byTopic}</div>` : ''}
       ${journalCard}
@@ -3223,10 +3423,13 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
           <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
           <div class="evidence"><code>${esc(e.evidence && e.evidence[0] ? e.evidence[0].ruleId : 'rule')}</code> · ${esc(e.evidence && e.evidence[0] ? e.evidence[0].fact : '')}</div>
-          <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}</div>
+          <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}${e.checkDate ? ' · Check by <strong>' + esc(e.checkDate) + '</strong>' : ''}</div>
+          ${e.criterion ? `<div class="evidence" style="margin-top:6px"><strong>Test you defined:</strong> ${esc(e.criterion)}</div>` : ''}
           ${e.profileName ? `<div class="tiny muted" style="margin-top:4px">Kundli: ${esc(e.profileName)}</div>` : ''}
+          ${e.question ? `<div class="tiny muted" style="margin-top:4px">Question: “${esc(e.question)}” · routed to ${esc(V.TOPICS[e.parsedTopic] ? V.TOPICS[e.parsedTopic].label : e.parsedTopic || state.topic)}${e.parseHash ? ' · parse <code>' + esc(e.parseHash) + '</code>' : ''}</div>` : ''}
           ${e.resolutionNote ? `<p class="small" style="margin-top:6px">Note: ${esc(e.resolutionNote)}</p>` : ''}
           <div class="entry-actions">
+            ${e.status === 'pending' ? `<button class="btn sm ${e.criterion ? '' : 'primary'}" data-action="define-criterion" data-id="${esc(e.id)}">${e.criterion ? 'Edit test' : 'Define the test'}</button>` : ''}
             <button class="btn sm" data-action="resolve" data-id="${esc(e.id)}" data-status="confirmed">✓ Happened</button>
             <button class="btn sm" data-action="resolve" data-id="${esc(e.id)}" data-status="not_happened">✕ Didn't</button>
             <button class="btn sm ghost" data-action="note" data-id="${esc(e.id)}">Add note</button>
@@ -4136,10 +4339,11 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['Prediction ledger', `${L.getEntries().length} claims`],
       ['Reading plans', `${L.getIntentions().length} observable next steps`],
       ['Daily check-ins', `${L.getJournal().length} days`],
+      ['Reminders', reminderPrefs().notify ? 'due-item notifications on' : 'list on Today (notifications off)'],
       ['Interface language', esc(I18N.current())]
     ];
     return rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v tiny">${v}</span></div>`).join('')
-      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.intentions.v1</code> (reading plans), <code>satya.todayPlace.v1</code> (only if you asked for your current place), <code>satya.rashiSign.v1</code> + <code>satya.rashiBasis.v1</code> (only if you pinned a rashifal sign), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
+      + `<p class="tiny muted" style="margin-top:7px">Keys on this device: <code>satya.profile.v1</code> (active kundli), <code>satya.profiles.v1</code> + <code>satya.activeProfileId.v1</code> (saved kundlis), <code>satya.partner.v1</code>, <code>satya.ledger.v1</code>, <code>satya.journal.v1</code> (daily check-ins), <code>satya.intentions.v1</code> (reading plans), <code>satya.todayPlace.v1</code> (only if you asked for your current place), <code>satya.rashiSign.v1</code> + <code>satya.rashiBasis.v1</code> (only if you pinned a rashifal sign), <code>satya.reminders.v1</code> (reminder switches and which items already notified), and <code>satya.lang</code> (a display preference). A separate <code>satya.welcomed.v1</code> flag only remembers onboarding dismissal. No account, no analytics, no ad identifier — and “Erase everything” deletes every key that says anything about a person; language and onboarding preferences stay.</p>`;
   }
 
   function varshphalCard(v) {
@@ -4421,6 +4625,28 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
    * saved-but-inactive one (manager), or add a new person. The hidden
    * profileId/isNew fields tell submit which job it is; only the active
    * kundli (or a brand-new one) becomes the chart being shown. */
+  /**
+   * Keep the place dropdown fast with thousands of offline places: the curated
+   * atlas plus the largest extra towns load immediately; typing narrows the
+   * whole gazetteer and pulls in matches on demand.
+   */
+  const PLACE_DEFAULT_COUNT = ATLAS.curatedTotal + 150;
+  function placeSelectHtml(p, query) {
+    const q = String(query || '').trim().toLowerCase();
+    const base = PLACES.slice(0, PLACE_DEFAULT_COUNT);
+    const extra = PLACES.slice(PLACE_DEFAULT_COUNT);
+    const current = p && p.place ? extra.find(x => x[0] === p.place) : null;
+    const matches = (q ? extra.filter(x => x[0].toLowerCase().includes(q)).slice(0, 100) : [])
+      .concat(current ? [current] : []);
+    const seen = new Set();
+    const opts = base.concat(matches).filter(x => !seen.has(x[0]) && seen.add(x[0])).map(([name, , , , , region]) => {
+      const hide = !!q && !name.toLowerCase().includes(q);
+      return `<option value="${esc(name)}" title="${esc(region)}"${hide ? ' hidden' : ''}${name === p.place ? ' selected' : ''}>${esc(name)}</option>`;
+    }).join('');
+    const known = PLACES.some(([name]) => name === p.place);
+    return opts + `<option value="__custom" ${known ? '' : 'selected'}>Custom location…</option>`;
+  }
+
   function profileSheet(opts) {
     const o = opts || {};
     const isNew = !!o.isNew;
@@ -4431,8 +4657,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     const targetId = isNew ? '' : (o.id || state.profileId || '');
     const editingInactive = targetId && targetId !== state.profileId;
     const known = PLACES.some(([name]) => name === p.place);
-    const placeOptions = PLACES.map(([name]) => `<option value="${esc(name)}" ${name === p.place ? 'selected' : ''}>${esc(name)}</option>`).join('')
-      + `<option value="__custom" ${known ? '' : 'selected'}>Custom location…</option>`;
+    const placeOptions = placeSelectHtml(p, '');
     const preset = PLACES.find(([name]) => name === p.place);
     const zoneId = p.zoneId || (preset ? preset[4] : '');
     const dstOn = p.autoDst !== false;
@@ -4451,8 +4676,9 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <label class="field checkbox-row"><input type="checkbox" id="unknownTime" ${p.birthTimeCertainty === 'Unknown' ? 'checked' : ''}> <span>I don't know my birth time — mark it <strong>Unknown</strong> (12:00 placeholder) and keep the uncertainty visible in every reading</span></label>
         <div class="tiny muted" style="margin-top:8px">Popular birthplaces — one tap fills place, coordinates and time zone:</div>
         <div class="row wrap" style="margin:5px 0 8px">${['Cuttack', 'Bhubaneswar', 'Kolkata', 'Delhi', 'Mumbai', 'Chennai', 'Bengaluru', 'Hyderabad', 'Patna', 'Jaipur'].filter(n => PLACES.some(([pn]) => pn === n)).map(n => `<button class="btn sm ghost" type="button" data-action="popular-place" data-value="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-        <label class="field"><span>Search ${PLACES.length} cities</span><input id="placeFilter" type="search" placeholder="Type to filter (e.g. “cuttack”, “lon”) — picking a city fills its time zone" autocomplete="off"></label>
-        <label class="field"><span>Place (${PLACES.length} cities)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <label class="field"><span>Search ${PLACES.length} places</span><input id="placeFilter" type="search" placeholder="Type to filter (e.g. “cuttack”, “lon”) — picking a place fills its time zone" autocomplete="off"></label>
+        <label class="field"><span>Place (${PLACES.length} places)</span><select name="place" id="placeSelect">${placeOptions}</select></label>
+        <p class="tiny muted" id="placeCount" style="margin-top:-6px;margin-bottom:8px">Showing curated &amp; major places · ${PLACES.length} offline places available. Type above to search all.</p>
         <button class="btn sm ghost block" type="button" data-action="use-location" style="margin-bottom:8px">Use my location (fills coordinates)</button>
         <input type="hidden" name="zoneId" id="zoneId" value="${esc(zoneId)}">
         <label class="field"><span>Place name as you want it saved</span><input name="placeName" maxlength="60" value="${esc(known ? p.place : p.place || '')}" placeholder="e.g. Cuttack, Odisha"></label>
@@ -4474,7 +4700,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <button class="btn primary block" type="submit">${isNew ? 'Save kundli & show its chart' : 'Save profile & recompute chart'}</button>
         <p class="tiny muted" style="margin-top:8px">Don't know your birth time? Clear the time field: Satya will use 12:00 and mark the profile <strong>Unknown</strong>, then keep the uncertainty visible in every reading instead of pretending to be exact.</p>
       </form>
-      <p class="tiny muted" style="margin-top:10px">All values stay on this device. Coordinates come from the selected city preset; edit them manually if needed.</p>
+      <p class="tiny muted" style="margin-top:10px">All values stay on this device. Coordinates come from the selected place preset; edit them manually if needed. The ${PLACES.length}-place offline atlas includes GeoNames-derived data (CC BY 4.0) with statutory time-zone and daylight-saving rules; the curated presets take precedence.</p>
     `);
   }
 
@@ -4773,6 +4999,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Ask with a date — “career growth in August 2027”', hint: 'Ask · your words, computed', tab: 'ask', q: 'ask question typed date window month year parse career marriage finance travel relocation education studies children house tenth 10th seventh 7th house dated evidence' },
     { title: 'Honest refusals — medical, legal, guaranteed returns', hint: 'Ask · what a chart cannot answer', tab: 'ask', q: 'refuse refusal medical cancer diagnosis doctor death legal court lawsuit lawyer lottery investment stock guaranteed returns' },
     { title: 'Prediction Ledger & your accuracy', hint: 'Ledger', tab: 'ledger', q: 'ledger predictions accuracy scorecard track record claims happened outcome' },
+    { title: 'Define the test for a claim', hint: 'Ledger · make it falsifiable', tab: 'ledger', target: 'ledger-criteria', q: 'falsifiable test criterion check date observable outcome define proof hindsight' },
     { title: 'Reading Audit — check another app’s reading', hint: 'Audit', tab: 'audit', q: 'audit check other app reading fake manipulation fear remedy astrologer genuine' },
     { title: 'Dasha — five levels, Yogini, KP chain', hint: 'More · timing', tab: 'more', target: 'more-dasha', q: 'dasha vimshottari five levels mahadasha antardasha yogini timing period when lords timeline drawn life' },
     { title: 'KP sub-lords & significators', hint: 'More', tab: 'more', target: 'more-kp', q: 'kp krishnamurti sub lord significators ruling planets star lord cusp' },
@@ -4805,6 +5032,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: "Partner's birth details", hint: 'Match · the second profile', tab: 'match', target: 'match-partner', q: 'partner details spouse second birth profile matching form' },
     { title: 'Due claims — windows passed', hint: 'Ledger · ready to resolve', tab: 'ledger', target: 'ledger-due', filter: 'due', q: 'due resolve overdue pending outcome happened windows passed waiting claims' },
     { title: 'Current place for Today', hint: 'Today · where I am now', tab: 'today', target: 'today-top', q: 'current place where i am location today here panchang place tap' },
+    { title: 'Reminders — dasha change, Rahu Kaal, due claims', hint: 'Today · dated facts, on-device', tab: 'today', target: 'today-reminders', q: 'reminders alerts notifications dasha change rahu kaal due claims upcoming transit ingress' },
+    { title: 'Voice input — ask by speaking', hint: 'Ask · microphone where supported', tab: 'ask', target: 'ask-top', q: 'voice input speak microphone speech ask question dictation' },
     { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
     { title: 'Sky Dome — the sky above you', hint: 'Sky · horizon map with natal house cusps', tab: 'sky', target: 'sky-dome', q: 'sky dome planetarium horizon map stars ecliptic above azimuth altitude natal cusps visualization' },
     { title: 'Evidence Lab & Sky Witness', hint: 'Ledger · Wilson intervals, calibrated rules, independent date check', tab: 'ledger', target: 'ledger-evidence', q: 'evidence lab sky witness wilson confidence interval bayesian calibration accuracy reliability verify date contact almanac independent check' },
@@ -5071,6 +5300,56 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'listen-today':
         speakText(state.todaySpeak || '');
         break;
+      case 'voice-input': {
+        const inp = document.getElementById('questionInput');
+        if (inp) state.question = inp.value;
+        if (state.voiceCtrl && state.voiceCtrl.active()) {
+          state.voiceCtrl.stop(); state.listening = false; render();
+          toast('Voice input stopped'); break;
+        }
+        if (!VOICE || !VOICE.supported(window)) { toast('Voice input is not available in this browser — typing still works'); break; }
+        const ctrl = VOICE.createController(window, {
+          lang: VOICE.langFor(I18N.current()),
+          onFinal: text => {
+            const ta = document.getElementById('questionInput');
+            const base = ta ? ta.value : state.question;
+            const next = ((base || '').replace(/\s+$/, '') + (base ? ' ' : '') + text).trim();
+            state.question = next; state.listening = false;
+            toast('Heard you — check the text, then generate');
+            render();
+          },
+          onError: why => { state.listening = false; toast('Voice input failed (' + why + ') — typing still works'); render(); },
+          onEnd: () => { if (state.listening) { state.listening = false; render(); } }
+        });
+        state.voiceCtrl = ctrl;
+        if (ctrl.start()) { state.listening = true; render(); toast('Listening… ask your question'); }
+        else toast('Voice input could not start in this browser — typing still works');
+        break;
+      }
+      case 'reminder-toggle': {
+        const kind = el.dataset.value;
+        if (REMIND.KINDS.includes(kind)) {
+          const prefs = reminderPrefs(); prefs[kind] = !prefs[kind]; saveReminderPrefs(prefs); render();
+        }
+        break;
+      }
+      case 'reminder-horizon': {
+        const prefs = reminderPrefs(); prefs.horizonDays = Number(el.dataset.value); saveReminderPrefs(prefs); render();
+        break;
+      }
+      case 'reminder-notify': {
+        if (typeof Notification === 'undefined') { toast('This browser has no Notification API — the reminder list on Today still works'); break; }
+        if (Notification.permission === 'granted') { toast('Notifications already on — due items fire once each'); break; }
+        Notification.requestPermission().then(perm => {
+          if (perm === 'granted') {
+            const prefs = reminderPrefs(); prefs.notify = true; saveReminderPrefs(prefs);
+            toast('Notifications on — dated facts only, once per item, nothing from a server');
+            fireDueNotifications(safeChart());
+          } else toast('Notifications not granted — the Today list still shows everything');
+          render();
+        }).catch(() => toast('Notification permission could not be requested here'));
+        break;
+      }
       case 'listen-reading': {
         const r = state.reading;
         if (!r) break;
@@ -5532,9 +5811,15 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         break;
       case 'topic':
         state.topic = el.dataset.value;
+        state.topicOverride = state.topic;
         state.topicLocked = true;
         state.topicManual = true;   // an explicit tap outranks both routers until the text changes or "Understand" runs again
         state.reading = null; state.routing = null; state.determinismOk = null; state.questionPlan = null;
+        state.questionParse = parseQuestion(state.question);
+        if (state.questionParse) {
+          state.questionParse.topic = state.topic;
+          state.questionParse.overridden = true;
+        }
         state.savedIntentionId = null;
         state.intentionDraft = { action: '', evidence: '', reviewDate: '' };
         render();
@@ -5543,22 +5828,33 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         const inp = document.getElementById('questionInput');
         const text = inp ? inp.value : state.question;
         state.question = text;
-        if (!GUIDE && !ASK) { toast('Question routing is unavailable in this build'); break; }
+        state.topicOverride = null;
+        state.topicLocked = false;
+        state.topicManual = false;
+        if (!GUIDE && !ASK && !Q) { toast('Question routing is unavailable in this build'); break; }
         let g = GUIDE ? GUIDE.classify(text, { birthTimeCertainty: state.profile.birthTimeCertainty }) : null;
-        if ((!g || !g.topic) && ASK) {
-          // The guide covers the original five areas (incl. transliteration);
-          // the 12-topic router covers the rest (visa, baby, court case...).
-          const r12 = ASK.route(text);
-          if (!r12.fallback) {
-            g = { topic: r12.topic, topicLabel: V.TOPICS[r12.topic].label, confidence: r12.confidence.toLowerCase(),
-              timing: false, decision: false, moment: false, year: null, matchedTerms: r12.matched,
-              alternatives: [], suggestPrashna: false, hash: '' };
-          }
+        const effective = effectiveAskTopic(text);
+        state.topic = effective.topic;
+        state.routing = effective.route;
+        // GUIDE also covers transliterated questions. If neither router found
+        // a topic, its explanation is the honest fallback; otherwise show the
+        // same routed area in both the live hint and the parse receipt.
+        if ((!g || !g.topic) && !effective.route.fallback) {
+          g = { topic: effective.route.topic, topicLabel: V.TOPICS[effective.route.topic].label,
+            confidence: String(effective.route.confidence || 'medium').toLowerCase(), timing: false,
+            decision: false, moment: false, year: null, matchedTerms: effective.route.matched || [],
+            alternatives: [], suggestPrashna: false, hash: '' };
+        } else if (g && g.topic && effective.route.fallback) {
+          state.topic = g.topic;
+          state.routing = Object.assign({}, effective.route, { topic: g.topic, routedTopic: g.topic, fallback: false, manual: false });
         }
-        if (!g) { toast('Question routing is unavailable in this build'); break; }
+        state.questionParse = parseQuestion(text);
+        if (state.questionParse) {
+          state.questionParse.topic = state.topic;
+          state.questionParse.overridden = false;
+        }
         state.askGuide = g;
         state.askGuideText = text;
-        if (g.topic) { state.topic = g.topic; state.topicManual = false; state.topicLocked = false; }
         render();
         break;
       }
@@ -5665,7 +5961,15 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'save-claims': {
         if (!state.reading) break;
         const before = L.getEntries().length;
-        const tagged = state.reading.claims.map(cl => Object.assign({}, cl, { profileName: state.profile.name, profileKey: profileKey(state.profile) }));
+        const p = state.questionParse;
+        const tagged = state.reading.claims.map(cl => Object.assign({}, cl, {
+          profileName: state.profile.name,
+          profileKey: profileKey(state.profile),
+          question: state.question || '',
+          parsedTopic: p ? p.topic : state.topic,
+          parseHash: p ? p.parseHash : null,
+          parseMatched: p ? p.matched : []
+        }));
         const added = L.addClaims(tagged);
         const fresh = Array.isArray(added) ? added.length : L.getEntries().length - before;
         toast(fresh ? `${fresh} new claims saved to Ledger` : 'These claims are already in your Ledger');
@@ -5678,6 +5982,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         if (el.dataset.status === 'confirmed' && PETALS) PETALS.burst(16);
         render(); toast(el.dataset.status === 'confirmed' ? 'Recorded — confirmed. The ledger is honest because of you.' : 'Outcome recorded');
         break;
+      case 'define-criterion': criterionSheet(el.dataset.id); break;
       case 'delete-entry': L.remove(el.dataset.id); render(); break;
       case 'note': {
         const id = el.dataset.id;
@@ -5739,8 +6044,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       case 'export-all': download('satya-backup.json', JSON.stringify({
         app: 'Satya', version: 1, exportedAt: new Date().toISOString(),
         profile: L.getProfile(), partner: L.getPartner(), entries: L.getEntries(), intentions: L.getIntentions(), journal: L.getJournal(),
-        profiles: PROF.list(), activeProfileId: PROF.activeId()
-      }, null, 2)); toast('Backup exported (all kundlis, partner, claims, reading plans, check-ins)'); break;
+        profiles: PROF.list(), activeProfileId: PROF.activeId(), reminders: reminderPrefs()
+      }, null, 2)); toast('Backup exported (all kundlis, partner, claims, reading plans, check-ins, reminders)'); break;
       case 'import-ledger': {
         openSheet(`<div class="sheet-head"><h2>Import backup</h2><button class="icon-btn" data-action="close-sheet">×</button></div>
           <form id="importForm"><label class="field"><span>Paste exported JSON</span><textarea name="json" placeholder='{"app":"Satya", ...}'></textarea></label>
@@ -5786,6 +6091,10 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
             const r = L.importJournal(String(new FormData(e.target).get('json')));
             notes.push(`${r.added} check-ins${r.rejected ? `, ${r.rejected} rejected` : ''}`);
           }
+          if (parsed.reminders && typeof parsed.reminders === 'object') {
+            saveReminderPrefs(REMIND.normalisePrefs(parsed.reminders));
+            notes.push('reminder preferences');
+          }
           clearReadingState();
           invalidateChartDerived();
           closeSheet(); render();
@@ -5808,7 +6117,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         render();
         break;
       case 'wipe-all':
-        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, reading plans, daily check-ins, and current-place coordinates from this device?')) {
+        if (confirm('Erase every saved kundli, the saved partner, all ledger claims, reading plans, daily check-ins, current-place coordinates and reminder preferences from this device?')) {
           // one call owns every key that stores a fact about a person, so a new
           // kind of stored data cannot be left behind by this button
           L.eraseAll();
@@ -5879,6 +6188,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     }
   });
   document.addEventListener('submit', ev => {
+    if (ev.target.id === 'criterionForm') {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const saved = L.setCriterion(f.get('id'), f.get('criterion'), f.get('checkDate'));
+      if (!saved) { toast('Write a concrete test before saving'); return; }
+      closeSheet(); render(); toast('Test recorded — it stays with the claim until you resolve it');
+      return;
+    }
     if (ev.target.id === 'intentionForm') {
       ev.preventDefault();
       if (!state.reading) { toast('Generate a reading first'); return; }
@@ -6084,35 +6401,38 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   document.addEventListener('input', ev => {
     if (ev.target.id === 'searchInput') renderSearchResults(ev.target.value);
     if (ev.target.id === 'placeFilter') {
-      const q = String(ev.target.value || '').trim().toLowerCase();
+      const query = String(ev.target.value || '');
+      const q = query.trim().toLowerCase();
       const selEl = document.getElementById('placeSelect');
       if (selEl) {
-        let firstVisible = null;
-        [...selEl.options].forEach(op => {
-          const hide = !!q && op.value !== '__custom' && !op.value.toLowerCase().includes(q);
-          op.hidden = hide;
-          if (!hide && op.value !== '__custom' && !firstVisible) firstVisible = op.value;
-        });
+        const keep = selEl.value && selEl.value !== '__custom' ? selEl.value : (state.profile && state.profile.place) || '';
+        selEl.innerHTML = placeSelectHtml({ place: keep }, q);
+        const firstVisible = [...selEl.options].find(op => op.value !== '__custom' && !op.hidden);
         const current = [...selEl.options].find(o => o.value === selEl.value);
         if (q && firstVisible && current && current.hidden) {
-          selEl.value = firstVisible;
+          selEl.value = firstVisible.value;
           selEl.dispatchEvent(new Event('change', { bubbles: true }));
         }
+        const count = document.getElementById('placeCount');
+        if (count) count.textContent = q
+          ? `${[...selEl.options].filter(op => op.value !== '__custom' && !op.hidden).length} matching of ${PLACES.length} places`
+          : `Showing curated & major places · ${PLACES.length} offline places available. Type to search all.`;
       }
     }
     if (ev.target.id === 'questionInput') {
       state.question = ev.target.value;
-      // Typing clears a manual lock and any old explanation, but never
-      // re-renders the textarea away. Update only the small preview hosts so
-      // the caret and the reader's place stay intact.
+      state.topicOverride = null;
       state.topicLocked = false;
       state.topicManual = false;
       state.askGuide = null;
       state.askGuideText = '';
       const route = currentAskRoute(state.question);
+      const effective = effectiveAskTopic(state.question);
+      state.questionParse = parseQuestion(state.question);
+      if (state.questionParse) state.questionParse.topic = effective.topic;
       const live = document.getElementById('askRouteLive');
-      if (live) live.innerHTML = askRouteHtml(route);
-      syncAskTopic(route.fallback ? state.topic : route.topic);
+      if (live) live.innerHTML = askRouteHtml(effective.route);
+      syncAskTopic(effective.route.fallback ? state.topic : effective.topic);
       if (!state.reading) {
         state.questionPlan = null;
         const host = document.getElementById('askPlanPreview');
@@ -6122,6 +6442,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           host.innerHTML = plan ? planPreviewCard(plan) : '';
         }
       }
+      const receiptHost = document.getElementById('parseReceipt');
+      if (receiptHost) receiptHost.outerHTML = parseReceiptHtml(state.questionParse);
     }
     if (ev.target.id === 'intentionAction' && state.intentionDraft) state.intentionDraft.action = ev.target.value;
     if (ev.target.id === 'intentionEvidence' && state.intentionDraft) state.intentionDraft.evidence = ev.target.value;
@@ -6185,6 +6507,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
   } catch (err) { /* storage unavailable: Today falls back to the 24-hour window */ }
 
   render();
+  try { fireDueNotifications(safeChart()); } catch (err) { /* enhancements only */ }
   // No pill timer: updateLiveSkyPill runs on every render (every tap/tab
   // change), and its per-day cache key recomputes the sky on the first
   // render of a new civil day. A background timer would keep WebView/jsdom
