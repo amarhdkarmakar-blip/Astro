@@ -42,6 +42,7 @@ Two different products solving the same job. This document compares **your app (
 | **Offline** | Core charts offline, AI/paid features need network | 100% offline, installable PWA + APK | **Satya** |
 | **Languages** | 17 (all of them nominal — one switch, machine-tuned strings) | **6** — English, हिन्दी, ଓଡ଼ିଆ, தமிழ், తెలుగు, বাংলা, with labels and data vocabulary translated, notes deliberately left in English, and the review gap printed on the language card | **Close** — AstroSage still has eleven more; Satya is honest about what is *not* translated or proofread |
 | **Accessibility** | Not addressed in the listing; most jyotish apps ignore it | Skip link, `:focus-visible` rings, `role="tablist"` with `aria-current`, arrow-key tabs, focus trap + focus return in every sheet, `role="status"` toast, 44 px targets, `prefers-reduced-motion` and `prefers-contrast` support, six scripts with correct `<html lang>` | **Satya only** |
+| **Many people's charts** | Multiple saved kundlis, tied to your account/cloud | **Family kundlis on this device**: add / switch / copy / delete any number, Lagna shown in the list, a searchable 123-city atlas in the form, claims tagged with the kundli they came from, and one wipe that removes every person | **Satya** — same capability, and the data never leaves the phone |
 | **Human astrologers** | Yes — the core business | No | **AstroSage** |
 | **Place & time-zone handling** | Large city atlas, DST auto-correction | **123-city atlas, offset computed per birth date from statutory DST rules** (EU, US pre/post-2007, AU, NZ, 1968–71 British BST), shown in the profile; not thousands of cities yet | **Close — AstroSage has the bigger atlas** |
 | **Panchang & muhurta** | Full panchang, Choghadiya, Hora, Rahu Kaal, Gulika, Abhijit, muhurat search, festival calendar | Five limbs + **Choghadiya day/night, 24 horas, Rahu Kaal/Yamaganda/Gulika, Abhijit**, computed from your own city's sunrise; a **muhurta search** over 45 days for six occasions; and a **30-festival calendar computed from tithi and solar ingress** — each date printed with the rule and check-time that produced it | **Satya** (AstroSage's list is longer; Satya shows the derivation) |
@@ -95,7 +96,7 @@ Full output: [`docs/samples/reading-career.txt`](samples/reading-career.txt) · 
 
 ## 5. The experience gap has closed the visible kilometre
 
-The two screenshots' worth of polish that separated "a sharp engineering demo" from "a place you want to open" is now shipped: a cold-start splash (native on Android 12+), a first-run welcome that states the vows instead of upselling, a greeting-and-diya Today hero, on-device voice readings of the Today brief and every reading, shareable receipt images that carry the determinism hash or the ledger reference, and marigolds when your own chart first exists and when a prediction is confirmed. The incumbent's consultation-funnel UI still wins on human warmth — 20,000+ astrologers is a supply Satya does not have and does not fake — but the first thirty seconds are no longer the reason anyone chooses them.
+The two screenshots' worth of polish that separated "a sharp engineering demo" from "a place you want to open" is now shipped: a cold-start splash (native on Android 12+), a first-run welcome that states the vows instead of upselling, a greeting-and-diya Today hero, on-device voice readings of the Today brief and every reading (shipped on main; this branch builds on it), shareable receipt images that carry the determinism hash or the ledger reference, and marigolds when your own chart first exists and when a prediction is confirmed. The incumbent's consultation-funnel UI still wins on human warmth — 20,000+ astrologers is a supply Satya does not have and does not fake — but the first thirty seconds are no longer the reason anyone chooses them.
 
 ## 6. Where Satya is structurally different (not just "nicer")
 
@@ -127,7 +128,7 @@ Shipped since this table was written: **Ashtakoota matching**, **birth-time sens
 ## 8. Verify any of this yourself
 
 ```bash
-npm test                     # 316 tests: engine determinism + full UI click-through + the experience pass
+npm test                     # 344 tests: engine determinism + full UI click-through + the experience pass
 npm start                    # live app on http://localhost:8080
 node tools/kundli.js --date 1996-05-14 --time 06:35 --lat 20.2961 --lon 85.8245 --tz +05:30 --topic career
 cd android && ./gradlew assembleDebug   # or download the CI artifact

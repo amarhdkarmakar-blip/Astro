@@ -59,6 +59,8 @@
           <div class="brand-tag">कुंडली जो अपने प्रमाण रखती है</div>
         </div>
       </div>
+      <button class="icon-btn topbar-icon" id="searchBtn" type="button" data-action="open-search" title="Find anything (Ctrl+K)" aria-label="Find anything">⌕</button>
+      <button class="icon-btn topbar-icon" id="profilesBtn" type="button" data-action="manage-profiles" title="Your kundlis — family, partner, children" aria-label="Your kundlis">👥</button>
       <button class="profile-chip" id="profileChip" type="button" data-action="edit-profile" title="Edit birth profile"></button>
     </header>
 
@@ -71,6 +73,7 @@
       <button class="tab" data-tab="ask" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"><path d="M12 3l2.3 6.1 6.2 2.3-6.2 2.3L12 20l-2.3-6.3-6.2-2.3 6.2-2.3L12 3Z"/><path d="M18.7 4.2v3.4M17 5.9h3.4" stroke-linecap="round"/></svg><span class="tab-label">प्रश्न<em>Ask</em></span></button>
       <button class="tab" data-tab="ledger" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3.5h10V21l-2.5-1.8L12 21l-2.5-1.8L7 21V3.5Z"/><path d="M10 8.2h4M10 12h4M10 15.8h2.4"/></svg><span class="tab-label">पंजी<em>Ledger</em></span></button>
       <button class="tab" data-tab="audit" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5v15"/><path d="M8.5 19.5h7"/><path d="M5 7h14"/><path d="M6.6 7L4 12.8h5.2L6.6 7Z"/><path d="M17.4 7L14.8 12.8h5.2L17.4 7Z"/><path d="M4 12.8a2.6 2.6 0 0 0 5.2 0"/><path d="M14.8 12.8a2.6 2.6 0 0 0 5.2 0"/></svg><span class="tab-label">परीक्षा<em>Audit</em></span></button>
+      <button class="tab" data-tab="sky" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.2A8.5 8.5 0 0 1 9.8 3.6a8.5 8.5 0 1 0 10.6 10.6Z"/><path d="M17.2 4.4l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5.5-1.3Z" fill="currentColor" stroke="none"/></svg><span class="tab-label">आकाश<em>Sky</em></span></button>
       <button class="tab" data-tab="more" type="button" role="tab"><svg class="tab-ico" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg><span class="tab-label">अधिक<em>More</em></span></button>
     </nav>
   </div>
@@ -113,7 +116,9 @@
   <script src="js/i18n-data.js" defer></script>
     <script src="js/i18n.js" defer></script>
   <script src="js/ledger.js" defer></script>
+  <script src="js/profiles.js" defer></script>
   <script src="js/certainty.js" defer></script>
+  <script src="js/sky.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>

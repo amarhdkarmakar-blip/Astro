@@ -120,6 +120,18 @@ test('audit: flags fear and remedy upsells, rewards neutral text', () => {
   assert.equal(refs.references.length, 2);
 });
 
+test('audit: flags urgency pressure and karmic blame, and does not over-flag neutral wording', () => {
+  const c = E.buildChart(PROFILE);
+  const pressure = V.auditReading('Act now, this is your last chance. Your past life karmic debt is why things fail.', c);
+  assert.ok(pressure.flags.some(f => f.id === 'urgency'), 'urgency category should fire');
+  assert.ok(pressure.flags.some(f => f.id === 'karma-blame'), 'karma-blame category should fire');
+  assert.ok(pressure.score < 85);
+  // Ordinary wording that merely contains similar letters must not trip the new lists.
+  const plain = V.auditReading('Jupiter supports study this year; a single focused plan using your existing skills should help.', c);
+  assert.ok(!plain.flags.some(f => f.id === 'urgency' || f.id === 'karma-blame'));
+  assert.ok(plain.score >= 85);
+});
+
 test('audit: cross-checks grahas named in any of the six interface languages', () => {
   const c = E.buildChart(PROFILE);
   // English names still resolve, and the result carries a determinism hash.
