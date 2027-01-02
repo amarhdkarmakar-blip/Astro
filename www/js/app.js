@@ -81,6 +81,7 @@
     partner: L.getPartner() || null,
     matchResult: null,
     today: null,
+    currentDasha: null,
     next: null,
     rashiSign: null,
     calMonth: null,
@@ -116,6 +117,10 @@
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  /** Inline SVG icons share the local sprite in index.html; no icon font or network. */
+  function icon(name, extraClass) {
+    return `<svg class="icon ${extraClass || ''}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${esc(name)}"></use></svg>`;
   }
   function profileKey(p) {
     return JSON.stringify([p.birthDateTime, p.latitude, p.longitude, p.utcOffsetMinutes, p.ayanamsa]);
@@ -259,6 +264,15 @@
       };
     }
     return state.dashaDepth.data;
+  }
+
+  /** The hero only needs the running period; cache it for the hour, not every click. */
+  function currentDashaData() {
+    const key = profileKey(state.profile) + '|' + Math.floor(Date.now() / 3600000);
+    if (!state.currentDasha || state.currentDasha.key !== key) {
+      state.currentDasha = { key, data: DSH.vimshottariAt(state.profile, Date.now()) };
+    }
+    return state.currentDasha.data;
   }
 
   /** Birth-time sensitivity, computed once per profile (it rebuilds ~40 charts). */
@@ -938,6 +952,7 @@
     }
     const next = nextDates(c);
     const p = t.panchang;
+    const profile = state.profile;
     // The Moon's house (m) is a fact about the sky; the Lagna's (l) is a fact
     // about the birth *time*. When the time is not settled, mark the l numbers
     // as provisional rather than printing them with the same confidence.
@@ -958,11 +973,21 @@
       ? t.labels.map(l => `<div class="kv"><span class="k">${esc(l.name)}</span><span class="v tiny ${l.tone === 'good' ? 'gold-text' : 'muted'}">${esc(l.tone)}</span></div>`).join('')
       : '<p class="small muted">No classical transit flag applies today. That is the usual answer, and it is not a bad one.</p>';
     const weekdayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.weekday];
+    const localHour = new Date(Date.now() + (Number(state.profile.utcOffsetMinutes) || 0) * 60000).getUTCHours();
+    const greeting = localHour < 12 ? 'Good morning' : localHour < 17 ? 'Good afternoon' : 'Good evening';
+    const sunNow = t.sky.find(r => r.graha === 'Sun');
+    const moonNow = t.sky.find(r => r.graha === 'Moon');
+    const phaseAngle = sunNow && moonNow
+      ? Math.abs(((moonNow.longitude - sunNow.longitude) % 360 + 540) % 360 - 180)
+      : null;
+    const illumination = phaseAngle === null ? null : Math.round((1 - Math.cos(phaseAngle * Math.PI / 180)) * 50);
+    const illuminationLabel = illumination === null ? 'illumination unavailable' : illumination + '% illuminated';
+    const runningDasha = currentDashaData();
     const welcomeHtml = needsOnboarding() ? `
       <div class="card gold">
         <div class="tiny muted" style="letter-spacing:2px">॥ स्वागत ॥ · WELCOME</div>
         <h1 style="margin:4px 0 0">This is a sample chart.</h1>
-        <p class="small muted" style="margin-top:6px">Satya is showing <strong>${esc(p.name)}</strong>'s chart (${esc(p.place)}, ${esc((p.birthDateTime || '').slice(0, 16).replace('T', ' '))}) so you can look around. Nothing here is yours yet — enter your own birth date, time and place and every screen recomputes for you, on this device only.</p>
+        <p class="small muted" style="margin-top:6px">Satya is showing <strong>${esc(profile.name)}</strong>'s chart (${esc(profile.place)}, ${esc((profile.birthDateTime || '').slice(0, 16).replace('T', ' '))}) so you can look around. Nothing here is yours yet — enter your own birth date, time and place and every screen recomputes for you, on this device only.</p>
         <div class="row wrap" style="margin-top:11px">
           <button class="btn primary grow" type="button" data-action="edit-profile">Enter your birth details</button>
           <button class="btn ghost" type="button" data-action="dismiss-welcome">Explore the sample</button>
@@ -973,22 +998,41 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Today'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
-      <div class="card gold jump-target" id="today-top">
-        <div class="row between wrap">
-          <div><div class="tiny muted" style="letter-spacing:2px">\u0965 \u0926\u0948\u0928\u093f\u0915 \u0965</div>
-            <h1 style="margin:2px 0 0">${esc(t.date)} \u00b7 ${esc(weekdayName)}</h1></div>
-          <span class="pill gold">${esc(t.place)}</span>
+      ${jumpBar([['today-top', 'Overview'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
+      <div class="card gold home-hero jump-target" id="today-top">
+        <div class="hero-grid">
+          <div class="hero-content">
+            <div class="hero-kicker">${esc(greeting)}, ${esc(profile.name)} <span>·</span> ${esc(t.date)}</div>
+            <h1 class="hero-title">Your sky, clearly<br> understood.</h1>
+            <p class="hero-description">A personal briefing for ${esc(t.place)}. Measured now, with the working visible — never a fortune-telling paragraph.</p>
+            <div class="hero-actions">
+              <button class="btn primary" type="button" data-action="navigate" data-value="chart">Explore my chart ${icon('arrow')}</button>
+              <button class="btn ghost" type="button" data-action="navigate" data-value="ask">Ask your chart</button>
+            </div>
+          </div>
+          <div class="hero-side">
+            <div class="moon-disc">${icon('moon')}</div>
+            <div class="hero-moon-copy"><span class="hero-label">MOON RIGHT NOW</span><strong>${esc(t.moon.signName)}</strong><span>${esc(t.moon.nakshatra)} · ${esc(illuminationLabel)}</span></div>
+          </div>
         </div>
-        <div class="row wrap" style="margin-top:9px">
-          <span class="pill">\u0924\u093f\u0925\u093f ${esc(p.tithi || '\u2014')}</span>
-          <span class="pill">\u0928\u0915\u094d\u0937\u0924\u094d\u0930 ${esc(p.nakshatra || '\u2014')}</span>
-          <span class="pill">\u091a\u0902\u0926\u094d\u0930 ${esc(t.moon.signName)}</span>
-          <span class="pill">\u0930\u093e\u0936\u093f ${esc(t.natal.moonSignName)}</span>
+        <div class="hero-facts">
+          <div class="hero-fact"><span>Lagna</span><strong>${esc(t.natal.lagnaSignName)}</strong></div>
+          <div class="hero-fact"><span>Natal Moon</span><strong>${esc(t.natal.moonSignName)}</strong></div>
+          <div class="hero-fact"><span>Birth nakshatra</span><strong>${esc(t.natal.moonNakshatra)}</strong></div>
+          <div class="hero-fact"><span>Running dasha</span><strong>${esc(runningDasha.chain[0].lord)} › ${esc(runningDasha.chain[1].lord)}</strong></div>
         </div>
-        <p class="tiny muted" style="margin-top:9px">Measured at this moment for ${esc(t.place)}, in the ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa. Nothing on this screen is a forecast.</p>
+        <p class="hero-footnote">${esc(weekdayName)} · ${esc((state.profile.ayanamsa || 'Lahiri'))} ayanamsa · Nothing on this screen is a forecast.</p>
       </div>
 
+      <div class="quick-actions" role="group" aria-label="Quick actions">
+        <button class="quick-action" type="button" data-action="navigate" data-value="chart">${icon('chart')}<span><strong>Birth chart</strong><small>16 divisional charts</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="quick-action" type="button" data-action="jump" data-value="today-panchang">${icon('calendar')}<span><strong>Panchang</strong><small>Today &amp; calendar</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="quick-action" type="button" data-action="navigate" data-value="match">${icon('match')}<span><strong>Compatibility</strong><small>36 gunas, fully explained</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="quick-action" type="button" data-action="navigate" data-value="ask">${icon('spark')}<span><strong>Ask a question</strong><small>Evidence-backed reading</small></span>${icon('arrow', 'quick-arrow')}</button>
+      </div>
+
+      <div class="dashboard-grid">
+        <div class="dashboard-column">
       <div class="card jump-target" id="today-panchang">
         <div class="card-head"><h2>\u092a\u0902\u091a\u093e\u0902\u0917 \u00b7 Panchang today</h2><span class="pill">${esc(p.paksha || '')}</span></div>
         ${panchangRow('Tithi', p.tithi)}
@@ -1006,7 +1050,8 @@
           ? ` Your birth time is <strong>${esc(lagnaWin.basis)}</strong>, so the Lagna is not settled — the <strong>l</strong> numbers carry a <strong>?</strong> and are provisional. The <strong>m</strong> numbers and every sign and degree on this card stand regardless: they do not depend on the time of birth.`
           : ''}</p>
       </div>
-
+        </div>
+        <div class="dashboard-column">
       <div class="card jump-target" id="today-changed">
         <div class="card-head"><h2>\u0915\u0932 \u0938\u0947 \u0915\u094d\u092f\u093e \u092c\u0926\u0932\u093e \u00b7 What changed since yesterday</h2>
           <span class="pill ${t.changed.length ? 'gold' : ''}">${t.changed.length} change${t.changed.length === 1 ? '' : 's'}</span></div>
@@ -1016,6 +1061,8 @@
       <div class="card jump-target" id="today-flags">
         <div class="card-head"><h2>\u0917\u094b\u091a\u0930 \u0938\u0902\u0915\u0947\u0924 \u00b7 Transit flags</h2><span class="pill">rule-named</span></div>
         ${labelBlock}
+      </div>
+        </div>
       </div>
 
       ${rashifalCard(c)}
@@ -1059,13 +1106,13 @@
 
     return `
       <div class="section-title">जन्म विवरण · Birth profile</div>
-      <div class="card gold">
+      <div class="card gold profile-card">
         <div class="row between">
           <div>
             <div class="tiny muted" style="letter-spacing:2px">॥ जन्म कुंडली ॥</div>
             <h1>${esc(p.name)}</h1>
           </div>
-          <button class="btn sm" data-action="edit-profile">Edit</button>
+          <div class="row wrap profile-actions"><button class="btn sm ghost" data-action="navigate" data-value="ask">Ask about this chart</button><button class="btn sm" data-action="edit-profile">Edit</button></div>
         </div>
         <div class="grid2" style="margin-top:11px">
           <div class="kv" style="border:0;padding:2px 0"><span class="k">Date</span><span class="v num">${esc((p.birthDateTime || '').slice(0, 10))}</span></div>
@@ -1088,7 +1135,7 @@
       </div>
 
       <div class="section-title">कुंडली · ${dsp.varga ? dsp.varga.varga + ' ' + dsp.varga.label : 'D1 Rashi'} chart</div>
-      <div class="card">
+      <div class="card chart-card">
         <div class="row wrap varga-row" style="margin-bottom:10px">
           ${Object.values(G.VARGAS).map(v => `<button class="btn sm ${state.varga === v.key ? 'primary' : ''}" data-action="varga" data-value="${v.key}" title="${esc(v.note)}">${v.key} <span class="deva">${v.deva}</span></button>`).join('')}
         </div>
@@ -1107,7 +1154,7 @@
           <div class="row wrap" style="gap:6px;justify-content:flex-end">
             <button class="btn sm ghost" data-action="preview-kundli">Preview kundli</button>
             <button class="btn sm ghost" data-action="chart-image">Chart image</button>
-            <button class="btn sm ghost" data-action="export-kundli">Export page</button>
+            <button class="btn sm primary" data-action="export-kundli">Export full report</button>
             <button class="btn sm ghost" data-action="share-chart">Copy receipt</button>
             <button class="btn sm ghost" data-action="reset-rotate">Reset view</button>
           </div>
@@ -2136,7 +2183,7 @@
           <li><span>Deterministic, rule-cited answers</span><strong class="teal">✓</strong></li>
           <li><span>Every prediction trackable in a public-to-you ledger</span><strong class="teal">✓</strong></li>
         </ul>
-        <p class="tiny muted" style="margin-top:10px">Pricing concept: flat ₹99/month or ₹19/question with instant refunds. This open-source build has <strong>no billing integration</strong> — everything shown here is free and local.</p>
+        <p class="tiny muted" style="margin-top:10px">This open-source build has <strong>no subscription, billing integration or paid unlocks</strong> — every tool shown here is free and local.</p>
       </div>`;
 
     const dataBlock = `
@@ -2179,8 +2226,18 @@
       ['data', 'Your data', dataBlock]
     ];
     return `
-      <div class="section-title">अधिक · Jump to a tool</div>
-      <div class="card"><div class="row wrap" style="gap:6px">
+      <div class="section-title">अधिक · Your toolkit</div>
+      <div class="card gold more-intro">
+        <div class="hero-kicker">THE REFERENCE SHELF</div>
+        <h1>Everything you need.<br> Nothing hidden.</h1>
+        <p class="small muted">Advanced techniques, calendars and your own accountability tools — all in one place, all free.</p>
+      </div>
+      <div class="shortcut-grid" role="group" aria-label="Your personal tools">
+        <button class="shortcut-card" type="button" data-action="navigate" data-value="ledger">${icon('ledger')}<span><strong>Prediction Ledger</strong><small>${s.total} claim${s.total === 1 ? '' : 's'} · track what happened</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="shortcut-card" type="button" data-action="navigate" data-value="audit">${icon('audit')}<span><strong>Reading Audit</strong><small>Check fear, certainty and spend pressure</small></span>${icon('arrow', 'quick-arrow')}</button>
+        <button class="shortcut-card" type="button" data-action="navigate" data-value="ask">${icon('ask')}<span><strong>Ask your chart</strong><small>Generate a rule-cited reading</small></span>${icon('arrow', 'quick-arrow')}</button>
+      </div>
+      <div class="card jump-index"><div class="card-head"><h2>Jump to a reference tool</h2><span class="pill">${sections.length} tools</span></div><div class="row wrap" style="gap:6px">
         ${sections.map(([key, label]) => `<button class="btn sm ghost" data-action="jump" data-value="${key}">${esc(label)}</button>`).join('')}
       </div></div>
       ${sections.map(([key, , html]) => `<section id="more-${key}" tabindex="-1">${html}</section>`).join('')}`;
@@ -2200,9 +2257,17 @@
     screen.innerHTML = fallback + body;
     screen.scrollTop = changedTab ? 0 : scroll;
     state.lastTab = state.tab;
+    const pageNames = { today: 'Today', chart: 'Birth chart', match: 'Compatibility', ask: 'Ask your chart', ledger: 'Prediction Ledger', audit: 'Reading Audit', more: 'Tools & reference' };
+    const pageTitle = document.getElementById('pageTitle');
+    if (pageTitle) pageTitle.textContent = pageNames[state.tab] || 'Satya';
+    const app = document.getElementById('app');
+    if (app) app.dataset.tab = state.tab;
     document.querySelectorAll('.tab').forEach(b => {
       const on = b.dataset.tab === state.tab;
       b.classList.toggle('active', on);
+      // On the phone dock Ledger and Audit live under More. Keep the parent
+      // destination visibly active without changing the real tab semantics.
+      b.classList.toggle('mobile-parent-active', (state.tab === 'ledger' || state.tab === 'audit') && b.dataset.tab === 'more');
       if (on) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
@@ -2371,6 +2436,14 @@
     if (!el) return;
     const a = el.dataset.action;
     switch (a) {
+      case 'navigate': {
+        const destination = el.dataset.value;
+        if (['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more'].includes(destination)) {
+          state.tab = destination;
+          render();
+        }
+        break;
+      }
       case 'edit-profile': profileSheet(); break;
       case 'dismiss-welcome': markWelcomed(); render(); break;
       case 'jump': {

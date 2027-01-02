@@ -26,7 +26,7 @@ A teardown of the dominant Indian astrology app (AstroSage Kundli: AI Astrology 
 
 ## Design
 
-A deliberate **temple-kundli aesthetic**, not a SaaS dashboard: maroon ground, gold-leaf hairlines, ivory parchment chart paper, Devanagari labels over English (कुंडली / Chart, प्रश्न / Ask, पंजी / Ledger, परीक्षा / Audit), house numbers in Devanagari, an eight-pointed yantra launcher icon, and das-rule "receipt paper" for ledger entries. Everything is CSS + inline SVG — no web fonts, no image assets, no network.
+A quiet **observatory aesthetic**: deep ink surfaces, brass accents and ivory parchment chart paper, with Devanagari labels over English (कुंडली / Chart, प्रश्न / Ask, पंजी / Ledger, परीक्षा / Audit), house numbers in Devanagari and an eight-pointed yantra launcher icon. The interface is responsive: a navigation rail on larger screens and a five-destination dock on phones, with Ledger and Audit kept one tap away in More. A personalised Today briefing, quick actions and inline SVG icons make the advanced engine easier to reach without turning it into a generic SaaS dashboard. Everything is CSS + inline SVG — no web fonts, no remote images, no network.
 
 ## Features
 
