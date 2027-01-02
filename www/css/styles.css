@@ -651,6 +651,25 @@ details summary { cursor: pointer; color: var(--ink-soft); padding: 4px 0; }
 .muhurat-row { padding: 9px 0; border-top: 1px dashed rgba(58, 22, 8, .2); }
 .muhurat-row:first-of-type { border-top: 0; }
 
+/* The When desk: one ranked window per row, the score beside the tara. */
+.when-row {
+  padding: 10px 0;
+  border-top: 1px dashed rgba(216, 179, 106, .18);
+}
+.when-row:first-of-type { border-top: 0; padding-top: 2px; }
+.when-row:last-of-type { padding-bottom: 2px; }
+.when-row strong { letter-spacing: .2px; }
+.when-chosen {
+  margin: 0 -6px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  background: rgba(216, 179, 106, .08);
+  border-top-color: rgba(216, 179, 106, .3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .when-row { transition: background .2s ease; }
+}
+
 .fest-row { padding: 8px 0; border-top: 1px dashed rgba(58, 22, 8, .2); }
 /* Language layer: the tab bar carries both scripts; pick one at a time. */
 .lang-hi .tab-label em, .lang-od .tab-label em,

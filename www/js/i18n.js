@@ -52,6 +52,10 @@
   const DICT = {
     /* ---- section titles */
     'अष्टकवर्ग · Ashtakavarga': { hi: 'अष्टकवर्ग', od: 'ଅଷ୍ଟକବର୍ଗ' },
+    'उपग्रह · Shadow points (upagrahas)': { hi: 'उपग्रह', od: 'ଉପଗ୍ରହ' },
+    'विशेष लग्न · Special lagnas': { hi: 'विशेष लग्न', od: 'ବିଶେଷ ଲଗ୍ନ' },
+    'गोचर बल · Transit bindus (Ashtakavarga gochara)': { hi: 'गोचर बल', od: 'ଗୋଚର ବଳ' },
+    'चन्द्र लग्न · Chandra Lagna — the Moon as first house': { hi: 'चन्द्र लग्न', od: 'ଚନ୍ଦ୍ର ଲଗ୍ନ' },
     'आपका डेटा · Your data': { hi: 'आपका डेटा', od: 'ଆପଣଙ୍କ ତଥ୍ୟ' },
     'उडु दशा · Nakshatra dashas': { hi: 'उडु दशा', od: 'ଉଡୁ ଦଶା' },
     'गोचर · Transits & Sade Sati': { hi: 'गोचर', od: 'ଗୋଚର' },
@@ -62,6 +66,12 @@
     'प्रश्न · Ask your chart': { hi: 'प्रश्न', od: 'ପ୍ରଶ୍ନ' },
     'प्रश्न कुंडली · Prashna chart': { hi: 'प्रश्न कुंडली', od: 'ପ୍ରଶ୍ନ କୁଣ୍ଡଳୀ' },
     'फलादेश · Your evidence-backed reading': { hi: 'फलादेश', od: 'ଫଳାଦେଶ' },
+    'How we read your question': { hi: 'आपके प्रश्न को हम कैसे पढ़ते हैं', od: 'ଆପଣଙ୍କ ପ୍ରଶ୍ନକୁ ଆମେ କିପରି ପଢ଼ୁଛୁ' },
+    'What we looked at': { hi: 'जिन बातों को हमने देखा', od: 'ଆମେ ଯାହା ଦେଖିଲୁ' },
+    'chart facts': { hi: 'चार्ट के तथ्य', od: 'ଚାର୍ଟର ତଥ୍ୟ' },
+    'Ask, but show your working.': { hi: 'पूछिए, लेकिन काम दिखाइए।', od: 'ପଚାରନ୍ତୁ, କିନ୍ତୁ କାର୍ଯ୍ୟ ଦେଖାନ୍ତୁ।' },
+    'What is on your mind?': { hi: 'आपके मन में क्या है?', od: 'ଆପଣଙ୍କ ମନରେ କ’ଣ ଅଛି?' },
+    'Generate evidence-backed reading': { hi: 'प्रमाण-आधारित पठन बनाइए', od: 'ପ୍ରମାଣ-ଆଧାରିତ ପଠନ କରନ୍ତୁ' },
     'मिलान · Compatibility (Ashtakoota)': { hi: 'मिलान', od: 'ମିଳାନ' },
     'मुहूर्त · Find a time': { hi: 'मुहूर्त', od: 'ମୁହୂର୍ତ୍ତ' },
     'योग एवं दोष · Yogas & doshas': { hi: 'योग एवं दोष', od: 'ଯୋଗ ଓ ଦୋଷ' },
@@ -187,6 +197,10 @@
     "Partner's birth details": { hi: 'साथी का जन्म विवरण', od: 'ସାଥୀଙ୍କ ଜନ୍ମ ବିବରଣୀ' },
     'Resolution note': { hi: 'संकल्प टिप्पणी', od: 'ସଂକଳ୍ପ ଟିପ୍ପଣୀ' },
     'Sarvashtakavarga by house': { hi: 'भाव-वार सर्वाष्टकवर्ग', od: 'ଭାବ ଅନୁସାରେ ସର୍ବାଷ୍ଟକବର୍ଗ' },
+    'The eleven calculated points': { hi: 'ग्यारह गणना किए गए बिंदु', od: 'ଗଣନା କରାଯାଇଥିବା ଏଗାରଟି ବିନ୍ଦୁ' },
+    'Five more doors on one chart': { hi: 'एक कुंडली, पाँच और दरवाज़े', od: 'ଗୋଟିଏ କୁଣ୍ଡଳୀ, ଆଉ ପାଞ୍ଚ ଦ୍ୱାର' },
+    'Fixed to the Sun': { hi: 'सूर्य से निर्धारित', od: 'ସୂର୍ଯ୍ୟ ସହ ସଂଯୁକ୍ତ' },
+    'Cut from the day itself': { hi: 'दिन से विभाजित', od: 'ଦିନରୁ ବିଭାଜିତ' },
     'Sade Sati': { hi: 'साढ़े साती', od: 'ସାଢ଼େ ସାତୀ' },
 
     /* ---- buttons and switch labels */

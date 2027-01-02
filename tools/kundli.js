@@ -7,9 +7,14 @@
  * Options: --date YYYY-MM-DD  --time HH:MM  --lat  --lon  --tz +05:30
  *          --ayanamsa Lahiri|Raman|KP|Sayan  --topic career|marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general
  *          --certainty "Exact"|"±15 min"|"Unknown"  --name  --json
+ *          --when marriage|griha|business|travel|study|property|vehicle|job|medical|naming
+ *          --when-days 180  --when-from YYYY-MM-DD  --when-ics out.ics
  */
+const fs = require('fs');
 const E = require('../www/js/ephemeris.js');
 const V = require('../www/js/vedic.js');
+const Q = require('../www/js/question.js');
+const WHEN = require('../www/js/when.js');
 
 function parseArgs(argv) {
   const out = {};
@@ -43,10 +48,14 @@ if (args.help || !args.date || !args.time || args.lat === undefined || args.lon 
 
   node tools/kundli.js --date 1996-05-14 --time 06:35 \\
     --lat 20.2961 --lon 85.8245 --tz +05:30 [--ayanamsa Lahiri] \\
-    [--topic career|marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general] [--certainty "Exact"] \\
+    [--topic career|marriage|finance|home|wellbeing|education|children|travel|spirituality|legal|siblings|general] \\
+    [--question "career growth in August 2027"] [--certainty "Exact"] \\
     [--name "Your name"] [--json]
 
 --tz is the UTC offset of the birth place at birth time, e.g. +05:30 for India.
+--question is parsed on device like the Ask tab: topic, named house and the date
+you meant are printed, then dated dasha and slow-graha evidence is computed for
+that window. Questions a chart cannot answer are refused.
 `);
   process.exit(args.help ? 0 : 1);
 }
@@ -101,19 +110,88 @@ const pan = E.panchangForDate(args.date, profile.latitude, profile.longitude, tz
 console.log(`\nPANCHANG ON BIRTH DATE`);
 console.log(`  ${pan.weekday} · tithi ${pan.tithi} · nakshatra ${pan.nakshatra} · sunrise ${pan.sunrise} · sunset ${pan.sunset} · Rahu Kaal ${pan.rahuKaal}`);
 
+if (args.when) {
+  const purpose = String(args.when);
+  if (!WHEN.PURPOSES[purpose]) {
+    console.error(`Unknown --when "${purpose}". Choose one of: ${WHEN.PURPOSE_KEYS.join(', ')}`);
+    process.exit(1);
+  }
+  const days = Math.max(1, Math.min(366, Number(args['when-days'] || 180)));
+  const from = String(args['when-from'] || new Date(now + tz * 60000).toISOString().slice(0, 10));
+  const res = WHEN.find({
+    purpose, from, days, latitude: profile.latitude, longitude: profile.longitude,
+    utcOffsetMinutes: tz, ayanamsa: profile.ayanamsa, chart, nowMs: now, limit: 6
+  });
+  const spec = res.purposeSpec;
+  console.log(`\n${line}\n  WHEN DESK · ${res.purposeLabel} · ${res.from} → ${res.to}\n${line}`);
+  console.log(`  Personal to this kundli: janma nakshatra ${res.janmaNakshatra}, Moon in ${res.janmaSign}.`);
+  console.log(`  Screens: nakshatra [${spec.nakshatras.length}], tithi [${spec.tithiClasses.join('/')}], vara [${spec.weekdays.join(', ')}],`);
+  console.log('           lagna holding a benefic, kaal, and the tara counted at that minute.');
+  console.log(`  ${res.accepted} of ${res.scanned} days passed the day screens; ${res.rejectedTotal} refusals logged.`);
+  if (res.windows.length) {
+    console.log('\n  Ranked windows (score = sum of the factors printed below)');
+    for (const w of res.windows) {
+      console.log(`\n  ${w.date} ${String(w.weekday).slice(0, 3)} ${w.from}–${w.to} (${w.minutes} min) · score ${w.score} ${w.quality && w.quality.label ? w.quality.label : ''}`);
+      console.log(`    ${w.lagnaSign} rising with ${(w.benefics || []).join(', ')} · ${w.choghadiya.name} ${w.choghadiya.quality} · ${w.nakshatra} · ${w.tithi}`);
+      console.log(`    tara ${w.tara.name} (${w.tara.count}) from janma ${res.janmaNakshatra} · dasha ${w.dasha ? w.dasha.maha + '/' + w.dasha.antar : '—'} · Moon in house ${w.moonHouse}`);
+      const plus = w.factors.filter(f => f.points > 0).map(f => `+${f.points} ${f.label}`).join(' · ');
+      const minus = w.factors.filter(f => f.points < 0).map(f => `${f.points} ${f.label}`).join(' · ');
+      if (plus || minus) console.log(`    factors: ${[plus, minus].filter(Boolean).join(' · ')}`);
+    }
+    if (args['when-ics']) {
+      const file = String(args['when-ics']);
+      fs.writeFileSync(file, WHEN.toICS(res, { name: profile.name }), 'utf8');
+      console.log(`\n  Calendar written to ${file} (${res.windows.length} events)`);
+    }
+  } else {
+    console.log('  No window in this range passes every screen for this kundli.');
+    console.log('  Widening the range is the honest answer; lowering a screen is not.');
+  }
+  if (res.rejectedByScreen.length) {
+    console.log('\n  Refused, by screen: ' + res.rejectedByScreen.map(r => `${r.name} ${r.count}`).join(' · '));
+    for (const r of res.rejectedSamples.slice(0, 5)) console.log(`    ${r.date} — ${r.reason}`);
+  }
+  console.log(`\n  Electional timing, not a prediction. Hash ${res.determinismHash}.`);
+}
+
 const topics = args.topic ? [args.topic] : Object.keys(V.TOPICS);
 console.log(`\n${line}\n  READINGS · every line cites a chart fact + rule ID\n${line}`);
-for (const topic of topics) {
-  if (!V.TOPICS[topic]) { console.error(`Unknown topic "${topic}"`); process.exit(1); }
-  const r = V.interpret(chart, topic, '', now);
+
+function printReading(r) {
+  if (r.questionPlan) {
+    const p = r.questionPlan;
+    console.log(`\nQUESTION  "${p.raw}"`);
+    console.log(`  parsed as: ${r.topicLabel}${p.window ? ` · window ${p.window.label} (${p.window.start} → ${p.window.end})` : ' · no date, engine-chosen window'}`);
+    for (const c of p.caveats) console.log(`  note: ${c}`);
+  }
   console.log(`\n${r.topicLabel.toUpperCase()} · ${r.confidence} confidence · dasha ${r.dasha.maha}/${r.dasha.antara}`);
   console.log(`  ${r.summary}`);
   r.claims.forEach((c, i) => {
     console.log(`\n  ${i + 1}. ${c.statement}`);
-    console.log(`     window ${fmtDate(c.window.start)} → ${fmtDate(c.window.end)} · confidence ${c.confidence}`);
+    console.log(`     window ${c.window.start} → ${c.window.end} · confidence ${c.confidence}`);
     for (const ev of c.evidence) console.log(`     ↳ ${ev.ruleId} ${ev.title} — ${ev.fact}`);
   });
   console.log(`  determinism hash ${r.determinismHash}`);
+}
+
+if (args.question) {
+  const plan = Q.parse(String(args.question), { nowMs: now, utcOffsetMinutes: tz, defaultTopic: args.topic || 'career' });
+  if (plan.refusal) {
+    console.log(`\nREFUSED · ${plan.refusal.headline}`);
+    console.log(`  ${plan.refusal.reason}`);
+    console.log(`  ${plan.refusal.suggestion}`);
+  } else if (plan.invalidDate) {
+    console.log(`\nNOT A REAL DATE · “${plan.invalidDate}” — no window was cast.`);
+    console.log(`  ${plan.caveats.join(' ')}`);
+  } else {
+    printReading(V.interpret(chart, plan.topic, String(args.question), now,
+      { questionPlan: plan, datedEvidence: Q.datedEvidence(chart, plan) }));
+  }
+} else {
+  for (const topic of topics) {
+    if (!V.TOPICS[topic]) { console.error(`Unknown topic "${topic}"`); process.exit(1); }
+    printReading(V.interpret(chart, topic, '', now));
+  }
 }
 
 console.log(`\n${line}`);
