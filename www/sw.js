@@ -1,8 +1,8 @@
 /* Satya service worker — network-first so updates land, cache as offline fallback. */
-const CACHE = 'satya-v51';
+const CACHE = 'satya-v52';
 const ASSETS = [
   './', './index.html', './css/styles.css',
-  './js/vendor/astro-data.js', './js/vendor/precise.js', './js/vargas.js',
+  './js/vendor/astro-data.js', './js/vendor/precise.js', './js/vendor/city-atlas.js', './js/vargas.js',
   './js/ephemeris.js', './js/jaimini.js', './js/chara-dasha.js',
   './js/sudarshana.js', './js/match.js', './js/yogas.js',
   './js/sensitivity.js', './js/dasha.js', './js/rectify.js',
@@ -15,7 +15,7 @@ const ASSETS = [
   './js/dayplanner.js', './js/today.js', './js/timetravel.js', './js/rashifal.js',
   './js/calendar.js', './js/numerology.js', './js/vivaha.js',
   './js/namakshara.js', './js/share.js', './js/petals.js',
-  './js/vedic.js', './js/ask.js', './js/qa.js', './js/glance.js',
+  './js/vedic.js', './js/question.js', './js/ask.js', './js/qa.js', './js/glance.js',
   './js/dasha-timeline.js', './js/sharecard.js', './js/askguide.js',
   './js/i18n-data.js', './js/i18n.js', './js/ledger.js',
   './js/profiles.js', './js/certainty.js', './js/daily.js',

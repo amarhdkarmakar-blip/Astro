@@ -15,16 +15,16 @@
  */
 (function (root, factory) {
   const isNode = typeof module === 'object' && module.exports;
-  const api = factory();
+  const api = factory(root, isNode);
   if (isNode) module.exports = api;
   else root.SatyaPlaces = api;
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (root, isNode) {
   'use strict';
 
   const HOUR = 3600000;
 
-  /** [name, latitude, longitude, zoneId] — India first, then the diaspora. */
-  const CITIES = [
+  /** [name, latitude, longitude, zoneId] — curated places, India first. */
+  const CURATED = [
     // Odisha (the user's own region, and the deepest coverage on purpose)
     ['Bhubaneswar', 20.2961, 85.8245, 'Asia/Kolkata'],
     ['Cuttack', 20.4625, 85.8830, 'Asia/Kolkata'],
@@ -536,6 +536,32 @@
     'Pacific/Auckland': 'NZ'
   };
 
+  /**
+   * Expanded offline gazetteer (GeoNames-derived, ~3,900 further places).
+   * Curated rows always win on a name collision, and every imported zone is
+   * checked against STANDARD above so no generated city can carry an unknown
+   * or guessed offset. In the browser js/vendor/city-atlas.js loads first;
+   * in Node the same file is required directly.
+   */
+  const EXTRA = (function () {
+    let list = [];
+    if (typeof process !== 'undefined' && process.env && process.env.SATYA_BUILD_ATLAS) list = [];
+    else if (typeof module === 'object' && module.exports) {
+      try { list = require('./vendor/city-atlas.js'); } catch (_) { list = []; }
+    } else if (root.SatyaCityAtlas) list = root.SatyaCityAtlas;
+    return Array.isArray(list) ? list : [];
+  })();
+  const seen = new Set(CURATED.map(c => c[0].toLowerCase()));
+  const CITIES = CURATED.slice();
+  for (const row of EXTRA) {
+    if (!row || typeof row[0] !== 'string') continue;
+    const key = row[0].toLowerCase();
+    if (seen.has(key) || STANDARD[row[3]] === undefined) continue;
+    if (!(row[1] >= -90 && row[1] <= 90 && row[2] >= -180 && row[2] <= 180)) continue;
+    seen.add(key);
+    CITIES.push(row);
+  }
+
   const n = v => Number(v);
 
   /** nth (1-based) weekday of a month, e.g. 2nd Sunday of March. */
@@ -621,7 +647,7 @@
   function city(name) {
     const hit = CITIES.find(c => c[0].toLowerCase() === String(name || '').toLowerCase());
     if (!hit) return null;
-    return { name: hit[0], latitude: hit[1], longitude: hit[2], zoneId: hit[3], utcOffsetMinutes: STANDARD[hit[3]] };
+    return { name: hit[0], latitude: hit[1], longitude: hit[2], zoneId: hit[3], utcOffsetMinutes: STANDARD[hit[3]], region: hit[4] || '' };
   }
 
   function search(query, limit) {
@@ -644,7 +670,7 @@
     CITIES, STANDARD, DST_RULE,
     city, search, offsetFor, offsetForLocal, isDst,
     nthWeekday, lastWeekday,
-    total: CITIES.length,
+    total: CITIES.length, curatedTotal: CURATED.length,
     note: 'Offsets are computed per birth date, including daylight saving, so a 1971 London birth gets +60 when Britain was on BST rather than the standard +0.'
   };
 });

@@ -79,6 +79,8 @@
     if (entry.topic) rows.push(['Topic', String(entry.topic)]);
     rows.push(['Logged', String((entry.createdAt || '').slice(0, 10) || '—')]);
     if (entry.window) rows.push(['Checkable window', `${entry.window.start} → ${entry.window.end}`]);
+    if (entry.checkDate) rows.push(['Check on', String(entry.checkDate)]);
+    if (entry.criterion) rows.push(['Test defined', String(entry.criterion).slice(0, 140)]);
     if (entry.confidence) rows.push(['Confidence', String(entry.confidence)]);
     if (evidence && evidence.ruleId) rows.push(['Classical rule', String(evidence.ruleId)]);
     if (entry.resolutionNote) rows.push(['What happened', String(entry.resolutionNote)]);
