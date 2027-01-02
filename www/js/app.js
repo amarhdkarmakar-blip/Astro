@@ -2,8 +2,10 @@
 (function () {
   'use strict';
   const E = window.SatyaEphemeris;
+  const PR = window.SatyaPrecision;   // measured cross-check against a second ephemeris
   const V = window.SatyaVedic;
-  const ASK = window.SatyaAsk;      // deterministic 12-topic question router
+  const QA = window.SatyaQA;      // question understanding: the words pick the reading
+  const ASK = window.SatyaAsk;      // deterministic question understanding ("ask anything")
   const Q = window.SatyaQuestion;   // six-script parser with a printable receipt
   const L = window.SatyaLedger;
   const G = window.SatyaVargas;      // divisional charts
@@ -88,6 +90,11 @@
   const DEVA = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
   const DEVA_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
   const devaNum = n => String(n).split('').map(d => DEVA_DIGITS[Number(d)] || d).join('');
+  /** 1 -> "1st", 7 -> "7th", 11 -> "11th" — for the question-focus cards. */
+  const ordWord = n => {
+    const v = Number(n), s = ['th', 'st', 'nd', 'rd'], k = v % 100;
+    return v + (s[(k - 20) % 10] || s[k] || s[0]);
+  };
 
   // Family kundlis boot: reconcile the collection with the mirror key
   // (satya.profile.v1) before anything reads a profile, so a pre-profiles
@@ -146,6 +153,7 @@
     question: '',
     questionParse: null,
     reading: null,
+    readingAt: null,         // the instant a reading was computed at, reused by the determinism check
     auditText: '',
     auditResult: null,
     determinismOk: null,
@@ -3088,6 +3096,31 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     general: ['What does my future hold?', 'Which period should I watch?', 'What does my chart say overall?']
   };
 
+  /** Chips describing how the question was read: area, houses, grahas, time. */
+  function qaChips(p) {
+    if (!p) return '';
+    const chips = [`<span class="pill">${esc(V.TOPICS[p.topic] ? V.TOPICS[p.topic].label : p.topic)}</span>`];
+    p.houses.forEach(h => chips.push(`<span class="pill">${ordWord(h)} house</span>`));
+    p.planets.forEach(g => chips.push(`<span class="pill">${esc(g)}</span>`));
+    if (p.time && p.time.label) chips.push(`<span class="pill">${esc(p.time.label)}</span>`);
+    return chips.join('');
+  }
+
+  /** The exact placements the question named — evidence, not extra predictions. */
+  function qaFocusCard(focus, parsed) {
+    if (!focus || (!focus.houses.length && !focus.planets.length)) return '';
+    const rows = [];
+    for (const h of focus.houses) {
+      rows.push(`<div class="kv"><span class="k">${ordWord(h.house)} house · ${esc(h.signName)}</span><span class="v small">${esc(h.statement)}</span></div>`);
+    }
+    for (const g of focus.planets) {
+      rows.push(`<div class="kv"><span class="k">${esc(g.planet)}</span><span class="v small">${esc(g.statement)}</span></div>`);
+    }
+    return `<div class="card"><div class="card-head"><h2>What we looked at</h2><span class="pill">chart facts</span></div>
+      ${parsed ? `<div class="row wrap" style="margin-bottom:8px">${qaChips(parsed)}</div>` : ''}${rows.join('')}
+      <p class="tiny muted" style="margin-top:8px">These are the exact placements the question named — the evidence the reading above is built on, not additional predictions.</p></div>`;
+  }
+
   /** Parse with the six-script receipt, while the 12-topic router covers
    * newer areas such as travel, education, legal and siblings. Manual taps
    * are applied last and therefore always win over either router. */
@@ -3273,6 +3306,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         </div>
         ${routingLineHtml(state.routing)}
       </div>
+      ${qaFocusCard(r.focus, r.parsed)}
       ${claims.map((cl, i) => `
         <div class="claim split">
           <div class="row between"><span class="pill ${cl.confidence === 'Moderate' ? 'teal' : ''}">${esc(cl.confidence)} confidence</span><span class="tiny muted num">Claim ${i + 1}</span></div>
@@ -3286,6 +3320,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <button class="btn" data-action="listen-reading">🔊 Listen</button>
         <button class="btn" data-action="copy-reading">Copy reading</button>
         <button class="btn" data-action="verify-determinism">Verify determinism</button>
+        <button class="btn" data-action="share-reading">↗ Share this answer</button>
       </div>
       ${state.determinismOk !== null ? `<p class="small ${state.determinismOk ? 'muted' : ''}" style="margin-top:8px;color:${state.determinismOk ? '' : 'var(--danger)'}">${state.determinismOk
         ? '✓ Re-ran the engine: identical output hash <code>' + r.determinismHash + '</code>. Same chart + question always gives the same reading.'
@@ -3480,6 +3515,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         <div class="entry ${esc(e.status)}">
           <div class="row between wrap"><span class="pill ${e.status === 'confirmed' ? 'teal' : e.status === 'not_happened' ? 'danger' : ''}">${esc(e.status.replace('_', ' '))}</span><span class="tiny muted num">${esc((e.createdAt || '').slice(0, 10))}</span></div>
           <p style="font-size:12px;margin-top:8px">${esc(e.statement)}</p>
+          ${e.question ? `<div class="tiny muted" style="margin-top:5px">Asked: ${esc(e.question)}</div>` : ''}
           <div class="evidence"><code>${esc(e.evidence && e.evidence[0] ? e.evidence[0].ruleId : 'rule')}</code> · ${esc(e.evidence && e.evidence[0] ? e.evidence[0].fact : '')}</div>
           <div class="tiny muted num" style="margin-top:6px">Window: ${esc(e.window ? e.window.start + ' → ' + e.window.end : '—')}${e.checkDate ? ' · Check by <strong>' + esc(e.checkDate) + '</strong>' : ''}</div>
           ${e.criterion ? `<div class="evidence" style="margin-top:6px"><strong>Test you defined:</strong> ${esc(e.criterion)}</div>` : ''}
@@ -4423,6 +4459,34 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  /**
+   * "Accurate" is a claim; a measurement is a receipt. This card re-derives the
+   * same chart with a second, independent VSOP87/ELP implementation shipped on
+   * the device and prints the difference, graha by graha, in arcseconds. It
+   * also says what it did *not* compare: an ayanamsa is a model choice, so the
+   * check is tropical, with Lahiri reported separately.
+   */
+  function precisionCard() {
+    const c = safeChart();
+    const r = PR.compare(c);
+    if (r.unavailable) return `<div class="section-title">सटीकता · Precision receipt</div>
+      <div class="card"><div class="card-head"><h2>Measured agreement</h2><span class="pill">unavailable</span></div>
+      <p class="small muted">${esc(r.reason)}. No number is printed in its place.</p></div>`;
+    const rows = r.rows.map(x => `<div class="kv"><span class="k">${esc(x.name)}</span>
+      <span class="v num">${esc(x.deltaArcsec.toFixed(2))}″ <span class="tiny muted">${esc(x.ours.toFixed(4))}° vs ${esc(x.theirs.toFixed(4))}°</span></span></div>`).join('');
+    return `<div class="section-title">सटीकता · Precision receipt</div>
+      <div class="card">
+        <div class="card-head"><h2>How accurate is this chart, actually?</h2><span class="pill gold">max ${esc(r.maxDeltaArcsec.toFixed(2))}″ · ${esc(r.grade)}</span></div>
+        <p class="small muted">Satya does not ask you to trust its precision claim. Every graha below was recomputed with an independent implementation of the same published theory — <strong>${esc(r.engine)}</strong> — bundled into this app, and the difference is printed in arcseconds (3600″ = 1°).</p>
+        <div style="margin-top:8px">${rows}</div>
+        <div class="kv" style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><span class="k"><strong>Ascendant (tropical)</strong></span>
+          <span class="v num">${esc(r.lagna.deltaArcsec.toFixed(2))}″ <span class="tiny muted">${esc(r.lagna.ours.toFixed(4))}° vs ${esc(r.lagna.theirs.toFixed(4))}°</span></span></div>
+        <p class="tiny muted" style="margin-top:9px">${esc(r.note)}</p>
+        <div class="kv"><span class="k">Ayanamsa applied to your chart</span><span class="v num">${esc(r.ayanamsaSystem)} · ${esc(r.ayanamsa.toFixed(4))}°</span></div>
+        <div class="kv"><span class="k">Receipt hash</span><span class="v num">${esc(r.determinismHash)}</span></div>
+      </div>`;
+  }
+
   function viewMore() {
     const c = safeChart(), panch = E.panchangForDate(todayLocal(), state.profile.latitude, state.profile.longitude, state.profile.utcOffsetMinutes, state.profile.ayanamsa);
     const now = Date.now();
@@ -4526,6 +4590,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['kp', 'KP', kpCard()],
       ['dasha', 'Dasha', dashaBlock],
       ['sky', 'Sky Lab', `<div class="card gold"><div class="card-head"><h2>आकाश प्रयोगशाला · Sky Lab</h2><span class="pill gold">astronomy</span></div><p class="small muted">Exact Moon phases, moonrise/moonset and the bright planets above your horizon — measured locally, with no astrological interpretation attached.</p><button class="btn primary" data-action="open-sky">Open Sky Lab ☾</button></div>`],
+      ['precision', 'Precision', precisionCard()],
       ['promise', 'Our promise', promiseBlock],
       ['data', 'Your data', dataBlock]
     ];
@@ -5092,6 +5157,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Sky Lab — astronomy, not astrology', hint: 'Sky Lab · Moon phase, horizon, observing times', tab: 'sky', q: 'sky lab astronomy moon phase horizon observing telescope planets above horizon moonrise moonset' },
     { title: 'Sky Dome — the sky above you', hint: 'Sky · horizon map with natal house cusps', tab: 'sky', target: 'sky-dome', q: 'sky dome planetarium horizon map stars ecliptic above azimuth altitude natal cusps visualization' },
     { title: 'Evidence Lab & Sky Witness', hint: 'Ledger · Wilson intervals, calibrated rules, independent date check', tab: 'ledger', target: 'ledger-evidence', q: 'evidence lab sky witness wilson confidence interval bayesian calibration accuracy reliability verify date contact almanac independent check' },
+    { title: 'Precision receipt — measured arcseconds', hint: 'More · two independent ephemerides', tab: 'more', target: 'more-precision', q: 'precision accuracy arcsecond measured crosscheck independent astronomy engine ephemeris error delta hash' },
 
   ];
 
@@ -5141,6 +5207,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       .map(h => `H${h.house} ${h.signName}`);
     const nak = pl.nakshatra || E.nakshatraFor(pl.longitude);
     const kp = DSH.kpChain(pl.longitude);
+    const measured = (PR.compare(c).rows || []).find(x => x.name === name) || null;
 
     // Whole-sign Parashari drishti: every graha aspects the 7th from itself;
     // Mars adds the 4th and 8th, Jupiter the 5th and 9th, Saturn the 3rd and 10th.
@@ -5174,6 +5241,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         ${pl.retrograde ? '<span class="pill danger">℞ retrograde</span>' : '<span class="pill teal">direct</span>'}
       </div>
       ${row('Position', `${esc(pl.signName)} ${esc(pl.formattedDegree)} · ${esc((Math.round(pl.longitude * 100) / 100).toFixed(2))}° absolute`)}
+      ${measured ? row('Measured cross-check', `${esc(measured.deltaArcsec.toFixed(2))}″ from an independent VSOP87/ELP engine on this device`) : ''}
       ${row('House & lord', `House ${pl.house} (${esc(c.houses[pl.house - 1].signName)}) · lord ${esc(DEVA[houseLord] || '')} ${esc(houseLord)}${houseLordPl ? ` in ${esc(houseLordPl.signName)}, H${houseLordPl.house}` : ''}`)}
       ${row('Sign lord (dispositor)', `${esc(DEVA[signLord] || '')} ${esc(signLord)}${signLordPl ? ` in ${esc(signLordPl.signName)}, H${signLordPl.house}` : ''}`)}
       ${row('Rules', owns.length ? esc(owns.join(' · ')) : 'Rahu/Ketu rule no sign in this scheme')}
@@ -6145,7 +6213,8 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
           state.questionParse.overridden = !!(state.topicManual && state.topicLocked);
         }
         try {
-          state.reading = V.interpret(safeChart(), effective.topic, state.question, Date.now());
+          state.readingAt = Date.now();
+          state.reading = QA.answer(safeChart(), state.question, { topic: state.topic, topicLocked: true, nowMs: state.readingAt });
         } catch (err) {
           toast('Could not compute: ' + err.message);
           break;
@@ -6158,9 +6227,14 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       }
       case 'verify-determinism': {
         if (!state.reading) break;
-        const again = V.interpret(safeChart(), state.reading.topic, state.reading.question, Date.now());
+        const again = QA.answer(safeChart(), state.question, { topic: state.reading.topic, topicLocked: true, nowMs: state.readingAt || Date.now() });
         state.determinismOk = again.determinismHash === state.reading.determinismHash;
         render();
+        break;
+      }
+      case 'share-reading': {
+        if (!state.reading) break;
+        shareReceipt(SHARE.readingReceipt(state.reading), `satya-answer-${state.reading.topic}-${state.reading.determinismHash}.png`);
         break;
       }
       case 'save-claims': {
