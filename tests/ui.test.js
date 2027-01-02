@@ -58,7 +58,7 @@ if (JSDOM) {
     const { doc, click, errors, screen } = boot();
     assert.match(screen(), /Birth profile/);
     assert.match(screen(), /Graha positions/);
-    for (const tab of ['match', 'ask', 'ledger', 'audit', 'more', 'today', 'chart']) click(`[data-tab="${tab}"]`);
+    for (const tab of ['match', 'ask', 'ledger', 'audit', 'sky', 'more', 'today', 'chart']) click(`[data-tab="${tab}"]`);
     assert.match(screen(), /Birth profile/);
     assert.deepEqual(errors, []);
   });
@@ -654,9 +654,9 @@ if (JSDOM) {
       assert.equal(doc.querySelector('[data-tab="chart"] .tab-label').childNodes[0].nodeValue, tabWord);
       const text = screen();
       assert.ok(text.includes(shadbala), code + ' shadbala title');
-      // the whole UI, all six tabs: not one Devanagari character may survive
+      // the whole UI, all eight tabs: not one Devanagari character may survive
       let deva = 0;
-      for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
+      for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'sky', 'more']) {
         click(`[data-tab="${tab}"]`);
         deva += (screen().match(/[\u0900-\u097F]/g) || []).length;
       }
@@ -937,7 +937,7 @@ if (JSDOM) {
   test('ui: an exact birth time shows no uncertainty notices anywhere', () => {
     const firm = boot({ storedProfile: PROFILE('Exact') });
     const seen = [];
-    for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'more']) {
+    for (const tab of ['today', 'chart', 'match', 'ask', 'ledger', 'audit', 'sky', 'more']) {
       firm.click(`[data-tab="${tab}"]`);
       seen.push(firm.screen());
     }
@@ -1073,6 +1073,31 @@ if (JSDOM) {
     assert.equal(window.SatyaLedger.getPartner(), null);
   });
 
+  test('ui: Sky Lab opens from Today, measures a chosen moment and exports events', () => {
+    const { doc, click, screen, errors } = boot({ tab: 'today' });
+    click('[data-action="open-sky"]');
+    assert.equal(doc.querySelector('.tab.active').dataset.tab, 'sky');
+    let text = screen();
+    assert.match(text, /Sky Lab/);
+    assert.match(text, /Above the horizon/);
+    assert.match(text, /Next Moon phases/);
+    assert.match(text, /Moonrise|Moonset/);
+    assert.doesNotMatch(text, /NaN|undefined|\[object Object\]/);
+
+    const input = doc.getElementById('labAtInput');
+    input.value = '2027-01-02T05:30';
+    input.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
+    click('[data-action="lab-cast"]');
+    text = screen();
+    assert.match(text, /2027-01-02/);
+    assert.match(text, /05:30/);
+    click('[data-action="lab-export"]');
+    assert.match(doc.getElementById('toast').textContent, /Sky events exported/);
+    click('[data-action="lab-now"]');
+    assert.match(screen(), /Sky Lab/);
+    assert.deepEqual(errors, []);
+  });
+
 /* ---------------- finish & accessibility pass ---------------- */
 const CSS = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
 
@@ -1093,7 +1118,7 @@ test('ui: the app is reachable by keyboard, and says so', () => {
   // the tab bar is a tablist, and the active view is announced
   assert.equal(doc.querySelector('.tabbar').getAttribute('role'), 'tablist');
   const tabs = [...doc.querySelectorAll('.tab')];
-  assert.equal(tabs.length, 7);
+  assert.equal(tabs.length, 8);
   for (const t of tabs) assert.equal(t.getAttribute('role'), 'tab');
   assert.equal(doc.querySelector('.tab.active').getAttribute('aria-current'), 'page');
 
