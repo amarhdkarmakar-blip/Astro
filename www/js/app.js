@@ -35,6 +35,7 @@
   const PROF = window.SatyaProfiles;   // family kundlis: many charts, one active mirror
   const I18N = window.SatyaI18n;       // interface languages (English, Hindi, Odia)
   const CERT = window.SatyaCertainty;  // which techniques need the birth time
+  const GRAHAN = window.SatyaGrahan;   // eclipses: global facts, local contacts, sutak
   const DAILY = window.SatyaDaily;     // daily briefing, tara bala, moon phase, life timeline
   const LEARN = window.SatyaLearn;     // free learn hub
   const GL = window.SatyaGlance;       // 30-second summary, moon phase, right-now windows
@@ -247,6 +248,28 @@
       };
     }
     return state.festivals;
+  }
+
+  /**
+   * Eclipses for the next two years at the profile's place: local contacts,
+   * sutak and where each falls in the natal chart. About nine eclipses, each
+   * with its own contact search, so it is computed once per profile per day
+   * (Today and More both read it).
+   */
+  function grahanData(c) {
+    const p = state.profile;
+    const w = grahanPlace();
+    const key = [profileKey(p), w.latitude, w.longitude, w.zoneId, todayLocal()].join('|');
+    if (!state.grahan || state.grahan.key !== key) {
+      let value = null, error = null;
+      try {
+        // from yesterday, so an eclipse that is under way today stays listed
+        const fromMs = Date.parse(todayLocal() + 'T00:00:00Z') - 86400000;
+        value = GRAHAN.forPlace({ fromMs, months: 24, latitude: w.latitude, longitude: w.longitude, ayanamsa: p.ayanamsa, chart: c });
+      } catch (err) { error = err; }
+      state.grahan = { key, value, error };
+    }
+    return state.grahan.value;
   }
 
   /** Shadbala for the current chart, computed once per profile. */
@@ -1598,7 +1621,7 @@
     return `
       ${welcomeHtml}
       <div class="section-title">आज \u00b7 Today</div>
-      ${jumpBar([['today-top', 'Overview'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-next', 'Next dates']])}
+      ${jumpBar([['today-top', 'Overview'], ['today-glance', 'At a glance'], ['today-live', 'Right now'], ['today-daily-glance', 'Daily briefing'], ['today-panchang', 'Panchang'], ['today-sky', 'Sky now'], ['today-changed', 'Changed'], ['today-flags', 'Transit flags'], ['today-numbers', 'Numbers'], ['today-checkin', 'Check-in'], ['today-rashifal', 'Rashifal'], ['today-calendar', 'Calendar'], ['today-grahan', 'Grahan'], ['today-next', 'Next dates']])}
       <div class="card gold home-hero jump-target" id="today-top">
         <div class="today-hero-top">
           <div>
@@ -1734,6 +1757,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
 
       ${rashifalCard(c)}
       ${calendarCard()}
+      ${grahanTodayCard(c)}
 
       <div class="card jump-target" id="today-next">
         <div class="card-head"><h2>\u0906\u0917\u0947 \u0915\u0940 \u0924\u093e\u0930\u0940\u0916\u093c\u0947\u0902 \u00b7 Next exact dates</h2><span class="pill">the next 2 months</span></div>
@@ -2467,6 +2491,189 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       </div>`;
   }
 
+  /* ---------------- ग्रहण · eclipses ---------------- */
+
+  /**
+   * UTC offset at the eclipse place (see grahanPlace) for an instant: the
+   * zone's own rule on that date (daylight saving included) when the zone is
+   * known, otherwise the fixed offset saved with the place.
+   */
+  function placeOffsetAt(ms) {
+    const w = grahanPlace();
+    if (w.zoneId) {
+      try { return ATLAS.offsetFor(w.zoneId, ms); } catch (err) { /* unknown zone: fixed offset */ }
+    }
+    return w.offset;
+  }
+  /**
+   * Where the eclipse cards are computed: the 📍 current place when one is set
+   * for Today (visibility, contacts and sutak belong to where you are), else
+   * the birth place. The natal houses always come from the birth chart.
+   */
+  function grahanPlace() {
+    const w = todayCoords();
+    return {
+      latitude: w.latitude, longitude: w.longitude, label: w.label, current: !w.fromBirth,
+      // a current place carries the fixed offset its device reported; only the
+      // birth profile can carry an atlas zone with a daylight-saving rule
+      zoneId: w.fromBirth ? (state.profile.zoneId || '') : '',
+      offset: w.utcOffsetMinutes
+    };
+  }
+  function utcLabel(off) {
+    const abs = Math.abs(off);
+    return `UTC${off < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+  }
+  /** 'YYYY-MM-DD HH:MM' on the wall clock of the profile's place. */
+  function placeClock(ms) {
+    const iso = new Date(ms + placeOffsetAt(ms) * 60000).toISOString();
+    return iso.slice(0, 10) + ' ' + iso.slice(11, 16);
+  }
+  /** 'YYYY-MM-DD HH:MM → HH:MM', spelling out the second date only when it differs. */
+  function clockRange(a, b) {
+    const A = placeClock(a), B = placeClock(b);
+    return `${A} → ${A.slice(0, 10) === B.slice(0, 10) ? B.slice(11) : B}`;
+  }
+  function spanText(ms) {
+    const s = Math.round(ms / 1000);
+    return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  }
+  function latLonText(g) {
+    return `${Math.abs(g.latitude).toFixed(1)}°${g.latitude >= 0 ? 'N' : 'S'} ${Math.abs(g.longitude).toFixed(1)}°${g.longitude >= 0 ? 'E' : 'W'}`;
+  }
+  /** Whole days from today (at the place) to an instant's date (at the place). */
+  function daysUntil(ms) {
+    return Math.round((Date.parse(placeClock(ms).slice(0, 10)) - Date.parse(placeClock(Date.now()).slice(0, 10))) / 86400000);
+  }
+  function grahanPill(r, now) {
+    const here = r.local;
+    const begin = here.visible ? here.visibleFrom : null;
+    const end = here.visible ? here.visibleTo : null;
+    if (begin && now >= begin && now <= end) return '<span class="pill teal">under way here now</span>';
+    if (!here.visible) return '<span class="pill">not visible here</span>';
+    // penumbral shading is hard to see by eye below a penumbral magnitude of about 0.7
+    if (r.kind === 'penumbral') return r.global.penumbralMagnitude >= 0.7 ? '<span class="pill">visible · faint</span>' : '<span class="pill">too faint to notice</span>';
+    return '<span class="pill teal">visible here</span>';
+  }
+
+  /** One eclipse: what happens here, the global facts, sutak, and the natal context. */
+  function grahanRow(r, lagnaShaky) {
+    const K = GRAHAN.KIND;
+    const here = r.local, e = r.global;
+    const day = placeClock(r.peak).slice(0, 10);
+    // a time on the eclipse's own date prints as HH:MM; any other date prints in full
+    const at = ms => { const t = placeClock(ms); return t.slice(0, 10) === day ? t.slice(11) : t; };
+    const kv = (k, v) => `<div class="kv"><span class="k">${k}</span><span class="v num">${v}</span></div>`;
+    const lines = [];
+    if (r.type === 'solar') {
+      if (here.visible) {
+        const c = here.contacts;
+        lines.push(kv(`Here: ${esc(K[here.kind].label.toLowerCase())}`, `${Math.round(here.obscuration * 100)}% of the solar disc covered · magnitude ${here.magnitude.toFixed(3)}`));
+        lines.push(kv('Sparsha → moksha', `${at(c.C1)} → ${at(c.C4)}`));
+        lines.push(kv('Greatest here', `${at(c.max)} · ${here.altitude.max >= 0 ? `Sun ${Math.round(here.altitude.max)}° up` : 'Sun below the horizon'}`));
+        if (c.C2) lines.push(kv(here.kind === 'total' ? 'Totality' : 'Ring of fire', `${at(c.C2)} → ${at(c.C3)} · ${spanText(c.C3 - c.C2)}`));
+        const late = here.visibleFrom > c.C1 + 30000, early = here.visibleTo < c.C4 - 30000;
+        if (late || early) {
+          lines.push(`<p class="tiny">${late ? `The Sun rises already eclipsed, at ${at(here.visibleFrom)}. ` : ''}${early ? `The Sun sets still eclipsed, at ${at(here.visibleTo)}.` : ''}</p>`);
+        }
+      } else {
+        lines.push(`<p class="tiny muted">Not visible here. ${esc(here.reason)}</p>`);
+      }
+      lines.push(`<p class="tiny muted">Globally: ${esc(K[e.kind].label.toLowerCase())}${e.central ? '' : ', non-central'}, magnitude ${e.magnitude.toFixed(3)}, γ ${e.gamma.toFixed(4)}, greatest at ${esc(placeClock(r.peak))}${e.greatestAt ? ` over ${latLonText(e.greatestAt)}` : ''}.</p>`);
+    } else {
+      const c = e.contacts;
+      if (e.kind === 'penumbral') {
+        lines.push(kv('Penumbral phase', `${at(c.P1)} → ${at(c.P4)} · magnitude ${e.penumbralMagnitude.toFixed(3)}`));
+        lines.push(`<p class="tiny muted">The Moon only passes through the Earth's outer shadow and dims a little. Below a penumbral magnitude of about 0.7 the dimming is hard to notice by eye.</p>`);
+      } else {
+        lines.push(kv('Sparsha → moksha', `${at(c.U1)} → ${at(c.U4)} · umbral magnitude ${e.umbralMagnitude.toFixed(3)}`));
+        if (c.U2) lines.push(kv('Totality', `${at(c.U2)} → ${at(c.U3)} · ${spanText(c.U3 - c.U2)}`));
+        lines.push(kv('Greatest', at(r.peak)));
+      }
+      if (here.visible) {
+        const late = here.visibleFrom > here.begin + 30000, early = here.visibleTo < here.end - 30000;
+        lines.push(`<p class="tiny">${late ? `The Moon rises already eclipsed, at ${at(here.visibleFrom)}. ` : ''}${early ? `The Moon sets before the end, at ${at(here.visibleTo)}. ` : ''}${late || early ? '' : 'The Moon is above the horizon here for all of it.'}</p>`);
+      } else {
+        lines.push(`<p class="tiny muted">Not visible here. ${esc(here.reason)}</p>`);
+      }
+    }
+    const s = r.sutak;
+    lines.push(s.applies
+      ? kv('Sutak <span class="tiny muted">(convention)</span>', `${at(s.start)} → ${at(s.end)}`)
+      : `<p class="tiny muted">No sutak: ${esc(s.reason)}</p>`);
+    const sid = r.sidereal, n = r.natal;
+    const natal = n ? `<p class="tiny" style="margin-top:4px">In your chart: house <strong>${n.fromMoon}</strong> from the Moon · <strong>${n.fromLagna}${lagnaShaky ? '?' : ''}</strong> from the Lagna${n.near.length ? ` · within 3° of natal ${n.near.map(x => `${esc(x.graha)} (${x.orb.toFixed(1)}°)`).join(', ')}` : ''}.</p>` : '';
+    return `<div class="fest-row grahan-row">
+      <div class="row between wrap"><strong>${esc(r.deva)} · ${esc(r.title)}</strong>${grahanPill(r, Date.now())}</div>
+      <div class="tiny muted num">${esc(day)} · ${esc(sid.signName)} ${(sid.longitude % 30).toFixed(1)}° · ${esc(sid.nakshatra)} pada ${sid.pada}</div>
+      ${lines.join('\n      ')}
+      ${natal}
+      <div class="tiny muted">Hash <code>${esc(r.hash)}</code></div>
+    </div>`;
+  }
+
+  function grahanCard() {
+    const c = safeChart();
+    const g = grahanData(c);
+    if (!g) return computeError('ग्रहण · Eclipses', state.grahan && state.grahan.error);
+    const p = state.profile;
+    const w = grahanPlace();
+    const lagnaShaky = !lagnaWindowFor(p).certain;
+    const seen = g.rows.filter(r => r.local.visible && r.kind !== 'penumbral').length;
+    const zoneText = w.zoneId
+      ? ` · ${esc(w.zoneId)}${ATLAS.DST_RULE[w.zoneId] ? ', with daylight saving applied on each eclipse date' : ''}`
+      : (w.current ? ', the offset your device reported when the current place was set' : ', the fixed offset saved with the profile');
+    return `<div class="section-title">ग्रहण · Eclipses, the next two years</div>
+      <div class="card">
+        <div class="card-head"><h2>For ${esc(w.label)}</h2><span class="pill gold">${g.rows.length} eclipses · ${seen} seen here</span></div>
+        <p class="tiny muted">Clock times are for ${esc(w.label)} (${esc(utcLabel(placeOffsetAt(Date.now())))}${zoneText}). A lunar eclipse happens at the same instant everywhere, so only whether the Moon is above your horizon changes. Solar contacts change from town to town, so these are computed for ${w.latitude.toFixed(2)}°, ${w.longitude.toFixed(2)}°.${w.current ? ' This is your 📍 current place from Today; the houses in your chart still come from the birth place and time.' : ''}</p>
+        ${g.rows.length ? g.rows.map(r => grahanRow(r, lagnaShaky)).join('') : '<p class="small muted">No eclipse falls in the next two years.</p>'}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>How this was computed</h2><span class="pill">NASA constants · Danjon</span></div>
+        <ul class="list-clean">
+          ${g.notes.map(n => `<li><span class="tiny">${esc(n)}</span></li>`).join('')}
+          <li><span class="tiny">Lunar eclipses: the Moon against the Earth's shadow, with the shadow enlarged for the atmosphere by Danjon's rule, the convention of NASA's Five Millennium Canon. Solar eclipses: the Sun–Moon shadow axis (γ and the Besselian cone radii) gives the type; your contacts come from the Moon's position as seen from your coordinates.</span></li>
+          <li><span class="tiny">Checked against the independent astronomy-engine library: the same 230 eclipses from 2000 to 2050, greatest eclipse within 21 seconds; local solar contacts at 20 cities typically within 5 seconds; the 7 September 2025 lunar eclipse within 16 seconds of NASA's published contacts.</span></li>
+          <li><span class="tiny">${esc(GRAHAN.SUTAK_SOURCE)} Some families count sutak from the start of the penumbral phase or keep it everywhere in the country; that choice is theirs, and Satya prints its rule so it can be checked.</span></li>
+          <li><span class="tiny">The house numbers are facts about where the eclipse falls. Printed panchangs add a "grahan phal" for each rashi, and their tables disagree; Satya shows the position and leaves the reading to you.</span></li>
+        </ul>
+        <p class="tiny muted" style="margin-top:8px">Hash <code>${esc(g.determinismHash)}</code>: the same place and dates give the same minutes on every run.</p>
+      </div>`;
+  }
+
+  /** Today: the next eclipse, and the next one that can actually be seen from here. */
+  function grahanTodayCard(c) {
+    const g = grahanData(c);
+    if (!g) return computeError('ग्रहण · Next eclipse', state.grahan && state.grahan.error);
+    const now = Date.now();
+    const where = grahanPlace();
+    const ahead = g.rows.filter(r => (r.local.visible ? r.local.visibleTo : r.peak) >= now);
+    const next = ahead[0];
+    const seen = ahead.find(r => r.local.visible && r.kind !== 'penumbral');
+    const inDays = r => { const d = daysUntil(r.peak); return d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
+    const line = (label, r) => {
+      const here = r.local;
+      const span = here.visible ? `${esc(clockRange(here.visibleFrom, here.visibleTo))} here` : `${esc(placeClock(r.peak).slice(0, 10))} · not visible here`;
+      // the title is the global type; a total eclipse is usually only partial from any one town
+      const local = r.type === 'solar' && here.visible
+        ? ` · ${here.kind === r.kind ? '' : esc(GRAHAN.KIND[here.kind].label.toLowerCase()) + ' here, '}${Math.round(here.obscuration * 100)}% of the solar disc covered`
+        : '';
+      return `<div class="kv"><span class="k">${label}</span><span class="v num">${esc(r.title)}${local}<br><span class="tiny">${span}</span></span></div>`;
+    };
+    const rows = [];
+    if (next) rows.push(line(`Next eclipse <span class="tiny muted">${inDays(next)}</span>`, next));
+    if (seen && seen !== next) rows.push(line(`Next seen here <span class="tiny muted">${inDays(seen)}</span>`, seen));
+    if (seen && seen.sutak.applies) rows.push(`<div class="kv"><span class="k">Sutak <span class="tiny muted">(convention)</span></span><span class="v num">${esc(clockRange(seen.sutak.start, seen.sutak.end))}</span></div>`);
+    return `<div class="card jump-target" id="today-grahan">
+        <div class="card-head"><h2>ग्रहण · Next eclipse</h2>${next ? grahanPill(next, now) : '<span class="pill">none in two years</span>'}</div>
+        ${rows.join('') || '<p class="small muted">No eclipse in the next two years.</p>'}
+        <p class="tiny muted" style="margin-top:7px">Computed for ${esc(where.label)}${where.current ? ' (your current place)' : ''}, not copied from a city printed in a panchang. Hash <code>${esc(g.determinismHash)}</code>.</p>
+        <button class="btn sm" type="button" data-action="open-more" data-value="grahan" style="margin-top:8px">Every eclipse for two years · contacts, sutak, your chart</button>
+      </div>`;
+  }
+
   function shadbalaCard() {
     const c = safeChart();
     const sb = shadbalaData(c);
@@ -3061,6 +3268,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
       ['panchang', 'Panchang', panchangCard(day)],
       ['muhurat', 'Muhurat', muhuratCard(state.muhuratResult)],
       ['festivals', 'Festivals', festivalCard()],
+      ['grahan', 'Eclipses', grahanCard()],
       ['gochar', 'Transits', gocharCard(go, c)],
       ['year', 'Year ahead', yearAheadCard()],
       // before the cards that carry its notices, so the reader meets the rule
@@ -3509,6 +3717,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Rashifal — all twelve Moon signs', hint: 'Today · Phaladeepika table', tab: 'today', target: 'today-rashifal', q: 'rashifal daily horoscope moon sign rashi twelve signs favourable' },
     { title: 'Panchang calendar (month view)', hint: 'Today', tab: 'today', target: 'today-calendar', q: 'calendar month grid panchang festivals tithi nakshatra day' },
     { title: 'Next exact dates', hint: 'Today · next 2 months', tab: 'today', target: 'today-next', q: 'next dates contacts upcoming exact when antardasha' },
+    { title: 'Next eclipse (grahan) & sutak', hint: 'Today · computed for where you are', tab: 'today', target: 'today-grahan', q: 'grahan eclipse next solar lunar surya chandra sutak sparsha moksha visible' },
     { title: 'Sky at any moment', hint: 'Today · time explorer', tab: 'today', target: 'today-sky-explorer', q: 'sky at moment time travel date past future transit then' },
     { title: 'Birth chart D1', hint: 'Chart', tab: 'chart', q: 'kundli chart d1 rashi lagna birth north south east wheel' },
     { title: 'Navamsa D9', hint: 'Chart · divisional', tab: 'chart', varga: 'D9', q: 'navamsa d9 divisional spouse soul chart' },
@@ -3535,6 +3744,7 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
     { title: 'Year ahead — the next 12 months, dated', hint: 'More · exact contacts + calendar export', tab: 'more', target: 'more-year', q: 'year ahead 12 months dated contacts ingresses calendar ics forecast when' },
     { title: 'Muhurat finder', hint: 'More · search', tab: 'more', target: 'more-muhurat', q: 'muhurat finder shubh days search occasions travel purchase griha naamkaran' },
     { title: 'Festival calendar (computed)', hint: 'More', tab: 'more', target: 'more-festivals', q: 'festivals calendar dates computed diwali holi ram navami year' },
+    { title: 'Eclipses — every grahan for two years', hint: 'More · local contacts, sutak, your chart', tab: 'more', target: 'more-grahan', q: 'grahan eclipses solar lunar total annular partial penumbral hybrid ring of fire blood moon sutak contacts visible two years' },
     { title: 'Full panchang — Choghadiya, Hora, Abhijit', hint: 'More', tab: 'more', target: 'more-panchang', q: 'panchang full choghadiya hora abhijit gulika yamaganda day night timings' },
     { title: 'Birth-time certainty & sensitivity', hint: 'More · honesty about time', tab: 'more', target: 'more-certainty', q: 'birth time unknown certainty sensitivity lagna window minutes flips provisional rectification' },
     { title: 'Language / interface language', hint: 'More', tab: 'more', target: 'more-language', q: 'language hindi odia tamil telugu bengali translate interface' },
@@ -3880,6 +4090,18 @@ ${d ? `<div class="row between wrap" style="margin-top:11px">
         const raw = String(el.dataset.value || '');
         const key = raw.replace(/[^a-z-]/g, '');
         const target = document.getElementById(raw) || document.getElementById('more-' + key);
+        if (target) {
+          if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
+          if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }
+        }
+        break;
+      }
+      case 'open-more': {
+        // a card on another tab pointing into the More shelf: switch, then land on the section
+        const key = String(el.dataset.value || '').replace(/[^a-z-]/g, '');
+        state.tab = 'more';
+        render();
+        const target = document.getElementById('more-' + key);
         if (target) {
           if (target.scrollIntoView) { try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) { /* older WebView */ } }
           if (target.focus) { try { target.focus({ preventScroll: true }); } catch (err) { /* static card */ } }

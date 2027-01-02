@@ -68,6 +68,8 @@
     'विंशोत्तरी दशा · Vimshottari, five levels': { hi: 'विंशोत्तरी दशा', od: 'ବିଂଶୋତ୍ତରୀ ଦଶା' },
     'विंशोपक बल · Twenty-point strength': { hi: 'विंशोपक बल', od: 'ବିଂଶୋପକ ବଳ' },
     'षड्बल · Six-fold strength': { hi: 'षड्बल', od: 'ଷଡବଳ' },
+    'ग्रहण · Eclipses, the next two years': { hi: 'ग्रहण · अगले दो वर्ष', od: 'ଗ୍ରହଣ · ଆଗାମୀ ଦୁଇ ବର୍ଷ' },
+    'ग्रहण · Next eclipse': { hi: 'अगला ग्रहण', od: 'ପରବର୍ତ୍ତୀ ଗ୍ରହଣ' },
     'षड्बल विवरण · The six heads': { hi: 'षड्बल विवरण', od: 'ଷଡବଳ ବିବରଣୀ' },
     'वर्ग विश्व · Where the points came from': { hi: 'वर्ग विश्व', od: 'ବର୍ଗ ବିଶ୍ୱ' },
     'हमारा संकल्प · Our promise': { hi: 'हमारा संकल्प', od: 'ଆମର ସଂକଳ୍ପ' },
@@ -356,6 +358,9 @@
     'शुभ': 'ଶୁଭ', 'रोग': 'ରୋଗ', 'साढ़े साती': 'ସାଢ଼େ ସାତୀ',
     'पंचांग': 'ପଞ୍ଚାଙ୍ଗ', 'पर्व': 'ପର୍ବ',
     'तारा': 'ତାରା', 'उप': 'ଉପ',
+    // eclipses: whole terms, so ग्रह (graha) can never be read out of ग्रहण (grahan)
+    'सूर्य ग्रहण': 'ସୂର୍ଯ୍ୟଗ୍ରହଣ', 'चंद्र ग्रहण': 'ଚନ୍ଦ୍ରଗ୍ରହଣ', 'ग्रहण': 'ଗ୍ରହଣ',
+    'खग्रास': 'ଖଗ୍ରାସ', 'खंडग्रास': 'ଖଣ୍ଡଗ୍ରାସ', 'कंकणाकृति': 'କଙ୍କଣାକୃତି', 'संकर': 'ସଙ୍କର', 'उपच्छाया': 'ଉପଚ୍ଛାୟା',
     'अष्टोत्तरी': 'ଅଷ୍ଟୋତ୍ତରୀ', 'षोडशोत्तरी': 'ଷୋଡଶୋତ୍ତରୀ',
     'विंशोत्तरी': 'ବିଂଶୋତ୍ତରୀ', 'योगिनी': 'ଯୋଗିନୀ',
     'विष्कुम्भ': 'ବିଷ୍କୁମ୍ଭ', 'प्रीति': 'ପ୍ରୀତି', 'आयुष्मान': 'ଆୟୁଷ୍ମାନ', 'सौभाग्य': 'ସୌଭାଗ୍ୟ',
@@ -548,6 +553,11 @@
     // the twin and refuse to print the same word twice in one row.
     if (target !== 'hi') {
       for (const node of usable) {
+        // A node the dictionary (or a pattern) translates whole is left for pass 2:
+        // converting its tokens first would hide it from the lookup, so
+        // "ग्रहण · Next eclipse" would come out half-converted instead of whole.
+        const whole = node.nodeValue.trim();
+        if (whole && t(whole, target) !== whole) continue;
         const swapped = replaceDevanagari(node.nodeValue, target);
         if (swapped !== node.nodeValue) { node.nodeValue = swapped; changed++; }
       }

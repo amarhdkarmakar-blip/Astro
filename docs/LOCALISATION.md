@@ -17,6 +17,13 @@ The engine is `www/js/i18n.js`; the words are `www/js/i18n-data.js`.
    passes, a sweep pass removes any surviving Devanagari in a non-Devanagari
    interface — dropping it when the row already shows the English, so the reader
    never sees two scripts in one sentence.
+4. **A whole phrase beats its tokens.** A text node the dictionary (or a
+   pattern) knows as a whole is translated whole; the Devanagari token pass does
+   not touch it first. Tokens are replaced as substrings, longest first, so a
+   short token inside a longer word is a trap: ग्रह (planet) sits inside ग्रहण
+   (eclipse), just as गुरु sits inside गुरुवार. When a new card adds a
+   Devanagari word that contains an existing token, add the whole word to `DEVA`
+   (and to `DEVA_TO_ODIA` for Odia). `tests/i18n.test.js` pins both traps.
 
 ## Adding a seventh language
 

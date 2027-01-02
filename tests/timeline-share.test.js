@@ -72,7 +72,8 @@ test('sharecard: the card carries every graha, the dasha and its receipt', () =>
   });
   assert.match(svg, /viewBox="0 0 1080 1350"/);
   assert.match(svg, /Aarav/);
-  assert.match(svg, /Taurus 20\.7°/, 'Lagna tile');
+  // 20.48° with sidereal time on UT (Meeus 12.a; astronomy-engine agrees), not 20.73°
+  assert.match(svg, /Taurus 20\.5°/, 'Lagna tile');
   assert.match(svg, /Revati · pada 1/, 'Moon tile');
   for (const g of ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu']) {
     assert.ok(svg.includes(g), g + ' is on the card');
