@@ -44,7 +44,7 @@ function boot(opts) {
     el.value = value;
     el.dispatchEvent(new window.Event('input', { bubbles: true }));
   };
-  if (opts && opts.tab && opts.tab !== 'today') click(`[data-tab="${opts.tab}"]`);
+  if (opts && opts.tab && opts.tab !== 'today') click(`.tab[data-tab="${opts.tab}"]`);
   return { window, doc, click, typeIn, errors, screen: () => doc.getElementById('screen').textContent };
 }
 
@@ -77,7 +77,7 @@ if (JSDOM) {
     assert.ok(dashaHit, 'the dasha tool is the timeline hit');
     click(dashaHit);
     assert.equal(sheet.classList.contains('hidden'), true, 'sheet closes on selection');
-    assert.ok(doc.querySelector('[data-tab="more"]').classList.contains('active'), 'lands on More');
+    assert.ok(doc.querySelector('.tab[data-tab="more"]').classList.contains('active'), 'lands on More');
     assert.ok(doc.getElementById('more-dasha'), 'dasha section exists');
     assert.ok(doc.querySelector('.dasha-timeline-svg'), 'the drawn life timeline is in the dasha section');
     assert.match(screen(), /NOW ·/, 'timeline NOW marker is labelled');
@@ -93,7 +93,7 @@ if (JSDOM) {
     const hit = [...doc.querySelectorAll('.search-hit')].find(h => /Yogas/.test(h.textContent));
     assert.ok(hit, 'yogas tool is indexed');
     click(hit);
-    assert.ok(doc.querySelector('[data-tab="chart"]').classList.contains('active'));
+    assert.ok(doc.querySelector('.tab[data-tab="chart"]').classList.contains('active'));
     assert.ok(doc.getElementById('chart-yogas'), 'the yogas section target exists on the chart screen');
     assert.deepEqual(errors, []);
   });

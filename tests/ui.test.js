@@ -65,6 +65,24 @@ if (JSDOM) {
     assert.deepEqual(errors, []);
   });
 
+  test('ui: the responsive shell keeps quick actions and personal tools one tap away', () => {
+    const { doc, click, errors, screen } = boot({ tab: 'today' });
+    assert.ok(doc.querySelector('.sidebar .tabbar'), 'desktop navigation rail is present');
+    assert.ok(doc.querySelector('.app-main #screen'), 'main content has its own responsive column');
+    assert.equal(doc.querySelectorAll('.quick-action').length, 4, 'four useful shortcuts on Today');
+    assert.match(screen(), /Aarav/, 'the greeting and sample welcome use the actual profile, not the panchang object');
+    assert.ok(doc.querySelector('.svg-sprite #i-chart'), 'icons are local SVG symbols');
+    click('.quick-action[data-value="chart"]');
+    assert.match(screen(), /Birth profile/, 'quick action opens the chart');
+    click('[data-tab="more"]');
+    assert.equal(doc.querySelectorAll('.shortcut-card').length, 3, 'Ledger, Audit and Ask are reachable from More');
+    click('.shortcut-card[data-value="ledger"]');
+    assert.match(screen(), /Prediction Ledger/);
+    assert.equal(doc.getElementById('app').dataset.tab, 'ledger');
+    assert.ok(doc.querySelector('[data-tab="more"]').classList.contains('mobile-parent-active'), 'phone dock keeps the parent destination visible');
+    assert.deepEqual(errors, []);
+  });
+
   test('ui: the app lands on Today, and Today shows a real panchang and sky', () => {
     const { doc, screen, errors } = boot({ tab: 'today' });
     assert.equal(doc.querySelector('.tab.active').dataset.tab, 'today');
@@ -1381,7 +1399,7 @@ test('ui: Today surfaces due ledger claims and the Due filter isolates them', ()
     claim('due-1', 'the claim whose window has passed', '2001-01-01'),
     claim('due-2', 'the claim still running', '2999-01-01')
   ]);
-  click('[data-tab="today"]');   // re-render with the seeded ledger
+  click('.tab[data-tab="today"]');   // re-render with the seeded ledger
   assert.match(screen(), /Right now, measured/);
   assert.match(screen(), /1 claim ready to resolve/);
   click('[data-action="goto"][data-filter="due"]');

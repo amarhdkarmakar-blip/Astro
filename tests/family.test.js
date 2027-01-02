@@ -112,7 +112,7 @@ if (JSDOM) {
     const hit = b.doc.querySelector('[data-action="goto"][data-target="more-gochar"]');
     assert.ok(hit, 'search finds the Sade Sati section');
     hit.dispatchEvent(new b.window.MouseEvent('click', { bubbles: true }));
-    assert.equal(b.doc.querySelector('[data-tab="more"]').getAttribute('aria-current'), 'page');
+    assert.equal(b.doc.querySelector('.tab[data-tab="more"]').getAttribute('aria-current'), 'page');
     assert.equal(b.doc.activeElement.id, 'more-gochar', 'focus lands on the section, not the top of a 15-section page');
     // a query with no matches says so instead of showing stale results
     b.click('[data-action="open-search"]');
